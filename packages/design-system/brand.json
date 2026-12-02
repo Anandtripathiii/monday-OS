@@ -1,0 +1,35 @@
+{
+  "projectName": "MONDAY",
+  "assistantName": "Monday",
+  "defaultWakeWord": "Monday",
+  "alternativeWakeWords": ["Hey Monday", "Ok Monday"],
+  "repositoryName": "monday",
+  "primaryTagline": "Just ask. Consider it done.",
+  "secondaryTagline": "Your voice. Your devices. Your work, automated.",
+  "category": "Universal Voice-Activated AI Automation Assistant",
+  "personality": {
+    "tone": "friendly, intelligent, calm, professional",
+    "defaultUserAddress": "",
+    "conciseModeDefault": true
+  },
+  "theme": {
+    "light": {
+      "background": "#F7F8FA",
+      "surface": "#FFFFFF",
+      "primaryAccent": "#315C55",
+      "secondaryAccent": "#DDE9E5",
+      "primaryText": "#182522",
+      "secondaryText": "#687773",
+      "border": "#E1E7E4"
+    },
+    "dark": {
+      "background": "#101614",
+      "surface": "#19221F",
+      "primaryAccent": "#8FC5B5",
+      "secondaryAccent": "#263A34",
+      "primaryText": "#F0F5F2",
+      "secondaryText": "#A1B2AB",
+      "border": "#303E38"
+    }
+  }
+}

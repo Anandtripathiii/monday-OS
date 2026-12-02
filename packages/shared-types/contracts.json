@@ -1,0 +1,44 @@
+{
+  "voiceStates": [
+    "disabled",
+    "standby",
+    "wake_word_detected",
+    "listening",
+    "understanding",
+    "speaking",
+    "returning_to_standby"
+  ],
+  "taskStates": [
+    "received",
+    "planning",
+    "waiting_for_permission",
+    "queued",
+    "executing",
+    "waiting_for_device",
+    "waiting_for_external_service",
+    "paused",
+    "verifying",
+    "completed",
+    "partially_completed",
+    "failed",
+    "cancelled"
+  ],
+  "permissionModes": [
+    "allow_once",
+    "allow_session",
+    "always_in_scope",
+    "ask_every_time",
+    "deny"
+  ],
+  "riskLevels": [
+    "low",
+    "medium",
+    "high",
+    "critical"
+  ],
+  "languages": [
+    "en",
+    "hi",
+    "hinglish"
+  ]
+}
