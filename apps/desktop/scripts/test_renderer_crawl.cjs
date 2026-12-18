@@ -66,6 +66,13 @@ async function run() {
     console.log(`PASS workspace navigation — ${page}`);
     console.log(`CRAWL ${page} ${JSON.stringify(await crawl())}`);
   }
+  await clickPage("Calendar");
+  await evaluate(`[...document.querySelectorAll("button")].find(el => el.innerText.includes("Connect Google Calendar")).click()`);
+  await evaluate(`[...document.querySelectorAll("button")].find(el => el.innerText.includes("Sign in with Google")).click()`);
+  await until(() => evaluate(`document.body.innerText.includes("Fixture: Google account unavailable")`),
+    "Calendar did not show the mocked sign-in setup response");
+  assert.equal(await evaluate(`document.querySelector('input[placeholder*="OAuth"]')`), null);
+  console.log("PASS Calendar sign-in requests the browser flow and displays the mocked setup response");
   await clickPage("Dictation");
   await evaluate(`
     [...document.querySelectorAll('button')].find(el => el.innerText.includes('Full Polish')).click()
@@ -81,7 +88,7 @@ async function run() {
     await open(mode);
     console.log(`CRAWL ${mode} ${JSON.stringify(await crawl())}`);
   }
-  console.log("PASS 13 renderer checks; network blocked; renderer API mocked");
+  console.log("PASS 14 renderer checks; network blocked; renderer API mocked");
 }
 
 app.whenReady().then(run).then(() => app.exit(0), (error) => {

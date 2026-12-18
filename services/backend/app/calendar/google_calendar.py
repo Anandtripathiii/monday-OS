@@ -69,7 +69,7 @@ class GoogleCalendarSyncService:
         p = self._prefs()
         pending_row = self.db.fetch_one("SELECT COUNT(*) AS cnt FROM calendar_events WHERE sync_status = 'pending_push'")
         total_row = self.db.fetch_one("SELECT COUNT(*) AS cnt FROM calendar_events")
-        has_client_id = bool((p.get("google_cal_client_id") or "").strip())
+        has_client_id = bool((os.getenv("MONDAY_GOOGLE_DESKTOP_CLIENT_ID") or p.get("google_cal_client_id") or "").strip())
         connected = bool(p.get("google_cal_connected")) and bool(
             (p.get("google_cal_refresh_token") or "").strip() or (p.get("google_cal_access_token") or "").strip()
         )
@@ -122,12 +122,12 @@ class GoogleCalendarSyncService:
     async def start_oauth_pkce_flow(self) -> dict[str, Any]:
         """Launch standard desktop OAuth2 PKCE consent flow with localhost loopback callback."""
         p = self._prefs()
-        client_id = str(p.get("google_cal_client_id") or "").strip()
+        client_id = str(os.getenv("MONDAY_GOOGLE_DESKTOP_CLIENT_ID") or p.get("google_cal_client_id") or "").strip()
         client_secret = str(p.get("google_cal_client_secret") or "").strip()
         if not client_id:
             return {
                 "started": False,
-                "reason": "Add your Google OAuth Client ID first (from Google Cloud Console -> Desktop App credentials), or connect via an OAuth token.",
+                "reason": "Google sign-in requires a MONDAY desktop OAuth client. Configure MONDAY_GOOGLE_DESKTOP_CLIENT_ID before starting the app.",
             }
 
         if self._oauth_server_thread and self._oauth_server_thread.is_alive():
@@ -243,7 +243,7 @@ class GoogleCalendarSyncService:
         p = self._prefs()
         access = str(p.get("google_cal_access_token") or "").strip()
         refresh = str(p.get("google_cal_refresh_token") or "").strip()
-        client_id = str(p.get("google_cal_client_id") or "").strip()
+        client_id = str(os.getenv("MONDAY_GOOGLE_DESKTOP_CLIENT_ID") or p.get("google_cal_client_id") or "").strip()
         client_secret = str(p.get("google_cal_client_secret") or "").strip()
         if not bool(p.get("google_cal_connected")):
             return None

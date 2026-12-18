@@ -19,6 +19,8 @@ function installRendererMock() {
         localStorage.setItem("mock-settings", JSON.stringify(settings));
       }
       payload = settings;
+    } else if (endpoint === "/calendar/google/connect" && method === "POST") {
+      payload = { started: false, reason: "Fixture: Google account unavailable" };
     } else if (endpoint === "/state") {
       payload = { voice: { voice_state: "idle", mic_muted: true } };
     } else if (endpoint === "/files/workspace") {

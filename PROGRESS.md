@@ -68,16 +68,16 @@ Gemini is blocked. Automatic approval review rejected enabling cloud transmissio
 
 ## Stage 5 — Pages
 
-- [ ] Home greeting, live shortcut cards, arrows and in-app tutorials
-- [ ] Insights usage metrics and unlock after 100 sessions
-- [ ] History search, app/mode filters, count, retry, flag, delete, copy and continue
-- [ ] Dictation, Agent and Apps page parity
-- [ ] Calendar Google/Outlook connect, two-way sync, day/week/month, drag/edit/create and reminders
-- [ ] Tasks, Notes and Files, Expenses and Notifications storage, add/edit/delete, voice and sync
-- [ ] Side panel shortcut/handle, search/new chat, key switching and date groups
-- [ ] General, Appearance and Account settings persistence
-- [ ] Edit name, version, What's New, manual updates, sign out and confirmed delete
-- [ ] Community/feedback/email and permissioned log ZIP
+- [!] Home greeting, live shortcut cards, arrows and in-app tutorials
+- [!] Insights usage metrics and unlock after 100 sessions
+- [!] History search, app/mode filters, count, retry, flag, delete, copy and continue
+- [!] Dictation, Agent and Apps page parity
+- [!] Calendar Google/Outlook connect, two-way sync, day/week/month, drag/edit/create and reminders
+- [!] Tasks, Notes and Files, Expenses and Notifications storage, add/edit/delete, voice and sync
+- [!] Side panel shortcut/handle, search/new chat, key switching and date groups
+- [!] General, Appearance and Account settings persistence
+- [!] Edit name, version, What's New, manual updates, sign out and confirmed delete
+- [!] Community/feedback/email and permissioned log ZIP
 
 ## Stage 6 — First run
 
@@ -111,3 +111,5 @@ Stage 2 evidence: `3 passed, 16 warnings in 7.17s`. The suite exercised cleanup 
 Stage 3 evidence: `1 passed, 3 deselected, 8 warnings in 2.44s` after correcting a missing import. The test edits a memory and rejects synthetic password and card-like values in temporary SQLite. TypeScript passed. Electron regression: `PASS 13 renderer checks; network blocked; renderer API mocked`. Automatic consented memory learning, fully reliable sensitive-data detection, native TTS/vision/media, and voice-driven actions remain open.
 
 Stage 4 evidence: `2 passed, 4 deselected, 12 warnings in 2.60s`. Local Google callback with mocked exchange rejected invalid state and did not report success on a failed exchange. Catalog write could not manufacture a connection, and settings omitted legacy Calendar secrets. TypeScript and all 13 renderer checks passed. Real OAuth, service mutations, relay, encrypted-token migration and other provider adapters are still pending. See docs/CONNECTOR_STATUS.md.
+
+Stage 5 evidence: `1 passed, 5 deselected, 8 warnings in 2.15s` for the mocked callback. TypeScript passed. Electron: `PASS Calendar sign-in requests the browser flow and displays the mocked setup response` and `PASS 14 renderer checks; network blocked; renderer API mocked`. The desktop Calendar form uses browser sign-in, accepts local date/time for new events, and displays the Outlook integration requirement. Live OAuth, Outlook, calendar view parity, and remaining page features need further work.

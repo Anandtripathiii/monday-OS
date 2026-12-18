@@ -189,19 +189,19 @@ export const CalendarView: React.FC<
     const d = new Date();
     d.setMinutes(0, 0, 0);
     d.setHours(d.getHours() + 1);
-    return d.toISOString().slice(0, 16);
+    const local = new Date(d.getTime() - d.getTimezoneOffset() * 60_000);
+    return local.toISOString().slice(0, 16);
   });
   const [location, setLocation] = useState("");
   const [showCreds, setShowCreds] = useState(false);
-  const [clientId, setClientId] = useState("");
-  const [clientSecret, setClientSecret] = useState("");
-  const [accessToken, setAccessToken] = useState("");
   const [syncMsg, setSyncMsg] = useState("");
 
   const addEvent = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!title.trim()) return;
-    const res = await mondayApi.createCalendarEvent({ title: title.trim(), start_at: startAt, location: location.trim() });
+    if (!title.trim() || !startAt) return;
+    const res = await mondayApi.createCalendarEvent({
+      title: title.trim(), start_at: new Date(startAt).toISOString(), location: location.trim(),
+    });
     setTitle("");
     setLocation("");
     setSyncMsg(
@@ -247,34 +247,23 @@ export const CalendarView: React.FC<
 
         {showCreds && (
           <div className="sub-tile" style={{ marginBottom: 14, display: "flex", flexDirection: "column", gap: 10 }}>
-            <div style={{ fontSize: 13, fontWeight: 600 }}>Google Calendar OAuth2 Connection</div>
-            <div style={{ fontSize: 12, color: "var(--text-secondary)" }}>
-              Enter Desktop OAuth Client ID/Secret to sign in via browser PKCE, OR paste a Google OAuth Access/Refresh Token directly.
-            </div>
-            <div className="grid-2">
-              <input className="input" placeholder="Google OAuth Client ID" value={clientId} onChange={(e) => setClientId(e.target.value)} />
-              <input className="input" placeholder="Google OAuth Client Secret (optional)" type="password" value={clientSecret} onChange={(e) => setClientSecret(e.target.value)} />
-            </div>
-            <input className="input" placeholder="Direct OAuth Access Token (optional instant connect)" value={accessToken} onChange={(e) => setAccessToken(e.target.value)} />
             <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
               <button
                 className="btn btn-primary"
                 onClick={async () => {
-                  await mondayApi.setGoogleCalendarCreds({
-                    client_id: clientId || undefined,
-                    client_secret: clientSecret || undefined,
-                    access_token: accessToken || undefined,
-                  });
-                  if (clientId && !accessToken) {
-                    const fl = await mondayApi.connectGoogleCalendar();
-                    setSyncMsg(fl.started ? "Opened Google sign-in in browser—complete approval there." : fl.reason);
-                  } else {
-                    setSyncMsg("Google Calendar credentials saved.");
+                  try {
+                    const result = await mondayApi.connectGoogleCalendar();
+                    setSyncMsg(result.started ? "Complete Google sign-in in your browser." : result.reason);
+                    await onRefresh();
+                  } catch (error) {
+                    setSyncMsg(error instanceof Error ? error.message : "Sign-in could not start.");
                   }
-                  await onRefresh();
                 }}
               >
-                {clientId && !accessToken ? "Save & Sign In with Google" : "Save Credentials"}
+                Sign in with Google
+              </button>
+              <button className="btn" onClick={() => setSyncMsg("Outlook sign-in requires the Microsoft Graph integration.")}>
+                Connect Outlook
               </button>
               {calStatus?.connected && (
                 <button
