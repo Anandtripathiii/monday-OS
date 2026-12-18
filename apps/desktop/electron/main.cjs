@@ -1,0 +1,749 @@
+const { app, BrowserWindow, Tray, Menu, globalShortcut, ipcMain, Notification, shell, screen } = require("electron");
+const path = require("path");
+const { spawn } = require("child_process");
+const fs = require("fs");
+
+let mainWindow = null;
+let compactWindow = null;
+let islandWindow = null;
+let sidePanelWindow = null;
+let sidePanelExpanded = false;
+let sidePanelHiddenWhenMinimized = false;
+let mainWindowCloseToTray = true;
+let mainDragState = null;
+let tray = null;
+let backendProc = null;
+let isQuitting = false;
+let islandAnchorCenterX = null;
+let islandTopY = null;
+
+function getIslandPosFile() {
+  return path.join(app.getPath("userData"), "island-pos.json");
+}
+
+function loadSavedIslandPos() {
+  try {
+    const f = getIslandPosFile();
+    if (fs.existsSync(f)) {
+      const data = JSON.parse(fs.readFileSync(f, "utf-8"));
+      if (typeof data.centerX === "number" && typeof data.topY === "number") {
+        islandAnchorCenterX = data.centerX;
+        islandTopY = data.topY;
+      }
+    }
+  } catch {
+    // ignore
+  }
+}
+
+function saveIslandPos() {
+  try {
+    if (islandAnchorCenterX !== null && islandTopY !== null) {
+      fs.writeFileSync(
+        getIslandPosFile(),
+        JSON.stringify({ centerX: islandAnchorCenterX, topY: islandTopY }),
+        "utf-8"
+      );
+    }
+  } catch {
+    // ignore
+  }
+}
+
+const BACKEND_PORT = process.env.MONDAY_PORT || "8765";
+const BACKEND_URL = `http://127.0.0.1:${BACKEND_PORT}`;
+
+function resolvePythonExecutable() {
+  const candidates = [
+    process.env.MONDAY_PYTHON,
+    path.join(process.env.LOCALAPPDATA || "", "Python", "bin", "python.exe"),
+    path.join(process.env.LOCALAPPDATA || "", "Python", "pythoncore-3.14-64", "python.exe"),
+    "python",
+  ].filter(Boolean);
+
+  for (const c of candidates) {
+    if (c === "python" || fs.existsSync(c)) {
+      return c;
+    }
+  }
+  return "python";
+}
+
+function resolveBackendPaths() {
+  if (app.isPackaged) {
+    return {
+      backendDir: path.join(process.resourcesPath, "backend"),
+      brandPath: path.join(process.resourcesPath, "design-system", "brand.json"),
+      dataRoot: path.join(app.getPath("userData"), "monday-data"),
+    };
+  }
+  const repoRoot = path.resolve(__dirname, "..", "..", "..");
+  return {
+    backendDir: path.join(repoRoot, "services", "backend"),
+    brandPath: path.join(repoRoot, "packages", "design-system", "brand.json"),
+    dataRoot: path.join(repoRoot, "workspace"),
+  };
+}
+
+function startBackendSidecar() {
+  const py = resolvePythonExecutable();
+  const { backendDir, brandPath, dataRoot } = resolveBackendPaths();
+  fs.mkdirSync(dataRoot, { recursive: true });
+
+  const env = {
+    ...process.env,
+    PYTHONPATH: backendDir,
+    MONDAY_PORT: BACKEND_PORT,
+    MONDAY_BRAND_CONFIG: brandPath,
+    MONDAY_SANDBOX_ROOT: dataRoot,
+  };
+  if (app.isPackaged) {
+    env.MONDAY_DB_PATH = path.join(app.getPath("userData"), "monday.db");
+  }
+
+  backendProc = spawn(
+    py,
+    ["-m", "uvicorn", "app.main:app", "--host", "127.0.0.1", "--port", BACKEND_PORT],
+    { cwd: backendDir, env, stdio: "pipe", windowsHide: true }
+  );
+
+  backendProc.stdout.on("data", (d) => console.log(`[MONDAY-Backend] ${d.toString().trim()}`));
+  backendProc.stderr.on("data", (d) => console.error(`[MONDAY-Backend] ${d.toString().trim()}`));
+}
+
+function getAppUrl(mode = "workspace") {
+  const devUrl = process.env.VITE_DEV_SERVER_URL;
+  if (devUrl) {
+    return `${devUrl}?mode=${mode}`;
+  }
+  const indexFile = path.join(__dirname, "..", "dist", "index.html");
+  return `file://${indexFile}?mode=${mode}`;
+}
+
+function createWorkspaceWindow() {
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    mainWindow.show();
+    mainWindow.focus();
+    return;
+  }
+
+  const wa = screen.getPrimaryDisplay().workArea;
+  const initW = snapDip(Math.min(1240, Math.max(760, wa.width - 40)));
+  const initH = snapDip(Math.min(820, Math.max(520, wa.height - 40)));
+  mainWindow = new BrowserWindow({
+    width: initW,
+    height: initH,
+    minWidth: 740,
+    minHeight: 500,
+    frame: false,
+    titleBarStyle: "hidden",
+    title: "MONDAY",
+    icon: path.join(__dirname, "..", "assets", "icon.png"),
+    backgroundColor: "#0F1012",
+    ...(process.platform === "win32" ? { backgroundMaterial: "acrylic" } : {}),
+    webPreferences: {
+      preload: path.join(__dirname, "preload.cjs"),
+      contextIsolation: true,
+      nodeIntegration: false,
+    },
+  });
+
+  mainWindow.loadURL(getAppUrl("workspace"));
+
+  // Respect Close-to-Tray preference (or quit cleanly when turned off)
+  mainWindow.on("close", (e) => {
+    if (!isQuitting && mainWindowCloseToTray) {
+      e.preventDefault();
+      mainWindow.hide();
+      if (Notification.isSupported()) {
+        new Notification({
+          title: "MONDAY is still running in the background",
+          body: "Use the top Voice Bar or press Ctrl+Shift+M anytime.",
+        }).show();
+      }
+    } else if (!isQuitting && !mainWindowCloseToTray) {
+      isQuitting = true;
+      app.quit();
+    }
+  });
+}
+
+function startMainWindowDrag() {
+  if (!mainWindow || mainWindow.isDestroyed()) return null;
+  if (mainWindow.isMaximized()) return null;
+  const b0 = mainWindow.getBounds();
+  const fixedW = snapDip(b0.width);
+  const fixedH = snapDip(b0.height);
+  mainWindow.setBounds({ x: Math.round(b0.x), y: Math.round(b0.y), width: fixedW, height: fixedH }, false);
+  const settled = mainWindow.getBounds();
+  mainDragState = {
+    active: true,
+    startX: Math.round(settled.x),
+    startY: Math.round(settled.y),
+    width: fixedW,
+    height: fixedH,
+  };
+  return mainDragState;
+}
+
+function moveMainWindowDrag(totalDx, totalDy) {
+  if (!mainWindow || mainWindow.isDestroyed()) return;
+  if (!mainDragState || !mainDragState.active) {
+    if (!startMainWindowDrag()) return;
+  }
+  const { width, height, startX, startY } = mainDragState;
+  const clamped = clampIslandToScreen(startX + Math.round(totalDx), startY + Math.round(totalDy), width, height);
+  mainWindow.setBounds({ x: clamped.x, y: clamped.y, width, height }, false);
+}
+
+function endMainWindowDrag() {
+  if (!mainDragState) return;
+  mainDragState.active = false;
+  mainDragState = null;
+}
+
+let islandSizePreset = "medium";
+let lastIslandMode = "compact";
+let islandLogicalBounds = { width: 244, height: 46 };
+let islandDragState = null;
+let pendingResizeDuringDrag = null;
+
+function clampIslandToScreen(x, y, width, height) {
+  const probePoint = {
+    x: Math.round(x + width / 2),
+    y: Math.round(y + height / 2),
+  };
+  const targetDisplay = screen.getDisplayNearestPoint(probePoint).workArea;
+  const minX = Math.ceil((targetDisplay.x + 4) / 4) * 4;
+  const minY = Math.ceil((targetDisplay.y + 4) / 4) * 4;
+  const maxX = Math.max(minX, Math.floor((targetDisplay.x + targetDisplay.width - width - 4) / 4) * 4);
+  const maxY = Math.max(minY, Math.floor((targetDisplay.y + targetDisplay.height - height - 4) / 4) * 4);
+  // Align x/y to 4-DIP boundaries so 125% and 150% Windows DPI scaling never introduce subpixel rounding growth
+  const snappedX = Math.round(x / 4) * 4;
+  const snappedY = Math.round(y / 4) * 4;
+  return {
+    x: Math.max(minX, Math.min(snappedX, maxX)),
+    y: Math.max(minY, Math.min(snappedY, maxY)),
+    display: targetDisplay,
+  };
+}
+
+function snapDip(val) {
+  return Math.max(44, Math.round(val / 4) * 4);
+}
+
+function getIslandDims(expanded = false, sizePreset = islandSizePreset, islandMode = undefined) {
+  const scale = sizePreset === "compact" ? 0.88 : sizePreset === "large" ? 1.12 : 1.0;
+  const mode = islandMode || (expanded ? "expanded" : "compact");
+  if (mode === "notification") {
+    return {
+      width: snapDip(376 * scale),
+      height: snapDip(84 * scale),
+    };
+  }
+  if (mode === "activity") {
+    return {
+      width: snapDip(380 * scale),
+      height: snapDip(104 * scale),
+    };
+  }
+  return {
+    width: snapDip((mode === "expanded" ? 468 : 244) * scale),
+    height: snapDip((mode === "expanded" ? 336 : 48) * scale),
+  };
+}
+
+function positionIsland(expanded = false, sizePreset = islandSizePreset, islandMode = undefined) {
+  if (!islandWindow || islandWindow.isDestroyed()) return;
+  if (sizePreset) islandSizePreset = sizePreset;
+  const mode = islandMode || (expanded ? "expanded" : "compact");
+  if (islandDragState && islandDragState.active) {
+    pendingResizeDuringDrag = { expanded, sizePreset: islandSizePreset, islandMode: mode };
+    return;
+  }
+  lastIslandMode = mode;
+  const display = screen.getPrimaryDisplay().workArea;
+  const { width, height } = getIslandDims(expanded, islandSizePreset, mode);
+  islandLogicalBounds = { width, height };
+  const centerX = islandAnchorCenterX ?? Math.round(display.x + display.width / 2);
+  const rawX = Math.round(centerX - width / 2);
+  const rawY = islandTopY ?? (display.y + 8);
+  const clamped = clampIslandToScreen(rawX, rawY, width, height);
+
+  islandWindow.setResizable(true);
+  islandWindow.setMinimumSize(188, 44);
+  islandWindow.setMaximumSize(1200, 900);
+  islandWindow.setBounds({ x: clamped.x, y: clamped.y, width, height }, false);
+  islandWindow.setResizable(false);
+}
+
+function setIslandPreset(position = "top", sizePreset = islandSizePreset) {
+  if (!islandWindow || islandWindow.isDestroyed()) return;
+  if (sizePreset) islandSizePreset = sizePreset;
+  const b = islandWindow.getBounds();
+  const targetDisplay = screen.getDisplayNearestPoint({ x: b.x + b.width / 2, y: b.y + b.height / 2 }).workArea;
+  const mode = lastIslandMode || (b.height > 150 ? "expanded" : b.height > 70 ? "activity" : "compact");
+  const { width, height } = getIslandDims(mode === "expanded", islandSizePreset, mode);
+  if (position === "bottom") {
+    islandAnchorCenterX = Math.round(targetDisplay.x + targetDisplay.width / 2);
+    islandTopY = Math.round(targetDisplay.y + targetDisplay.height - height - 10);
+  } else if (position === "left") {
+    islandAnchorCenterX = Math.round(targetDisplay.x + width / 2 + 12);
+    islandTopY = Math.round(targetDisplay.y + 12);
+  } else if (position === "right") {
+    islandAnchorCenterX = Math.round(targetDisplay.x + targetDisplay.width - width / 2 - 12);
+    islandTopY = Math.round(targetDisplay.y + 12);
+  } else if (position === "top" || position === "center") {
+    islandAnchorCenterX = Math.round(targetDisplay.x + targetDisplay.width / 2);
+    islandTopY = targetDisplay.y + 8;
+  }
+  saveIslandPos();
+  positionIsland(mode === "expanded", islandSizePreset, mode);
+}
+
+function startIslandDrag() {
+  if (!islandWindow || islandWindow.isDestroyed()) return null;
+  // Re-apply authoritative dimensions once before reading start coordinates so DPI alignment is settled.
+  const b0 = islandWindow.getBounds();
+  const fixedWidth = islandLogicalBounds.width || snapDip(b0.width);
+  const fixedHeight = islandLogicalBounds.height || snapDip(b0.height);
+  islandLogicalBounds = { width: fixedWidth, height: fixedHeight };
+  islandWindow.setResizable(true);
+  islandWindow.setMinimumSize(fixedWidth, fixedHeight);
+  islandWindow.setMaximumSize(fixedWidth, fixedHeight);
+  islandWindow.setBounds({ x: Math.round(b0.x), y: Math.round(b0.y), width: fixedWidth, height: fixedHeight }, false);
+  islandWindow.setResizable(false);
+  const settled = islandWindow.getBounds();
+  islandDragState = {
+    active: true,
+    startX: Math.round(settled.x),
+    startY: Math.round(settled.y),
+    accDx: 0,
+    accDy: 0,
+    width: fixedWidth,
+    height: fixedHeight,
+  };
+  return { x: islandDragState.startX, y: islandDragState.startY, width: fixedWidth, height: fixedHeight };
+}
+
+function applyDragCoordinates(targetX, targetY) {
+  if (!islandWindow || islandWindow.isDestroyed() || !islandDragState) return;
+  const { width, height } = islandDragState;
+  const clamped = clampIslandToScreen(targetX, targetY, width, height);
+  islandAnchorCenterX = Math.round(clamped.x + width / 2);
+  islandTopY = clamped.y;
+  islandWindow.setBounds({ x: clamped.x, y: clamped.y, width, height }, false);
+}
+
+function moveIslandDrag(totalDx, totalDy) {
+  if (!islandWindow || islandWindow.isDestroyed()) return;
+  if (!islandDragState || !islandDragState.active) {
+    startIslandDrag();
+  }
+  applyDragCoordinates(
+    islandDragState.startX + Math.round(totalDx),
+    islandDragState.startY + Math.round(totalDy)
+  );
+}
+
+function endIslandDrag() {
+  if (!islandDragState) return;
+  islandDragState.active = false;
+  islandDragState = null;
+  if (islandWindow && !islandWindow.isDestroyed()) {
+    islandWindow.setResizable(true);
+    islandWindow.setMinimumSize(190, 44);
+    islandWindow.setMaximumSize(1200, 900);
+    islandWindow.setResizable(false);
+  }
+  saveIslandPos();
+  if (pendingResizeDuringDrag) {
+    const p = pendingResizeDuringDrag;
+    pendingResizeDuringDrag = null;
+    positionIsland(p.expanded, p.sizePreset, p.islandMode);
+  }
+}
+
+function moveIslandBy(dx, dy) {
+  if (!islandWindow || islandWindow.isDestroyed()) return;
+  if (islandDragState && islandDragState.active) {
+    islandDragState.accDx += dx;
+    islandDragState.accDy += dy;
+    applyDragCoordinates(
+      islandDragState.startX + Math.round(islandDragState.accDx),
+      islandDragState.startY + Math.round(islandDragState.accDy)
+    );
+    return;
+  }
+  const b = islandWindow.getBounds();
+  const width = islandLogicalBounds.width || b.width;
+  const height = islandLogicalBounds.height || b.height;
+  const clamped = clampIslandToScreen(b.x + dx, b.y + dy, width, height);
+  islandAnchorCenterX = Math.round(clamped.x + width / 2);
+  islandTopY = clamped.y;
+  islandWindow.setBounds({ x: clamped.x, y: clamped.y, width, height }, false);
+  saveIslandPos();
+}
+
+function createIslandWindow() {
+  if (islandWindow && !islandWindow.isDestroyed()) {
+    if (islandWindow.isVisible()) {
+      islandWindow.hide();
+    } else {
+      islandWindow.showInactive();
+    }
+    return;
+  }
+
+  loadSavedIslandPos();
+  const display = screen.getPrimaryDisplay().workArea;
+  const { width, height } = getIslandDims(false, islandSizePreset, "compact");
+  islandLogicalBounds = { width, height };
+  const centerX = islandAnchorCenterX ?? Math.round(display.x + display.width / 2);
+  const clamped = clampIslandToScreen(
+    Math.round(centerX - width / 2),
+    islandTopY ?? (display.y + 8),
+    width,
+    height
+  );
+  islandWindow = new BrowserWindow({
+    width,
+    height,
+    minWidth: 190,
+    minHeight: 44,
+    x: clamped.x,
+    y: clamped.y,
+    frame: false,
+    transparent: true,
+    alwaysOnTop: true,
+    resizable: false,
+    skipTaskbar: true,
+    hasShadow: false,
+    focusable: false,
+    icon: path.join(__dirname, "..", "assets", "icon.png"),
+    webPreferences: {
+      preload: path.join(__dirname, "preload.cjs"),
+      contextIsolation: true,
+      nodeIntegration: false,
+    },
+  });
+
+  islandWindow.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
+  islandWindow.setAlwaysOnTop(true, "screen-saver");
+  islandWindow.setBounds({ x: clamped.x, y: clamped.y, width, height }, false);
+  islandWindow.loadURL(getAppUrl("island"));
+}
+
+function getSidePanelDims(expanded = false) {
+  return expanded
+    ? { width: snapDip(308), height: snapDip(560) }
+    : { width: snapDip(24), height: snapDip(104) };
+}
+
+function positionSidePanel(expanded = sidePanelExpanded) {
+  if (!sidePanelWindow || sidePanelWindow.isDestroyed()) return;
+  sidePanelExpanded = Boolean(expanded);
+  const display = screen.getPrimaryDisplay().workArea;
+  const { width, height } = getSidePanelDims(sidePanelExpanded);
+  const x = snapDip(display.x + 2);
+  const y = snapDip(display.y + Math.round((display.height - height) / 2));
+  sidePanelWindow.setResizable(true);
+  sidePanelWindow.setMinimumSize(20, 80);
+  sidePanelWindow.setBounds({ x, y, width, height }, false);
+  sidePanelWindow.setResizable(false);
+  sidePanelWindow.setFocusable(sidePanelExpanded);
+  if (!sidePanelExpanded && sidePanelHiddenWhenMinimized) {
+    sidePanelWindow.setIgnoreMouseEvents(true, { forward: true });
+    sidePanelWindow.setOpacity(0.01);
+  } else {
+    sidePanelWindow.setIgnoreMouseEvents(false);
+    sidePanelWindow.setOpacity(1.0);
+  }
+  if (sidePanelExpanded) {
+    sidePanelWindow.show();
+    sidePanelWindow.focus();
+  } else {
+    sidePanelWindow.showInactive();
+  }
+}
+
+function createSidePanelWindow() {
+  if (sidePanelWindow && !sidePanelWindow.isDestroyed()) {
+    positionSidePanel(!sidePanelExpanded);
+    return;
+  }
+  const display = screen.getPrimaryDisplay().workArea;
+  const { width, height } = getSidePanelDims(false);
+  const x = snapDip(display.x + 2);
+  const y = snapDip(display.y + Math.round((display.height - height) / 2));
+  sidePanelWindow = new BrowserWindow({
+    width,
+    height,
+    x,
+    y,
+    frame: false,
+    transparent: true,
+    alwaysOnTop: true,
+    resizable: false,
+    skipTaskbar: true,
+    hasShadow: false,
+    focusable: false,
+    icon: path.join(__dirname, "..", "assets", "icon.png"),
+    webPreferences: {
+      preload: path.join(__dirname, "preload.cjs"),
+      contextIsolation: true,
+      nodeIntegration: false,
+    },
+  });
+  sidePanelWindow.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
+  sidePanelWindow.setAlwaysOnTop(true, "screen-saver");
+  sidePanelWindow.setBounds({ x, y, width, height }, false);
+  sidePanelWindow.loadURL(getAppUrl("sidepanel"));
+}
+
+function createCompactWindow() {
+  if (compactWindow && !compactWindow.isDestroyed()) {
+    if (compactWindow.isVisible()) {
+      compactWindow.hide();
+    } else {
+      compactWindow.show();
+      compactWindow.focus();
+    }
+    return;
+  }
+
+  const display = screen.getPrimaryDisplay().workAreaSize;
+  compactWindow = new BrowserWindow({
+    width: 400,
+    height: 220,
+    x: display.width - 420,
+    y: display.height - 240,
+    frame: false,
+    alwaysOnTop: true,
+    resizable: false,
+    skipTaskbar: true,
+    icon: path.join(__dirname, "..", "assets", "icon.png"),
+    webPreferences: {
+      preload: path.join(__dirname, "preload.cjs"),
+      contextIsolation: true,
+      nodeIntegration: false,
+    },
+  });
+
+  compactWindow.loadURL(getAppUrl("compact"));
+}
+
+function triggerPushToTalk() {
+  if (!islandWindow || islandWindow.isDestroyed()) {
+    createIslandWindow();
+  } else {
+    islandWindow.show();
+  }
+  positionIsland(true);
+  islandWindow.webContents.send("monday:shortcut", { action: "ptt_activate" });
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    mainWindow.webContents.send("monday:shortcut", { action: "ptt_activate" });
+  }
+}
+
+async function triggerEmergencyStop() {
+  try {
+    await fetch(`${BACKEND_URL}/api/v1/emergency-stop`, { method: "POST" });
+  } catch (err) {
+    console.error("Emergency stop error:", err);
+  }
+}
+
+function setupTray() {
+  const iconPath = path.join(__dirname, "..", "assets", "icon.png");
+  tray = new Tray(iconPath);
+  tray.setToolTip("MONDAY — Running in background (Ctrl+Shift+M)");
+  const menu = Menu.buildFromTemplate([
+    { label: "Open MONDAY Workspace", click: () => createWorkspaceWindow() },
+    { label: "Show / Hide Dynamic Island", click: () => createIslandWindow() },
+    { label: "Toggle Compact Card", click: () => createCompactWindow() },
+    { label: "Activate Voice (Ctrl+Shift+M)", click: () => triggerPushToTalk() },
+    { type: "separator" },
+    {
+      label: "Launch at Windows Startup",
+      type: "checkbox",
+      checked: app.getLoginItemSettings().openAtLogin,
+      click: (item) => {
+        app.setLoginItemSettings({ openAtLogin: item.checked });
+      },
+    },
+    { type: "separator" },
+    { label: "Emergency Stop (Ctrl+Shift+X)", click: () => triggerEmergencyStop() },
+    {
+      label: "Quit MONDAY Completely",
+      click: () => {
+        isQuitting = true;
+        app.quit();
+      },
+    },
+  ]);
+  tray.setContextMenu(menu);
+  tray.on("double-click", () => createWorkspaceWindow());
+}
+
+app.whenReady().then(() => {
+  startBackendSidecar();
+  createWorkspaceWindow();
+  createIslandWindow();
+  createSidePanelWindow();
+  setupTray();
+
+  globalShortcut.register("CommandOrControl+Shift+M", () => triggerPushToTalk());
+  globalShortcut.register("CommandOrControl+Shift+X", () => triggerEmergencyStop());
+
+  ipcMain.handle("monday:open-path", async (_e, targetPath) => shell.openPath(targetPath));
+  ipcMain.handle("monday:open-external", async (_e, url) => {
+    if (typeof url === "string" && (url.startsWith("https://") || url.startsWith("http://"))) {
+      await shell.openExternal(url);
+      return true;
+    }
+    return false;
+  });
+  ipcMain.handle("monday:toggle-compact", async () => createCompactWindow());
+  ipcMain.handle("monday:toggle-island", async () => createIslandWindow());
+  ipcMain.handle("monday:resize-island", async (_e, arg) => {
+    const expanded = typeof arg === "object" && arg !== null ? Boolean(arg.expanded) : Boolean(arg);
+    const sizePreset = typeof arg === "object" && arg !== null ? arg.sizePreset : undefined;
+    const islandMode = typeof arg === "object" && arg !== null ? arg.islandMode : undefined;
+    positionIsland(expanded, sizePreset, islandMode);
+    if (islandWindow && !islandWindow.isDestroyed()) {
+      islandWindow.setFocusable(Boolean(expanded));
+    }
+    return true;
+  });
+  ipcMain.handle("monday:island-preset", async (_e, { position, sizePreset }) => {
+    setIslandPreset(position || "top", sizePreset);
+    return true;
+  });
+  ipcMain.handle("monday:island-focusable", async (_e, focusable) => {
+    if (!islandWindow || islandWindow.isDestroyed()) return false;
+    islandWindow.setFocusable(Boolean(focusable));
+    if (focusable) {
+      islandWindow.focus();
+    }
+    return true;
+  });
+  ipcMain.handle("monday:island-options", async (_e, opts) => {
+    if (!islandWindow || islandWindow.isDestroyed()) return false;
+    if (typeof opts?.alwaysOnTop === "boolean") {
+      islandWindow.setAlwaysOnTop(opts.alwaysOnTop, opts.alwaysOnTop ? "screen-saver" : "normal");
+    }
+    if (typeof opts?.clickThrough === "boolean") {
+      islandWindow.setIgnoreMouseEvents(opts.clickThrough, { forward: true });
+    }
+    if (typeof opts?.hideInRecordings === "boolean") {
+      islandWindow.setContentProtection(opts.hideInRecordings);
+      if (sidePanelWindow && !sidePanelWindow.isDestroyed()) {
+        sidePanelWindow.setContentProtection(opts.hideInRecordings);
+      }
+    }
+    if (typeof opts?.visible === "boolean") {
+      opts.visible ? islandWindow.showInactive() : islandWindow.hide();
+    }
+    return true;
+  });
+  ipcMain.handle("monday:island-drag-start", async () => {
+    return startIslandDrag();
+  });
+  ipcMain.handle("monday:island-drag-move", async (_e, { totalDx, totalDy }) => {
+    moveIslandDrag(Number(totalDx) || 0, Number(totalDy) || 0);
+    return true;
+  });
+  ipcMain.handle("monday:island-drag-end", async () => {
+    endIslandDrag();
+    return true;
+  });
+  ipcMain.handle("monday:move-island-by", async (_e, { dx, dy }) => {
+    moveIslandBy(Number(dx) || 0, Number(dy) || 0);
+    return true;
+  });
+  ipcMain.handle("monday:open-workspace", async () => createWorkspaceWindow());
+  ipcMain.handle("monday:window-minimize", async () => {
+    if (mainWindow && !mainWindow.isDestroyed()) mainWindow.minimize();
+    return true;
+  });
+  ipcMain.handle("monday:window-maximize", async () => {
+    if (!mainWindow || mainWindow.isDestroyed()) return false;
+    if (mainWindow.isMaximized()) mainWindow.unmaximize();
+    else mainWindow.maximize();
+    return mainWindow.isMaximized();
+  });
+  ipcMain.handle("monday:window-close", async () => {
+    if (mainWindow && !mainWindow.isDestroyed()) mainWindow.close();
+    return true;
+  });
+  ipcMain.handle("monday:window-is-maximized", async () => {
+    return Boolean(mainWindow && !mainWindow.isDestroyed() && mainWindow.isMaximized());
+  });
+  ipcMain.handle("monday:main-drag-start", async () => startMainWindowDrag());
+  ipcMain.handle("monday:main-drag-move", async (_e, { totalDx, totalDy }) => {
+    moveMainWindowDrag(Number(totalDx) || 0, Number(totalDy) || 0);
+    return true;
+  });
+  ipcMain.handle("monday:main-drag-end", async () => {
+    endMainWindowDrag();
+    return true;
+  });
+  ipcMain.handle("monday:window-prefs", async (_e, opts) => {
+    if (typeof opts?.closeToTray === "boolean") {
+      mainWindowCloseToTray = opts.closeToTray;
+    }
+    if (typeof opts?.hideInRecordings === "boolean") {
+      if (islandWindow && !islandWindow.isDestroyed()) islandWindow.setContentProtection(opts.hideInRecordings);
+      if (sidePanelWindow && !sidePanelWindow.isDestroyed()) sidePanelWindow.setContentProtection(opts.hideInRecordings);
+      if (mainWindow && !mainWindow.isDestroyed()) mainWindow.setContentProtection(opts.hideInRecordings);
+    }
+    return true;
+  });
+  ipcMain.handle("monday:toggle-side-panel", async (_e, expanded) => {
+    if (!sidePanelWindow || sidePanelWindow.isDestroyed()) {
+      createSidePanelWindow();
+    }
+    const nextExp = typeof expanded === "boolean" ? expanded : !sidePanelExpanded;
+    positionSidePanel(nextExp);
+    return nextExp;
+  });
+  ipcMain.handle("monday:side-panel-options", async (_e, opts) => {
+    if (typeof opts?.hiddenWhenMinimized === "boolean") {
+      sidePanelHiddenWhenMinimized = opts.hiddenWhenMinimized;
+    }
+    if (typeof opts?.hideInRecordings === "boolean" && sidePanelWindow && !sidePanelWindow.isDestroyed()) {
+      sidePanelWindow.setContentProtection(opts.hideInRecordings);
+    }
+    if (sidePanelWindow && !sidePanelWindow.isDestroyed()) {
+      positionSidePanel(sidePanelExpanded);
+    }
+    return true;
+  });
+  ipcMain.handle("monday:set-auto-launch", async (_e, enabled) => {
+    app.setLoginItemSettings({ openAtLogin: Boolean(enabled) });
+    return app.getLoginItemSettings().openAtLogin;
+  });
+  ipcMain.handle("monday:get-auto-launch", async () => app.getLoginItemSettings().openAtLogin);
+  ipcMain.handle("monday:notify", async (_e, { title, body }) => {
+    if (Notification.isSupported()) {
+      new Notification({ title: title || "MONDAY", body: body || "" }).show();
+    }
+    return true;
+  });
+});
+
+app.on("window-all-closed", (e) => {
+  // Keep running in system tray on Windows even if all windows are hidden
+  if (!isQuitting) {
+    e.preventDefault();
+  }
+});
+
+app.on("before-quit", () => {
+  isQuitting = true;
+  globalShortcut.unregisterAll();
+  if (backendProc && !backendProc.killed) {
+    backendProc.kill();
+  }
+});

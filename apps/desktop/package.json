@@ -1,0 +1,68 @@
+{
+  "name": "monday-desktop",
+  "version": "0.1.0",
+  "description": "MONDAY — Universal Voice-Activated AI Automation Assistant (Windows Desktop)",
+  "main": "electron/main.cjs",
+  "author": "MONDAY",
+  "license": "MIT",
+  "scripts": {
+    "dev:ui": "vite --port 5173",
+    "build:ui": "tsc && vite build",
+    "start": "electron .",
+    "pack:dir": "npm run build:ui && electron-builder --win dir",
+    "dist:win": "npm run build:ui && electron-builder --win nsis"
+  },
+  "dependencies": {
+    "lucide-react": "^0.468.0",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1"
+  },
+  "devDependencies": {
+    "@types/react": "^18.3.12",
+    "@types/react-dom": "^18.3.1",
+    "@vitejs/plugin-react": "^4.3.4",
+    "electron": "^33.2.1",
+    "electron-builder": "^25.1.8",
+    "typescript": "^5.7.2",
+    "vite": "^6.0.3"
+  },
+  "build": {
+    "appId": "ai.monday.assistant",
+    "productName": "MONDAY",
+    "directories": {
+      "output": "release"
+    },
+    "files": [
+      "dist/**/*",
+      "electron/**/*",
+      "assets/**/*"
+    ],
+    "extraResources": [
+      {
+        "from": "../../services/backend",
+        "to": "backend",
+        "filter": ["**/*", "!**/__pycache__/**", "!data/*.db*"]
+      },
+      {
+        "from": "../../packages/design-system",
+        "to": "design-system"
+      }
+    ],
+    "win": {
+      "signAndEditExecutable": false,
+      "target": [
+        {
+          "target": "nsis",
+          "arch": ["x64"]
+        }
+      ],
+      "icon": "assets/icon.ico"
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true
+    }
+  }
+}
