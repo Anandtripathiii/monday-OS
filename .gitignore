@@ -17,11 +17,25 @@ release/
 .env
 .env.local
 *.db
+*.db-wal
+*.db-shm
+*.db-journal
 *.sqlite
 *.sqlite3
 logs/
 backups/
 artifacts/
+services/backend/data/
+
+# Fine-tuning venvs, JIT caches & duplicate checkpoints (keep final adapter_qwen3_4b & 2b + reports + data)
+.venv_unsloth/
+unsloth_compiled_cache/
+fine_tuning/outputs/ckpt_*/
+fine_tuning/outputs/*_pass1/
+fine_tuning/outputs/*_pass2/
+fine_tuning/outputs/*_prev_backup/
+fine_tuning/outputs/adapter_qwen3_4b_v3/
+fine_tuning/outputs/probe_4b/
 
 # Android
 apps/android/.gradle/
