@@ -153,3 +153,15 @@ def test_risky_action_preview_confirm_edit_cancel(tmp_path: Path):
         json={"action": "cancel"},
     ).json()
     assert resolved["status"] == "cancelled"
+
+def test_agent_memory_edits_and_sensitive_values(tmp_path: Path):
+    client = TestClient(_make_app(tmp_path))
+    result = client.post("/api/v1/memory", json={"key": "Role", "value": "Developer"})
+    assert result.status_code == 200
+    endpoint = f"/api/v1/memory/{result.json()['id']}"
+    result = client.patch(endpoint, json={"key": "Role", "value": "Designer"})
+    assert result.status_code == 200
+    assert result.json()["value"] == "Designer"
+    assert client.patch(endpoint, json={"key": "Password", "value": "synthetic"}).status_code == 400
+    assert client.post("/api/v1/memory", json={"key": "Payment", "value": "0000 0000 0000 0000"}).status_code == 400
+    assert [item["value"] for item in client.get("/api/v1/memory").json()] == ["Designer"]

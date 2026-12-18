@@ -37,16 +37,16 @@ Gemini is blocked. Automatic approval review rejected enabling cloud transmissio
 
 ## Stage 3 — Agent
 
-- [ ] Five voices, three speeds, spoken reply toggle and preview
-- [ ] Name capture and memory permission, count, edit/delete and sensitive filtering
-- [ ] Point and ask, screen capture and vision answer
-- [ ] Draw/highlight and create/copy prompt
-- [ ] Edit selected text by voice
-- [ ] Persistent reminder notifications
-- [ ] Media commands, volume and connected Spotify
-- [ ] Launch or focus installed apps
-- [ ] Follow-up, open answer, retry and flag
-- [ ] Disabled action enforcement
+- [!] Five voices, three speeds, spoken reply toggle and preview
+- [!] Name capture and memory permission, count, edit/delete and sensitive filtering
+- [!] Point and ask, screen capture and vision answer
+- [!] Draw/highlight and create/copy prompt
+- [!] Edit selected text by voice
+- [!] Persistent reminder notifications
+- [!] Media commands, volume and connected Spotify
+- [!] Launch or focus installed apps
+- [!] Follow-up, open answer, retry and flag
+- [!] Disabled action enforcement
 
 ## Stage 4 — Connecting apps
 
@@ -107,3 +107,5 @@ Gemini is blocked. Automatic approval review rejected enabling cloud transmissio
 - [ ] Final before/after audit, evidence, setup and limitations
 
 Stage 2 evidence: `3 passed, 16 warnings in 7.17s`. The suite exercised cleanup levels, spelling/replacement rules, and private history against temporary SQLite, without native typing. Electron regression: `PASS 13 renderer checks; network blocked; renderer API mocked`. Existing dictionary rows were kept. Windows overlay, audio, key capture and native injection coverage remain open.
+
+Stage 3 evidence: `1 passed, 3 deselected, 8 warnings in 2.44s` after correcting a missing import. The test edits a memory and rejects synthetic password and card-like values in temporary SQLite. TypeScript passed. Electron regression: `PASS 13 renderer checks; network blocked; renderer API mocked`. Automatic consented memory learning, fully reliable sensitive-data detection, native TTS/vision/media, and voice-driven actions remain open.

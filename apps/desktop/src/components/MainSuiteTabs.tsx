@@ -430,6 +430,8 @@ export const AgentSettingsView: React.FC<{
 }> = ({ prefs, voices, memories, onPatchPrefs, onRefresh }) => {
   const [memKey, setMemKey] = useState("");
   const [memVal, setMemVal] = useState("");
+  const [editingMemory, setEditingMemory] = useState<string | null>(null);
+  const [memoryError, setMemoryError] = useState("");
   const [showMem, setShowMem] = useState(true);
   const [idea, setIdea] = useState("");
   const [ideaOut, setIdeaOut] = useState("");
@@ -508,17 +510,31 @@ export const AgentSettingsView: React.FC<{
             <button
               className="btn btn-primary"
               onClick={async () => {
-                if (!memKey || !memVal) return;
-                await mondayApi.saveMemory(memKey, memVal, "about_you");
-                setMemKey("");
-                setMemVal("");
-                await onRefresh();
+                if (!memKey.trim() || !memVal.trim()) return;
+                setMemoryError("");
+                try {
+                  if (editingMemory) await mondayApi.updateMemory(editingMemory, memKey, memVal);
+                  else await mondayApi.saveMemory(memKey, memVal, "about_you");
+                  setEditingMemory(null);
+                  setMemKey("");
+                  setMemVal("");
+                  await onRefresh();
+                } catch (error) {
+                  setMemoryError(error instanceof Error ? error.message : "Failed to save memory.");
+                }
               }}
             >
-              Add
+              {editingMemory ? "Save memory" : "Add"}
             </button>
+            {editingMemory && <button className="btn" onClick={() => {
+              setEditingMemory(null);
+              setMemKey("");
+              setMemVal("");
+              setMemoryError("");
+            }}>Cancel edit</button>}
           </div>
         </div>
+        {memoryError && <p role="alert">{memoryError}</p>}
         <button className="btn" style={{ alignSelf: "flex-start", fontSize: 12 }} onClick={() => setShowMem((s) => !s)}>
           {showMem ? "Hide" : "Show"} saved memories ({memories.length})
         </button>
@@ -527,9 +543,19 @@ export const AgentSettingsView: React.FC<{
             {memories.map((m) => (
               <div key={m.id} className="sub-tile" style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
                 <span style={{ fontSize: 12.5 }}><strong>{m.key}:</strong> {m.value}</span>
-                <button className="btn btn-danger" style={{ padding: "3px 7px" }} onClick={() => mondayApi.deleteMemory(m.id).then(onRefresh)}>
-                  <Trash2 size={11} />
-                </button>
+                <div style={{ display: "flex", gap: 6 }}>
+                  {Boolean(m.editable) && <button className="btn" onClick={() => {
+                    setEditingMemory(m.id);
+                    setMemKey(m.key);
+                    setMemVal(m.value);
+                    setMemoryError("");
+                  }}>Edit memory</button>}
+                  <button className="btn btn-danger" aria-label="Delete memory" onClick={() => {
+                    if (window.confirm("Delete this saved memory?")) {
+                      mondayApi.deleteMemory(m.id).then(onRefresh).catch((error) => setMemoryError(String(error)));
+                    }
+                  }}><Trash2 size={11} /></button>
+                </div>
               </div>
             ))}
           </div>

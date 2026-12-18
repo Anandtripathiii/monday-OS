@@ -3,6 +3,7 @@ from __future__ import annotations
 import base64
 import json
 import os
+import re
 import time
 import uuid
 from typing import Any
@@ -1223,15 +1224,38 @@ def create_app(custom_settings: Settings | None = None) -> FastAPI:
     def list_memory() -> list[dict[str, Any]]:
         return db.fetch_all("SELECT * FROM memory_items ORDER BY updated_at DESC")
 
+    def validated_memory(req: MemoryCreateRequest) -> tuple[str, str]:
+        key, value = req.key.strip(), req.value.strip()
+        if not key or not value:
+            raise HTTPException(400, "Memory requires a name and value.")
+        sensitive_label = r"\b(?:password|passcode|pin|secret|token|(?:api|private) key|(?:card|passport|identity|id|aadhaar|pan|ssn) (?:number|no|id)|aadhaar|passport|ssn)\b"
+        if re.search(sensitive_label, f"{key} {value}", re.IGNORECASE) or re.search(r"(?:\d[ -]?){9,}", value):
+            raise HTTPException(400, "Passwords, payment and identification details cannot be saved in memories.")
+        return key, value
+
+    @app.patch("/api/v1/memory/{memory_id}")
+    def update_memory(memory_id: str, req: MemoryCreateRequest) -> dict[str, Any]:
+        key, value = validated_memory(req)
+        with db.connection() as conn:
+            row = conn.execute(
+                "UPDATE memory_items SET key = ?, value = ?, updated_at = ? WHERE id = ? AND editable = 1 "
+                "RETURNING id, category, key, value",
+                (key, value, utc_now_iso(), memory_id),
+            ).fetchone()
+            if row is None:
+                raise HTTPException(404, "Editable memory not found.")
+            return dict(row)
+
     @app.post("/api/v1/memory")
     def save_memory(req: MemoryCreateRequest) -> dict[str, Any]:
+        key, value = validated_memory(req)
         mid = str(uuid.uuid4())
         now = utc_now_iso()
         db.execute(
             "INSERT INTO memory_items (id, category, key, value, editable, created_at, updated_at) VALUES (?, ?, ?, ?, 1, ?, ?)",
-            (mid, req.category, req.key, req.value, now, now),
+            (mid, req.category, key, value, now, now),
         )
-        return {"id": mid, "category": req.category, "key": req.key, "value": req.value}
+        return {"id": mid, "category": req.category, "key": key, "value": value}
 
     @app.delete("/api/v1/memory/{memory_id}")
     def delete_memory(memory_id: str) -> dict[str, Any]:

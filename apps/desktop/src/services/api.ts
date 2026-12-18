@@ -182,6 +182,8 @@ export const mondayApi = {
   listMemory: () => req<any[]>("/memory"),
   saveMemory: (key: string, value: string, category = "preference") =>
     req<any>("/memory", { method: "POST", body: JSON.stringify({ category, key, value }) }),
+  updateMemory: (id: string, key: string, value: string) =>
+    req<any>(`/memory/${encodeURIComponent(id)}`, { method: "PATCH", body: JSON.stringify({ key, value }) }),
   deleteMemory: (id: string) => req<any>(`/memory/${id}`, { method: "DELETE" }),
   listAudit: () => req<any[]>("/audit"),
   listTools: () => req<any[]>("/tools"),
