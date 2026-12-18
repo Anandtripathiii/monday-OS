@@ -11,12 +11,16 @@
 
 ## Stage 1 — Core plumbing
 
-- [ ] SQLite settings, shortcuts, writing styles, spelling, replacements and pinned apps
-- [ ] Live settings and unified WebSocket events
-- [ ] Tool schema and Python risk enforcement with Confirm / Edit / Cancel
-- [ ] 4B planning validation, clarifying questions and offline fallback
-- [ ] Gemini chat and Windows Credential Manager
-- [ ] Action results and errors in History
+- [!] SQLite settings, shortcuts, writing styles, spelling, replacements and pinned apps
+- [x] Live settings and unified WebSocket events
+- [!] Tool schema and Python risk enforcement with Confirm / Edit / Cancel
+- [!] 4B planning validation, clarifying questions and offline fallback
+- [!] Gemini chat and Windows Credential Manager
+- [!] Action results and errors in History
+
+Stage 1 evidence: `1 passed, 4 deselected, 12 warnings in 3.07s` for SQLite restart and settings WebSocket. `PASS 13 renderer checks; network blocked; renderer API mocked`.
+
+Gemini is blocked. Automatic approval review rejected enabling cloud transmission of prompts and conversation history via a stored credential. Explicit approval for that transfer and a key are required for a live test. Confirm/Edit/Cancel coverage for all risky tools, full settings coverage, and comprehensive action logging are still pending.
 
 ## Stage 2 — Voice and dictation
 

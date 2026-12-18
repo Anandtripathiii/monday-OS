@@ -356,3 +356,23 @@ def test_universal_app_tab_voice_approval_and_solution_loop(tmp_path: Path):
             assert acked["state"] == "completed"
 
     asyncio.run(_run())
+
+def test_settings_update_event_and_restart_persistence(tmp_path: Path):
+    settings = Settings(
+        db_path=tmp_path / "settings.db",
+        workspace_root=tmp_path / "workspace",
+        backup_root=tmp_path / "backups",
+    )
+    patch = {"dictation_cleanup_level": "polished", "theme": "light"}
+    with TestClient(create_app(settings)) as client:
+        with client.websocket_connect("/ws/events") as socket:
+            assert socket.receive_json()["type"] == "hello"
+            updated = client.patch("/api/v1/settings", json=patch)
+            assert updated.status_code == 200
+            event = socket.receive_json()
+            assert event["type"] == "settings_updated"
+            assert all(event["payload"][key] == value for key, value in patch.items())
+
+    with TestClient(create_app(settings)) as restarted:
+        saved = restarted.get("/api/v1/settings").json()
+        assert all(saved[key] == value for key, value in patch.items())

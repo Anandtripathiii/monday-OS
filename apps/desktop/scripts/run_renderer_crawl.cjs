@@ -8,7 +8,7 @@ const root = path.resolve(__dirname, "..");
 const testDir = fs.mkdtempSync(path.join(os.tmpdir(), "monday-renderer-test-"));
 try {
   const build = path.join(testDir, "dist");
-  const vite = require.resolve("vite/bin/vite.js");
+  const vite = path.join(path.dirname(require.resolve("vite/package.json")), "bin", "vite.js");
   const compilation = spawnSync(process.execPath, [vite, "build", "--outDir", build], {
     cwd: root,
     stdio: "inherit",
