@@ -70,6 +70,18 @@ async function run() {
   await evaluate('document.querySelector("button[title=Profile]").click()');
   await evaluate(`[...document.querySelectorAll('.profile-actions button')].find(e => e.innerText.trim() === 'Settings').click()`);
   await until(() => evaluate('Boolean(document.querySelector("dialog[open][aria-label=Settings]"))'), "Settings did not open as a dialog");
+  const inputs = await evaluate(`navigator.mediaDevices.enumerateDevices().then(devices => devices.filter(x => x.kind === "audioinput").length)`);
+  assert.equal(typeof inputs, "number");
+  assert(await evaluate(`Boolean(document.querySelector('section[aria-label="Mic Check"] meter'))`));
+  const audio = await fetch(base + "/voice/device", {
+    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ device_index: null }),
+  });
+  assert.equal(audio.status, 200);
+  const state = await (await fetch(base + "/state")).json();
+  assert.equal(state.mic_daemon_running, false);
+  const savedSettings = await (await fetch(base + "/settings")).json();
+  assert.equal(savedSettings.mic_device_index, -1);
+  console.log(`PASS Mic Check renders, Chromium enumerated ${inputs} input devices, and saved selection kept the daemon off`);
   await evaluate(`[...document.querySelectorAll('.settings-nav button')].find(e => e.innerText === 'Advanced').click()`);
   await until(() => evaluate(`Boolean(document.querySelector('dialog[open] input[placeholder^="Search settings"]'))`), "Advanced controls did not render");
   fs.writeFileSync(path.join(proof, "settings-rebuild-dark.png"), (await workspace.webContents.capturePage()).toPNG());

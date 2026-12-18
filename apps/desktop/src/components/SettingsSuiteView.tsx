@@ -12,6 +12,7 @@ import {
   Trash2,
   User,
 } from "lucide-react";
+import { MicCheck } from "../features/settings/MicCheck";
 import { mondayApi } from "../services/api";
 import { AnimatedHeading, ToggleSwitch } from "./GlassUI";
 
@@ -97,7 +98,11 @@ export const SettingsSuiteView: React.FC<Props> = ({
                 <select
                   className="input"
                   style={{ marginTop: 4 }}
-                  onChange={(e) => mondayApi.selectMicDevice(e.target.value === "auto" ? null : Number(e.target.value))}
+                  value={typeof prefs?.mic_device_index === "number" && prefs.mic_device_index >= 0 ? prefs.mic_device_index : "auto"}
+                  onChange={async (event) => {
+                    await mondayApi.selectMicDevice(event.target.value === "auto" ? null : Number(event.target.value));
+                    await onRefresh();
+                  }}
                 >
                   <option value="auto">System Default Microphone</option>
                   {micDevices.map((d) => (
@@ -122,6 +127,7 @@ export const SettingsSuiteView: React.FC<Props> = ({
             </div>
           </div>
 
+          <MicCheck />
           <div className="card" style={{ display: "flex", flexDirection: "column", gap: 4 }}>
             <div style={{ fontSize: 14, fontWeight: 600, marginBottom: 4 }}>Behavior & Privacy</div>
             {[

@@ -429,6 +429,8 @@ def create_app(custom_settings: Settings | None = None) -> FastAPI:
         handle_live_mic_utterance,
         speech_service=speech_service,
     )
+    preferred_mic = int(prefs.get("mic_device_index", -1) or 0)
+    voice_daemon.preferred_device_index = preferred_mic if preferred_mic >= 0 else None
     voice_daemon.language_mode = str(prefs.get("language") or "auto")
     voice_daemon.noise_suppression = bool(prefs.get("noise_suppression", 1))
     voice_daemon.echo_cancellation = bool(prefs.get("echo_cancellation", 1))
@@ -587,10 +589,15 @@ def create_app(custom_settings: Settings | None = None) -> FastAPI:
     @app.post("/api/v1/voice/device")
     async def select_mic_device(payload: dict[str, Any]) -> dict[str, Any]:
         idx = payload.get("device_index")
-        voice_daemon.preferred_device_index = int(idx) if idx is not None else None
-        await voice_daemon.stop()
-        await voice_daemon.start()
-        return {"ok": True, "active_device": voice_daemon.active_device_name}
+        if idx is not None and (type(idx) is not int or not any(device["index"] == idx for device in list_input_devices())):
+            raise HTTPException(400, "The selected microphone is unavailable.")
+        db.execute("UPDATE users_preferences SET mic_device_index = ?, updated_at = ? WHERE id = 'default'",
+                   (idx if idx is not None else -1, utc_now_iso()))
+        voice_daemon.preferred_device_index = idx
+        if voice_daemon.is_running and not voice_machine.mic_muted:
+            await voice_daemon.stop()
+            await voice_daemon.start()
+        return {"ok": True, "active_device": voice_daemon.active_device_name, "device_index": idx}
 
     @app.post("/api/v1/voice/speaker")
     def select_speaker_device(payload: dict[str, Any]) -> dict[str, Any]:

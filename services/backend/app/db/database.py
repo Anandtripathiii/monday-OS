@@ -431,6 +431,7 @@ _PREF_MIGRATIONS = [
     ("action_reminders", "INTEGER DEFAULT 1"),
     ("action_media_volume", "INTEGER DEFAULT 1"),
     ("action_app_launch", "INTEGER DEFAULT 1"),
+    ("mic_device_index", "INTEGER DEFAULT -1"),
     ("feature_tuned_router", "INTEGER DEFAULT 1"),
     ("tuned_model_size", "TEXT DEFAULT '4b'"),
     ("subscription_plan", "TEXT DEFAULT 'free'"),
