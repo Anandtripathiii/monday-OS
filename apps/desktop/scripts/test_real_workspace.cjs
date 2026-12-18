@@ -45,7 +45,7 @@ async function run() {
   await until(() => evaluate("document.querySelectorAll('.nav-btn').length > 10"),
     "Workspace navigation did not load");
 
-  const pages = ["Home", "Insights", "History", "Dictation", "Agent", "Apps",
+  const pages = ["Dashboard", "Insights", "History", "Dictation", "Agent", "Apps",
     "Calendar", "Tasks", "Expenses", "Notifications", "Notes & Files"];
   const pageIds = ["home", "insights", "history", "dictation", "agent", "apps",
     "calendar", "tasks", "expenses", "notifications", "notes"];

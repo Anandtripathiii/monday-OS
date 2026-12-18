@@ -67,20 +67,9 @@ import { SettingsSuiteView } from "./components/SettingsSuiteView";
 import { PageBoundary } from "./app/PageBoundary";
 import { applyMotionAndThemeTokens, prefersReducedMotion } from "./design/motion";
 
-type NavTab =
-  | "home"
-  | "insights"
-  | "history"
-  | "dictation"
-  | "agent"
-  | "apps"
-  | "dashboard"
-  | "calendar"
-  | "tasks"
-  | "expenses"
-  | "notifications"
-  | "notes"
-  | "settings";
+import { Sidebar } from "./components/Sidebar";
+import { WindowFrame } from "./components/WindowFrame";
+import { useHashNavigation, type NavTab } from "./app/navigation";
 
 export default function App() {
   const mode = useMemo(
@@ -88,7 +77,7 @@ export default function App() {
     []
   );
 
-  const [tab, setTab] = useState<NavTab>("home");
+  const [tab, setTab] = useHashNavigation();
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [connected, setConnected] = useState(false);
   const [voice, setVoice] = useState<VoiceSnapshot>({
@@ -517,11 +506,6 @@ export default function App() {
     applyPrefsLocally(updated);
   };
 
-  const toggleTheme = async () => {
-    const next = document.documentElement.dataset.theme === "light" ? "dark" : "light";
-    await patchAndApply({ theme: next }).catch(() => {});
-  };
-
   const toggleWakeListening = async () => {
     if (voice.wake_enabled) {
       const snap = await mondayApi.setVoiceState("wake_disable");
@@ -715,27 +699,7 @@ export default function App() {
 
   return (
     <div className="app-frame ambient-backdrop">
-      <div className="app-titlebar" onPointerDown={startMainWindowDrag}>
-        <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-          <span className="amber-ring-icon" style={{ width: 12, height: 12, display: "inline-block" }} />
-          <span style={{ fontSize: 12, fontWeight: 600, letterSpacing: "0.08em" }}>MONDAY</span>
-          <span className="amber-dot-line" />
-        </div>
-        <div style={{ display: "flex", alignItems: "center", gap: 4 }}>
-          <button className="win-ctrl-btn" title="Help & Shortcuts" onClick={() => setShowHelp(true)}>
-            <HelpCircle size={13} />
-          </button>
-          <button className="win-ctrl-btn" title="Minimize" onClick={() => (window as any).mondayDesktop?.minimizeMainWindow?.()}>
-            <Minus size={13} />
-          </button>
-          <button className="win-ctrl-btn" title="Maximize / Restore" onClick={() => (window as any).mondayDesktop?.toggleMaximizeMainWindow?.()}>
-            <Square size={11} />
-          </button>
-          <button className="win-ctrl-btn close" title="Close" onClick={() => (window as any).mondayDesktop?.closeMainWindow?.()}>
-            <X size={13} />
-          </button>
-        </div>
-      </div>
+      <WindowFrame onDrag={startMainWindowDrag} />
 
       <div className={`layout ${sidebarCollapsed ? "sidebar-collapsed" : ""}`}>
         {showOnboarding && (
@@ -750,147 +714,25 @@ export default function App() {
         )}
         {showHelp && <HelpPopupModal onClose={() => setShowHelp(false)} prefs={settings} />}
 
-        <aside className="sidebar">
-          <div className="brand-header">
-            <div className="brand-text" style={{ overflow: "hidden" }}>
-              <div className="brand-title">MONDAY</div>
-              <div className="brand-sub">Personal Suite</div>
-            </div>
-            <button
-              className="btn"
-              style={{ padding: 6 }}
-              onClick={() => setSidebarCollapsed((c) => !c)}
-              title="Toggle Sidebar"
-              aria-label="Toggle Sidebar"
-            >
-              <Menu size={15} />
-            </button>
-          </div>
-
-          {(
-            [
-              ["home", "Home", Home],
-              ["insights", "Insights", Activity],
-              ["history", "History", History],
-              ["dictation", "Dictation", Wand2],
-              ["agent", "Agent", Bot],
-              ["apps", "Apps", Boxes],
-              ["calendar", "Calendar", Calendar],
-              ["tasks", "Tasks", CheckSquare],
-              ["expenses", "Expenses", Wallet],
-              ["notifications", "Notifications", Bell],
-              ["notes", "Notes & Files", StickyNote],
-              ["settings", "Settings", Settings],
-            ] as Array<[NavTab, string, any]>
-          ).map(([id, label, Icon]) => (
-            <button
-              key={id}
-              className={`nav-btn ${tab === id ? "active" : ""}`}
-              onClick={() => setTab(id)}
-              title={label}
-            >
-              <Icon size={16} style={{ flexShrink: 0 }} />
-              <span className="nav-label" style={{ overflow: "hidden", textOverflow: "ellipsis" }}>
-                {label}
-              </span>
-              {id === "notifications" && unreadNotifications > 0 && (
-                <span className="badge badge-accent nav-label mono" style={{ marginLeft: "auto", padding: "1px 6px" }}>
-                  {unreadNotifications}
-                </span>
-              )}
-              {id === "tasks" && userTasks.filter((t) => t.status !== "done").length > 0 && (
-                <span className="badge nav-label mono" style={{ marginLeft: "auto", padding: "1px 6px" }}>
-                  {userTasks.filter((t) => t.status !== "done").length}
-                </span>
-              )}
-            </button>
-          ))}
-
-          <div style={{ marginTop: "auto", paddingTop: 10, borderTop: "1px solid var(--border)", display: "flex", flexDirection: "column", gap: 6 }}>
-            <div style={{ display: "flex", gap: 4 }}>
-              <button
-                className="btn"
-                style={{ flex: 1, padding: "6px 8px", fontSize: 11.5 }}
-                onClick={() => (window as any).mondayDesktop?.openExternal?.("https://monday.app/community")}
-                title="Community"
-              >
-                <span className="nav-label">Community</span>
-              </button>
-            </div>
-            <div style={{ display: "flex", gap: 4 }}>
-              <button
-                className="btn"
-                style={{ flex: 1, padding: "6px 8px", fontSize: 11.5, justifyContent: "flex-start" }}
-                onClick={() => {
-                  setSettingsSubTab("account");
-                  setTab("settings");
-                }}
-                title="Profile"
-              >
-                <User size={13} />
-                <span className="nav-label">{userName}</span>
-              </button>
-              <button
-                className="btn btn-danger"
-                style={{ padding: "6px 8px", fontSize: 11.5 }}
-                onClick={async () => {
-                  setPendingSolutions([]);
-                  setPartialTranscript("");
-                  setThinkingStep(null);
-                  await mondayApi.emergencyStop();
-                  await refreshAll();
-                }}
-                title="Emergency Stop (Ctrl+Shift+X)"
-              >
-                <AlertOctagon size={13} />
-              </button>
-            </div>
-          </div>
-        </aside>
-
+        <Sidebar
+          tab={tab}
+          name={userName}
+          unread={unreadNotifications}
+          onNavigate={setTab}
+          onCollapse={() => setSidebarCollapsed((value) => !value)}
+          onSettings={(section) => {
+            setSettingsSubTab(section);
+            setTab("settings");
+          }}
+          onHelp={() => setShowHelp(true)}
+          onStop={() => {
+            setPendingSolutions([]);
+            setPartialTranscript("");
+            setThinkingStep(null);
+            void mondayApi.emergencyStop().then(refreshAll);
+          }}
+        />
       <div className="main-area">
-        <header className="topbar">
-          <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
-            <span className={`badge ${connected ? "badge-accent" : "badge-danger"}`}>
-              {connected ? "Connected" : "Reconnecting..."}
-            </span>
-            <span className="badge" style={{ textTransform: "capitalize" }}>
-              {(voice.voice_state || "standby").replace(/_/g, " ")}
-            </span>
-            {voiceHealth === "audio_service_disconnected" && (
-              <span className="badge badge-danger">Audio Disconnected</span>
-            )}
-            {micDaemonError && <span className="badge badge-danger">{micDaemonError}</span>}
-            {activeTasks.length > 0 && (
-              <button className="badge badge-warn" style={{ cursor: "pointer" }} onClick={() => setTab("tasks")}>
-                {activeTasks.length} running
-              </button>
-            )}
-            {unreadNotifications > 0 && (
-              <button className="badge badge-accent" style={{ cursor: "pointer" }} onClick={() => setTab("notifications")}>
-                <Bell size={11} /> {unreadNotifications} new
-              </button>
-            )}
-            {Boolean(settings.notif_dnd) && <span className="badge">DND On</span>}
-          </div>
-          <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
-            <button
-              className="btn"
-              onClick={() => changeVoicePersona(voicePersona === "female" ? "male" : "female")}
-            >
-              <Volume2 size={14} />
-              {voicePersona === "female" ? "Ava (She)" : "Andrew (He)"}
-            </button>
-            <button className="btn btn-primary" onClick={toggleWakeListening}>
-              {voice.wake_enabled ? <Mic size={14} /> : <MicOff size={14} />}
-              {voice.wake_enabled ? "Listening On" : "Enable Mic"}
-            </button>
-            <button className="btn" onClick={toggleTheme} title="Toggle Theme">
-              {settings.theme === "light" ? <Moon size={14} /> : <Sun size={14} />}
-            </button>
-          </div>
-        </header>
-
         <main className="content">
           {pendingPreview && (
             <section className="card" aria-label="Action preview" style={{ marginBottom: 16 }}>
@@ -1014,9 +856,6 @@ export default function App() {
               <div style={{ display: "flex", flexDirection: "column", gap: 16, maxWidth: 960, margin: "0 auto" }}>
                 <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-end", flexWrap: "wrap", gap: 10 }}>
                   <div>
-                    <div className="mono" style={{ fontSize: 11.5, color: "var(--accent)", fontWeight: 600 }}>
-                      {timeGreeting.toUpperCase()}
-                    </div>
                     <h1 className="heading-title" style={{ fontSize: 24, marginTop: 2 }}>
                       {timeGreeting}, {userName}
                     </h1>
@@ -1024,6 +863,9 @@ export default function App() {
                   <div style={{ display: "flex", gap: 8 }}>
                     <button className="btn" onClick={() => (window as any).mondayDesktop?.toggleSidePanel?.(true)}>
                       Open Side Panel (Alt+`)
+                    </button>
+                    <button className="btn" onClick={toggleWakeListening}>
+                      {voice.wake_enabled ? "Turn off wake listening" : "Enable wake listening"}
                     </button>
                     <button className="btn" onClick={() => setShowOnboarding(true)}>
                       Setup Guide

@@ -128,7 +128,8 @@ Stage 8 evidence: `31 passed, 108 warnings in 62.95s (0:01:02)`; TypeScript pass
   - PASS dark/light/auto token checks and screenshot capture, fixed accent and no dotted background
   - Proof: docs/proof/apps-rebuild-dark.png, apps-rebuild-light.png and apps-rebuild-auto.png.
   - The first real run caught a separate light accent of #D97706. Both themes now use #F59E0B. The brief's two-minute capsule-state comparison remains Phase G.
-- [ ] Phase B — tokens, shell, navigation, profile and component structure
+- [x] Phase B — sidebar, title strip, profile actions, hash navigation, fixed CSS colors and no top status bar. Verified by the real 33-visit rerun and dark/light/auto screenshots.
+- [!] Phase B remaining — dedicated React Router/Zustand/Radix/Motion stack, full tokenization, local Inter and DPI drag acceptance are pending. npm run check currently performs strict TypeScript checking.
 - [ ] Phase C — Settings, Dashboard, History, Dictation, Agent, Apps, Insights and utility pages
 - [ ] Phase D — capsule, side panel and onboarding
 - [ ] Phase E — microphone, hold-to-talk and timing

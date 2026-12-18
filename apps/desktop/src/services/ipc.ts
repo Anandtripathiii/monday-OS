@@ -1,5 +1,8 @@
 interface RendererBridge {
   backendPort?: number;
+  minimizeMainWindow?: () => Promise<void>;
+  toggleMaximizeMainWindow?: () => Promise<boolean>;
+  closeMainWindow?: () => Promise<void>;
   logRendererError?: (details: { area: string; message: string; stack: string }) => Promise<void>;
 }
 
