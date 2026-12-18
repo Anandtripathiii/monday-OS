@@ -1,0 +1,368 @@
+{
+  "tag": "qwen3_4b_v3_before",
+  "evaluated": 463,
+  "elapsed_sec": 586.2,
+  "valid_json_pct": 98.7,
+  "tool_device_acc_pct": 69.33,
+  "strict_acc_pct": 61.56,
+  "peak_vram_gb": 5.062,
+  "per_category": {
+    "alarms": {
+      "count": 8,
+      "tool_device_acc_pct": 100.0,
+      "strict_acc_pct": 100.0
+    },
+    "apps": {
+      "count": 8,
+      "tool_device_acc_pct": 100.0,
+      "strict_acc_pct": 100.0
+    },
+    "bluetooth": {
+      "count": 43,
+      "tool_device_acc_pct": 48.8,
+      "strict_acc_pct": 41.9
+    },
+    "brightness": {
+      "count": 8,
+      "tool_device_acc_pct": 87.5,
+      "strict_acc_pct": 87.5
+    },
+    "calendar": {
+      "count": 8,
+      "tool_device_acc_pct": 100.0,
+      "strict_acc_pct": 62.5
+    },
+    "calls": {
+      "count": 8,
+      "tool_device_acc_pct": 87.5,
+      "strict_acc_pct": 87.5
+    },
+    "camera": {
+      "count": 24,
+      "tool_device_acc_pct": 79.2,
+      "strict_acc_pct": 58.3
+    },
+    "cancel_or_impossible": {
+      "count": 48,
+      "tool_device_acc_pct": 41.7,
+      "strict_acc_pct": 41.7
+    },
+    "chat": {
+      "count": 8,
+      "tool_device_acc_pct": 75.0,
+      "strict_acc_pct": 75.0
+    },
+    "email": {
+      "count": 65,
+      "tool_device_acc_pct": 61.5,
+      "strict_acc_pct": 44.6
+    },
+    "files": {
+      "count": 8,
+      "tool_device_acc_pct": 100.0,
+      "strict_acc_pct": 100.0
+    },
+    "followup": {
+      "count": 60,
+      "tool_device_acc_pct": 73.3,
+      "strict_acc_pct": 73.3
+    },
+    "maps": {
+      "count": 8,
+      "tool_device_acc_pct": 100.0,
+      "strict_acc_pct": 50.0
+    },
+    "messages": {
+      "count": 8,
+      "tool_device_acc_pct": 100.0,
+      "strict_acc_pct": 75.0
+    },
+    "multi_step": {
+      "count": 8,
+      "tool_device_acc_pct": 87.5,
+      "strict_acc_pct": 75.0
+    },
+    "music": {
+      "count": 43,
+      "tool_device_acc_pct": 65.1,
+      "strict_acc_pct": 60.5
+    },
+    "notes": {
+      "count": 8,
+      "tool_device_acc_pct": 100.0,
+      "strict_acc_pct": 87.5
+    },
+    "reminders": {
+      "count": 8,
+      "tool_device_acc_pct": 87.5,
+      "strict_acc_pct": 75.0
+    },
+    "screenshot": {
+      "count": 8,
+      "tool_device_acc_pct": 100.0,
+      "strict_acc_pct": 100.0
+    },
+    "shutdown_restart": {
+      "count": 36,
+      "tool_device_acc_pct": 47.2,
+      "strict_acc_pct": 47.2
+    },
+    "system_info": {
+      "count": 8,
+      "tool_device_acc_pct": 87.5,
+      "strict_acc_pct": 62.5
+    },
+    "unclear_ask": {
+      "count": 8,
+      "tool_device_acc_pct": 75.0,
+      "strict_acc_pct": 75.0
+    },
+    "volume": {
+      "count": 8,
+      "tool_device_acc_pct": 75.0,
+      "strict_acc_pct": 62.5
+    },
+    "web_search": {
+      "count": 8,
+      "tool_device_acc_pct": 87.5,
+      "strict_acc_pct": 87.5
+    },
+    "wifi": {
+      "count": 8,
+      "tool_device_acc_pct": 100.0,
+      "strict_acc_pct": 100.0
+    }
+  },
+  "sample_failures": [
+    {
+      "id": "te_0979",
+      "category": "shutdown_restart",
+      "user": "पुनः आरंभ करें",
+      "gold": {
+        "steps": [
+          {
+            "tool": "shutdown_restart",
+            "args": {
+              "action": "restart"
+            },
+            "device": "pc"
+          }
+        ],
+        "ask": null,
+        "confirm": true
+      },
+      "pred_raw": "<think>\n\n</think>\n\n{\"steps\":[{\"tool\":\"apps\",\"args\":{\"action\":\"open\",\"app\":\"chrome\"},\"device\":\"pc\"}],\"ask\":null,\"confirm\":false}"
+    },
+    {
+      "id": "te_0998",
+      "category": "bluetooth",
+      "user": "disable bt radio",
+      "gold": {
+        "steps": [
+          {
+            "tool": "bluetooth",
+            "args": {
+              "action": "off"
+            },
+            "device": "pc"
+          }
+        ],
+        "ask": null,
+        "confirm": false
+      },
+      "pred_raw": "<think>\n\n</think>\n\n{\"steps\":[{\"tool\":\"music\",\"args\":{\"action\":\"stop\"},\"device\":\"pc\"}],\"ask\":null,\"confirm\":false}"
+    },
+    {
+      "id": "te_0571",
+      "category": "camera",
+      "user": "ek click le abhi",
+      "gold": {
+        "steps": [
+          {
+            "tool": "camera",
+            "args": {
+              "action": "photo"
+            },
+            "device": "phone"
+          }
+        ],
+        "ask": null,
+        "confirm": false
+      },
+      "pred_raw": "<think>\n\n</think>\n\n{\"steps\":[{\"tool\":\"apps\",\"args\":{\"action\":\"open\",\"app\":\"chrome\"},\"device\":\"pc\"}],\"ask\":null,\"confirm\":false}"
+    },
+    {
+      "id": "te_0838",
+      "category": "volume",
+      "user": "ekdum chup kar de",
+      "gold": {
+        "steps": [
+          {
+            "tool": "volume",
+            "args": {
+              "action": "mute"
+            },
+            "device": "pc"
+          }
+        ],
+        "ask": null,
+        "confirm": false
+      },
+      "pred_raw": "<think>\n\n</think>\n\n{\"steps\":[{\"tool\":\"apps\",\"args\":{\"action\":\"close\"},\"device\":\"pc\"}],\"ask\":null,\"confirm\":false}"
+    },
+    {
+      "id": "te_0026",
+      "category": "camera",
+      "user": "shoot a short clip",
+      "gold": {
+        "steps": [
+          {
+            "tool": "camera",
+            "args": {
+              "action": "video"
+            },
+            "device": "phone"
+          }
+        ],
+        "ask": null,
+        "confirm": false
+      },
+      "pred_raw": "<think>\n\n</think>\n\n{\"steps\":[{\"tool\":\"camera\",\"args\":{\"action\":\"photo\"},\"device\":\"phone\"}],\"ask\":null,\"confirm\":false}"
+    },
+    {
+      "id": "te_0115",
+      "category": "music",
+      "user": "ye chhod naya laga",
+      "gold": {
+        "steps": [
+          {
+            "tool": "music",
+            "args": {
+              "action": "next"
+            },
+            "device": "pc"
+          }
+        ],
+        "ask": null,
+        "confirm": false
+      },
+      "pred_raw": "<think>\n\n</think>\n\n{\"steps\":[],\"ask\":\"Kisko lagaana hai ya kya karoon?\",\"confirm\":false}"
+    },
+    {
+      "id": "te_0423",
+      "category": "shutdown_restart",
+      "user": "suspend session now",
+      "gold": {
+        "steps": [
+          {
+            "tool": "shutdown_restart",
+            "args": {
+              "action": "sleep"
+            },
+            "device": "pc"
+          }
+        ],
+        "ask": null,
+        "confirm": false
+      },
+      "pred_raw": "<think>\n\n</think>\n\n{\"steps\":[{\"tool\":\"apps\",\"args\":{\"action\":\"suspend\"},\"device\":\"pc\"}],\"ask\":null,\"confirm\":false}"
+    },
+    {
+      "id": "te_0588",
+      "category": "bluetooth",
+      "user": "Buds Pro link kar de",
+      "gold": {
+        "steps": [
+          {
+            "tool": "bluetooth",
+            "args": {
+              "action": "connect",
+              "device_name": "Buds Pro"
+            },
+            "device": "pc"
+          }
+        ],
+        "ask": null,
+        "confirm": false
+      },
+      "pred_raw": "<think>\n\n</think>\n\n{\"steps\":[{\"tool\":\"web_search\",\"args\":{\"query\":\"Buds Pro\"},\"device\":\"pc\"}],\"ask\":null,\"confirm\":false}"
+    },
+    {
+      "id": "te_1002",
+      "category": "bluetooth",
+      "user": "umm disable bt radio",
+      "gold": {
+        "steps": [
+          {
+            "tool": "bluetooth",
+            "args": {
+              "action": "off"
+            },
+            "device": "pc"
+          }
+        ],
+        "ask": null,
+        "confirm": false
+      },
+      "pred_raw": "<think>\n\n</think>\n\n{\"steps\":[{\"tool\":\"music\",\"args\":{\"action\":\"stop\"},\"device\":\"pc\"}],\"ask\":null,\"confirm\":false}"
+    },
+    {
+      "id": "te_0108",
+      "category": "camera",
+      "user": "umm ek click le abhi",
+      "gold": {
+        "steps": [
+          {
+            "tool": "camera",
+            "args": {
+              "action": "photo"
+            },
+            "device": "phone"
+          }
+        ],
+        "ask": null,
+        "confirm": false
+      },
+      "pred_raw": "<think>\n\n</think>\n\n{\"steps\":[{\"tool\":\"apps\",\"args\":{\"action\":\"open\",\"app\":\"chrome\"},\"device\":\"pc\"}],\"ask\":null,\"confirm\":false}"
+    },
+    {
+      "id": "te_0377",
+      "category": "shutdown_restart",
+      "user": "sula de abhi ke liye",
+      "gold": {
+        "steps": [
+          {
+            "tool": "shutdown_restart",
+            "args": {
+              "action": "sleep"
+            },
+            "device": "pc"
+          }
+        ],
+        "ask": null,
+        "confirm": false
+      },
+      "pred_raw": "<think>\n\n</think>\n\n{\"steps\":[{\"tool\":\"volume\",\"args\":{\"action\":\"down\"},\"device\":\"pc\"}],\"ask\":null,\"confirm\":false}"
+    },
+    {
+      "id": "te_0973",
+      "category": "bluetooth",
+      "user": "Bose QC45 link kar de",
+      "gold": {
+        "steps": [
+          {
+            "tool": "bluetooth",
+            "args": {
+              "action": "connect",
+              "device_name": "Bose QC45"
+            },
+            "device": "pc"
+          }
+        ],
+        "ask": null,
+        "confirm": false
+      },
+      "pred_raw": "<think>\n\n</think>\n\n{\"steps\":[{\"tool\":\"web_search\",\"args\":{\"query\":\"Bose QC45\"},\"device\":\"pc\"}],\"ask\":null,\"confirm\":false}"
+    }
+  ]
+}

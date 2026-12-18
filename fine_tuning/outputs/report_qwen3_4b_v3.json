@@ -1,0 +1,197 @@
+{
+  "train_rows": 11576,
+  "eval_slice_rows": 463,
+  "total_test_pool": 1150,
+  "train_steps": 200,
+  "train_sec": 1684.7,
+  "train_loss": 0.0773,
+  "peak_vram_gb": 5.062,
+  "promoted_to_adapter_qwen3_4b": true,
+  "before_overall": {
+    "valid_json_pct": 98.7,
+    "tool_device_acc_pct": 69.33,
+    "strict_acc_pct": 61.56
+  },
+  "after_overall": {
+    "valid_json_pct": 99.14,
+    "tool_device_acc_pct": 78.83,
+    "strict_acc_pct": 73.43
+  },
+  "category_comparison": {
+    "alarms": {
+      "count": 8,
+      "before_td": 100.0,
+      "after_td": 100.0,
+      "before_strict": 100.0,
+      "after_strict": 100.0
+    },
+    "apps": {
+      "count": 8,
+      "before_td": 100.0,
+      "after_td": 87.5,
+      "before_strict": 100.0,
+      "after_strict": 87.5
+    },
+    "bluetooth": {
+      "count": 43,
+      "before_td": 48.8,
+      "after_td": 72.1,
+      "before_strict": 41.9,
+      "after_strict": 67.4
+    },
+    "brightness": {
+      "count": 8,
+      "before_td": 87.5,
+      "after_td": 100.0,
+      "before_strict": 87.5,
+      "after_strict": 100.0
+    },
+    "calendar": {
+      "count": 8,
+      "before_td": 100.0,
+      "after_td": 87.5,
+      "before_strict": 62.5,
+      "after_strict": 62.5
+    },
+    "calls": {
+      "count": 8,
+      "before_td": 87.5,
+      "after_td": 87.5,
+      "before_strict": 87.5,
+      "after_strict": 87.5
+    },
+    "camera": {
+      "count": 24,
+      "before_td": 79.2,
+      "after_td": 91.7,
+      "before_strict": 58.3,
+      "after_strict": 87.5
+    },
+    "cancel_or_impossible": {
+      "count": 48,
+      "before_td": 41.7,
+      "after_td": 52.1,
+      "before_strict": 41.7,
+      "after_strict": 52.1
+    },
+    "chat": {
+      "count": 8,
+      "before_td": 75.0,
+      "after_td": 87.5,
+      "before_strict": 75.0,
+      "after_strict": 87.5
+    },
+    "email": {
+      "count": 65,
+      "before_td": 61.5,
+      "after_td": 75.4,
+      "before_strict": 44.6,
+      "after_strict": 63.1
+    },
+    "files": {
+      "count": 8,
+      "before_td": 100.0,
+      "after_td": 100.0,
+      "before_strict": 100.0,
+      "after_strict": 100.0
+    },
+    "followup": {
+      "count": 60,
+      "before_td": 73.3,
+      "after_td": 90.0,
+      "before_strict": 73.3,
+      "after_strict": 90.0
+    },
+    "maps": {
+      "count": 8,
+      "before_td": 100.0,
+      "after_td": 100.0,
+      "before_strict": 50.0,
+      "after_strict": 50.0
+    },
+    "messages": {
+      "count": 8,
+      "before_td": 100.0,
+      "after_td": 100.0,
+      "before_strict": 75.0,
+      "after_strict": 100.0
+    },
+    "multi_step": {
+      "count": 8,
+      "before_td": 87.5,
+      "after_td": 87.5,
+      "before_strict": 75.0,
+      "after_strict": 75.0
+    },
+    "music": {
+      "count": 43,
+      "before_td": 65.1,
+      "after_td": 69.8,
+      "before_strict": 60.5,
+      "after_strict": 69.8
+    },
+    "notes": {
+      "count": 8,
+      "before_td": 100.0,
+      "after_td": 100.0,
+      "before_strict": 87.5,
+      "after_strict": 100.0
+    },
+    "reminders": {
+      "count": 8,
+      "before_td": 87.5,
+      "after_td": 100.0,
+      "before_strict": 75.0,
+      "after_strict": 87.5
+    },
+    "screenshot": {
+      "count": 8,
+      "before_td": 100.0,
+      "after_td": 100.0,
+      "before_strict": 100.0,
+      "after_strict": 100.0
+    },
+    "shutdown_restart": {
+      "count": 36,
+      "before_td": 47.2,
+      "after_td": 61.1,
+      "before_strict": 47.2,
+      "after_strict": 50.0
+    },
+    "system_info": {
+      "count": 8,
+      "before_td": 87.5,
+      "after_td": 87.5,
+      "before_strict": 62.5,
+      "after_strict": 75.0
+    },
+    "unclear_ask": {
+      "count": 8,
+      "before_td": 75.0,
+      "after_td": 62.5,
+      "before_strict": 75.0,
+      "after_strict": 62.5
+    },
+    "volume": {
+      "count": 8,
+      "before_td": 75.0,
+      "after_td": 75.0,
+      "before_strict": 62.5,
+      "after_strict": 62.5
+    },
+    "web_search": {
+      "count": 8,
+      "before_td": 87.5,
+      "after_td": 87.5,
+      "before_strict": 87.5,
+      "after_strict": 87.5
+    },
+    "wifi": {
+      "count": 8,
+      "before_td": 100.0,
+      "after_td": 100.0,
+      "before_strict": 100.0,
+      "after_strict": 100.0
+    }
+  }
+}

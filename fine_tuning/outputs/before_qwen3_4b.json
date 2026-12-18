@@ -1,0 +1,358 @@
+{
+  "tag": "qwen3_4b_before",
+  "evaluated": 1000,
+  "elapsed_sec": 3485.8,
+  "valid_json_pct": 79.6,
+  "tool_device_acc_pct": 33.0,
+  "strict_acc_pct": 6.5,
+  "peak_vram_gb": 4.822,
+  "per_category": {
+    "alarms": {
+      "count": 30,
+      "tool_device_acc_pct": 0.0,
+      "strict_acc_pct": 0.0
+    },
+    "apps": {
+      "count": 57,
+      "tool_device_acc_pct": 21.1,
+      "strict_acc_pct": 0.0
+    },
+    "bluetooth": {
+      "count": 23,
+      "tool_device_acc_pct": 52.2,
+      "strict_acc_pct": 4.3
+    },
+    "brightness": {
+      "count": 19,
+      "tool_device_acc_pct": 63.2,
+      "strict_acc_pct": 0.0
+    },
+    "calendar": {
+      "count": 50,
+      "tool_device_acc_pct": 44.0,
+      "strict_acc_pct": 0.0
+    },
+    "calls": {
+      "count": 32,
+      "tool_device_acc_pct": 37.5,
+      "strict_acc_pct": 15.6
+    },
+    "camera": {
+      "count": 12,
+      "tool_device_acc_pct": 75.0,
+      "strict_acc_pct": 0.0
+    },
+    "cancel_or_impossible": {
+      "count": 33,
+      "tool_device_acc_pct": 9.1,
+      "strict_acc_pct": 9.1
+    },
+    "chat": {
+      "count": 28,
+      "tool_device_acc_pct": 0.0,
+      "strict_acc_pct": 0.0
+    },
+    "email": {
+      "count": 43,
+      "tool_device_acc_pct": 46.5,
+      "strict_acc_pct": 20.9
+    },
+    "files": {
+      "count": 77,
+      "tool_device_acc_pct": 45.5,
+      "strict_acc_pct": 9.1
+    },
+    "followup": {
+      "count": 140,
+      "tool_device_acc_pct": 39.3,
+      "strict_acc_pct": 10.7
+    },
+    "maps": {
+      "count": 14,
+      "tool_device_acc_pct": 7.1,
+      "strict_acc_pct": 0.0
+    },
+    "messages": {
+      "count": 46,
+      "tool_device_acc_pct": 2.2,
+      "strict_acc_pct": 0.0
+    },
+    "multi_step": {
+      "count": 124,
+      "tool_device_acc_pct": 31.5,
+      "strict_acc_pct": 0.0
+    },
+    "music": {
+      "count": 29,
+      "tool_device_acc_pct": 55.2,
+      "strict_acc_pct": 20.7
+    },
+    "notes": {
+      "count": 33,
+      "tool_device_acc_pct": 45.5,
+      "strict_acc_pct": 15.2
+    },
+    "reminders": {
+      "count": 31,
+      "tool_device_acc_pct": 6.5,
+      "strict_acc_pct": 3.2
+    },
+    "screenshot": {
+      "count": 10,
+      "tool_device_acc_pct": 50.0,
+      "strict_acc_pct": 0.0
+    },
+    "shutdown_restart": {
+      "count": 13,
+      "tool_device_acc_pct": 30.8,
+      "strict_acc_pct": 7.7
+    },
+    "system_info": {
+      "count": 15,
+      "tool_device_acc_pct": 93.3,
+      "strict_acc_pct": 0.0
+    },
+    "unclear_ask": {
+      "count": 53,
+      "tool_device_acc_pct": 0.0,
+      "strict_acc_pct": 0.0
+    },
+    "volume": {
+      "count": 24,
+      "tool_device_acc_pct": 58.3,
+      "strict_acc_pct": 0.0
+    },
+    "web_search": {
+      "count": 41,
+      "tool_device_acc_pct": 29.3,
+      "strict_acc_pct": 29.3
+    },
+    "wifi": {
+      "count": 23,
+      "tool_device_acc_pct": 65.2,
+      "strict_acc_pct": 0.0
+    }
+  },
+  "sample_failures": [
+    {
+      "id": "te_0001",
+      "category": "alarms",
+      "user": "9:30 pm के लिए अलार्म सेट कीजिए",
+      "gold": {
+        "steps": [
+          {
+            "tool": "alarms",
+            "args": {
+              "action": "set",
+              "time": "21:30"
+            },
+            "device": "phone"
+          }
+        ],
+        "ask": null,
+        "confirm": false
+      },
+      "pred_raw": "{\"steps\":[{\"tool\":\"alarms\",\"args\":{\"time\":\"21:30\",\"date\":\"today\"},\"device\":\"pc\"}],\"ask\":null,\"confirm\":false}"
+    },
+    {
+      "id": "te_0002",
+      "category": "alarms",
+      "user": "uh put an alrm on for 5:45 am",
+      "gold": {
+        "steps": [
+          {
+            "tool": "alarms",
+            "args": {
+              "action": "set",
+              "time": "05:45"
+            },
+            "device": "phone"
+          }
+        ],
+        "ask": null,
+        "confirm": false
+      },
+      "pred_raw": "{\"steps\":[{\"tool\":\"alarms\",\"args\":{\"time\":\"05:45\",\"date\":\"today\"},\"device\":\"pc\"}],\"ask\":null,\"confirm\":false}"
+    },
+    {
+      "id": "te_0003",
+      "category": "unclear_ask",
+      "user": "isko transfer kar de zara",
+      "gold": {
+        "steps": [],
+        "ask": "Kaunsi file transfer karni hai—PC se phone ya phone se PC?",
+        "confirm": false
+      },
+      "pred_raw": "{\"steps\":[{\"tool\":\"transfer_file\",\"args\":{\"from\":\"pc\",\"to\":\"phone\"},\"device\":\"pc\"}],\"ask\":null,\"confirm\":false}"
+    },
+    {
+      "id": "te_0005",
+      "category": "unclear_ask",
+      "user": "uska number ghuma de",
+      "gold": {
+        "steps": [],
+        "ask": "Kiska number dial karna hai aur phone pe ya WhatsApp?",
+        "confirm": false
+      },
+      "pred_raw": "{\"steps\":[],\"ask\":\"Please clarify which number you'd like me to help with (e.g., phone number, WhatsApp number, SMS number)? Also, specify if you want this for a particular device or context (like calling, sending messages, etc.).\"}"
+    },
+    {
+      "id": "te_0006",
+      "category": "followup",
+      "user": "bhai is track ko aage badha de",
+      "gold": {
+        "steps": [
+          {
+            "tool": "music",
+            "args": {
+              "action": "next"
+            },
+            "device": "phone"
+          }
+        ],
+        "ask": null,
+        "confirm": false
+      },
+      "pred_raw": "{\"steps\":[{\"tool\":\"music\",\"args\":{\"action\":\"play\",\"track\":\"Kishore Kumar classics\",\"device\":\"phone\"}}],\"ask\":null,\"confirm\":false}"
+    },
+    {
+      "id": "te_0007",
+      "category": "calls",
+      "user": "ring up Arjun via phone",
+      "gold": {
+        "steps": [
+          {
+            "tool": "calls",
+            "args": {
+              "action": "call",
+              "contact": "Arjun",
+              "app": "phone"
+            },
+            "device": "phone"
+          }
+        ],
+        "ask": null,
+        "confirm": false
+      },
+      "pred_raw": "{\"steps\":[{\"tool\":\"calls\",\"args\":{\"contact\":\"Arjun\"},\"device\":\"phone\"}],\"ask\":null,\"confirm\":false}"
+    },
+    {
+      "id": "te_0008",
+      "category": "messages",
+      "user": "drop a whatsapp note to Kabir: Just landed at terminal",
+      "gold": {
+        "steps": [
+          {
+            "tool": "messages",
+            "args": {
+              "action": "send",
+              "app": "whatsapp",
+              "recipient": "Kabir",
+              "text": "Just landed at terminal"
+            },
+            "device": "phone"
+          }
+        ],
+        "ask": null,
+        "confirm": true
+      },
+      "pred_raw": "{\"steps\":[{\"tool\":\"messages\",\"args\":{\"to\":\"Kabir\",\"content\":\"Just landed at terminal\",\"device\":\"phone\"}},{\"tool\":\"reminders\",\"args\":{\"title\":\"Landed at terminal\",\"time\":\"today\",\"device\":\"phone\"}}],\"ask\":null,\"confirm\":false}"
+    },
+    {
+      "id": "te_0009",
+      "category": "unclear_ask",
+      "user": "hey monday move marksheet.jpg somewhere else",
+      "gold": {
+        "steps": [],
+        "ask": "Which destination folder should I move marksheet.jpg into?",
+        "confirm": false
+      },
+      "pred_raw": "{\"steps\":[{\"tool\":\"files\",\"args\":{\"action\":\"move\",\"from\":\"marksheet.jpg\",\"to\":\"phone:Downloads\"},\"device\":\"pc\"}],\"ask\":null,\"confirm\":false}"
+    },
+    {
+      "id": "te_0011",
+      "category": "email",
+      "user": "matlab Meera ko bhejne ke liye Invoice Copy ka draft likh",
+      "gold": {
+        "steps": [
+          {
+            "tool": "email",
+            "args": {
+              "action": "draft",
+              "to": "Meera",
+              "subject": "Invoice Copy",
+              "body": "Sharing Invoice Copy."
+            },
+            "device": "pc"
+          }
+        ],
+        "ask": null,
+        "confirm": false
+      },
+      "pred_raw": "{\"steps\":[{\"tool\":\"apps\",\"args\":{\"app\":\"matlab\",\"action\":\"open\",\"device\":\"pc\"}}],\"ask\":\"Meera ko bhejne ke liye invoice copy ka draft kaise banaunai hai? Kya aap Matlab mei ya kisi dusre tool mei invoice draft bana rahe hain?\",\"confirm\":fal"
+    },
+    {
+      "id": "te_0012",
+      "category": "messages",
+      "user": "drop a sms note to Kabir: Please review the draft",
+      "gold": {
+        "steps": [
+          {
+            "tool": "messages",
+            "args": {
+              "action": "send",
+              "app": "sms",
+              "recipient": "Kabir",
+              "text": "Please review the draft"
+            },
+            "device": "phone"
+          }
+        ],
+        "ask": null,
+        "confirm": true
+      },
+      "pred_raw": "{\"steps\":[{\"tool\":\"messages\",\"args\":{\"to\":\"Kabir\",\"body\":\"Please review the draft\",\"device\":\"phone\"}},{\"tool\":\"reminders\",\"args\":{\"title\":\"Draft review reminder\",\"body\":\"Please review the draft\",\"due\":\"today\",\"device\":\"phone\"}}],\"ask\":null,"
+    },
+    {
+      "id": "te_0013",
+      "category": "email",
+      "user": "prepare a mail draft for Mom covering Meeting Notes",
+      "gold": {
+        "steps": [
+          {
+            "tool": "email",
+            "args": {
+              "action": "draft",
+              "to": "Mom",
+              "subject": "Meeting Notes",
+              "body": "Sharing Meeting Notes."
+            },
+            "device": "pc"
+          }
+        ],
+        "ask": null,
+        "confirm": false
+      },
+      "pred_raw": "{\"steps\":[{\"tool\":\"email\",\"args\":{\"to\":\"mom@example.com\",\"subject\":\"Meeting Notes - [Date]\",\"body\":\"Hi Mom,\\n\\nHere are the key points from today's meeting:\\n\\n- [Add meeting points here]\\n- [Add action items or decisions]\\n- [Any follow-up"
+    },
+    {
+      "id": "te_0014",
+      "category": "wifi",
+      "user": "ज़रा वाईफाई निष्क्रिय करें",
+      "gold": {
+        "steps": [
+          {
+            "tool": "wifi",
+            "args": {
+              "action": "off"
+            },
+            "device": "pc"
+          }
+        ],
+        "ask": null,
+        "confirm": false
+      },
+      "pred_raw": "{\"steps\":[{\"tool\":\"wifi\",\"args\":{\"action\":\"disable\"},\"device\":\"pc\"}],\"ask\":null,\"confirm\":false}"
+    }
+  ]
+}

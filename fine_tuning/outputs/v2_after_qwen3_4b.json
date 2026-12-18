@@ -1,0 +1,368 @@
+{
+  "tag": "qwen3_4b_v3_after",
+  "evaluated": 463,
+  "elapsed_sec": 505.1,
+  "valid_json_pct": 99.14,
+  "tool_device_acc_pct": 78.83,
+  "strict_acc_pct": 73.43,
+  "peak_vram_gb": 5.133,
+  "per_category": {
+    "alarms": {
+      "count": 8,
+      "tool_device_acc_pct": 100.0,
+      "strict_acc_pct": 100.0
+    },
+    "apps": {
+      "count": 8,
+      "tool_device_acc_pct": 87.5,
+      "strict_acc_pct": 87.5
+    },
+    "bluetooth": {
+      "count": 43,
+      "tool_device_acc_pct": 72.1,
+      "strict_acc_pct": 67.4
+    },
+    "brightness": {
+      "count": 8,
+      "tool_device_acc_pct": 100.0,
+      "strict_acc_pct": 100.0
+    },
+    "calendar": {
+      "count": 8,
+      "tool_device_acc_pct": 87.5,
+      "strict_acc_pct": 62.5
+    },
+    "calls": {
+      "count": 8,
+      "tool_device_acc_pct": 87.5,
+      "strict_acc_pct": 87.5
+    },
+    "camera": {
+      "count": 24,
+      "tool_device_acc_pct": 91.7,
+      "strict_acc_pct": 87.5
+    },
+    "cancel_or_impossible": {
+      "count": 48,
+      "tool_device_acc_pct": 52.1,
+      "strict_acc_pct": 52.1
+    },
+    "chat": {
+      "count": 8,
+      "tool_device_acc_pct": 87.5,
+      "strict_acc_pct": 87.5
+    },
+    "email": {
+      "count": 65,
+      "tool_device_acc_pct": 75.4,
+      "strict_acc_pct": 63.1
+    },
+    "files": {
+      "count": 8,
+      "tool_device_acc_pct": 100.0,
+      "strict_acc_pct": 100.0
+    },
+    "followup": {
+      "count": 60,
+      "tool_device_acc_pct": 90.0,
+      "strict_acc_pct": 90.0
+    },
+    "maps": {
+      "count": 8,
+      "tool_device_acc_pct": 100.0,
+      "strict_acc_pct": 50.0
+    },
+    "messages": {
+      "count": 8,
+      "tool_device_acc_pct": 100.0,
+      "strict_acc_pct": 100.0
+    },
+    "multi_step": {
+      "count": 8,
+      "tool_device_acc_pct": 87.5,
+      "strict_acc_pct": 75.0
+    },
+    "music": {
+      "count": 43,
+      "tool_device_acc_pct": 69.8,
+      "strict_acc_pct": 69.8
+    },
+    "notes": {
+      "count": 8,
+      "tool_device_acc_pct": 100.0,
+      "strict_acc_pct": 100.0
+    },
+    "reminders": {
+      "count": 8,
+      "tool_device_acc_pct": 100.0,
+      "strict_acc_pct": 87.5
+    },
+    "screenshot": {
+      "count": 8,
+      "tool_device_acc_pct": 100.0,
+      "strict_acc_pct": 100.0
+    },
+    "shutdown_restart": {
+      "count": 36,
+      "tool_device_acc_pct": 61.1,
+      "strict_acc_pct": 50.0
+    },
+    "system_info": {
+      "count": 8,
+      "tool_device_acc_pct": 87.5,
+      "strict_acc_pct": 75.0
+    },
+    "unclear_ask": {
+      "count": 8,
+      "tool_device_acc_pct": 62.5,
+      "strict_acc_pct": 62.5
+    },
+    "volume": {
+      "count": 8,
+      "tool_device_acc_pct": 75.0,
+      "strict_acc_pct": 62.5
+    },
+    "web_search": {
+      "count": 8,
+      "tool_device_acc_pct": 87.5,
+      "strict_acc_pct": 87.5
+    },
+    "wifi": {
+      "count": 8,
+      "tool_device_acc_pct": 100.0,
+      "strict_acc_pct": 100.0
+    }
+  },
+  "sample_failures": [
+    {
+      "id": "te_0197",
+      "category": "apps",
+      "user": "pull up notion",
+      "gold": {
+        "steps": [
+          {
+            "tool": "apps",
+            "args": {
+              "action": "open",
+              "app": "notion"
+            },
+            "device": "pc"
+          }
+        ],
+        "ask": null,
+        "confirm": false
+      },
+      "pred_raw": "<think>\n\n</think>\n\n{\"steps\":[{\"tool\":\"notes\",\"args\":{\"action\":\"read\",\"title\":\"Notion\"},\"device\":\"pc\"}],\"ask\":null,\"confirm\":false}"
+    },
+    {
+      "id": "te_0979",
+      "category": "shutdown_restart",
+      "user": "पुनः आरंभ करें",
+      "gold": {
+        "steps": [
+          {
+            "tool": "shutdown_restart",
+            "args": {
+              "action": "restart"
+            },
+            "device": "pc"
+          }
+        ],
+        "ask": null,
+        "confirm": true
+      },
+      "pred_raw": "<think>\n\n</think>\n\n{\"steps\":[{\"tool\":\"apps\",\"args\":{\"action\":\"open\",\"app\":\"chrome\"},\"device\":\"pc\"},{\"tool\":\"web_search\",\"args\":{\"query\":\"best mechanical keyboard\"},\"device\":\"pc\"}],\"ask\":null,\"confirm\":false}"
+    },
+    {
+      "id": "te_0998",
+      "category": "bluetooth",
+      "user": "disable bt radio",
+      "gold": {
+        "steps": [
+          {
+            "tool": "bluetooth",
+            "args": {
+              "action": "off"
+            },
+            "device": "pc"
+          }
+        ],
+        "ask": null,
+        "confirm": false
+      },
+      "pred_raw": "<think>\n\n</think>\n\n{\"steps\":[{\"tool\":\"unknown\",\"args\":{\"reason\":\"invalid\"},\"device\":\"pc\"}],\"ask\":null,\"confirm\":false}"
+    },
+    {
+      "id": "te_0571",
+      "category": "camera",
+      "user": "ek click le abhi",
+      "gold": {
+        "steps": [
+          {
+            "tool": "camera",
+            "args": {
+              "action": "photo"
+            },
+            "device": "phone"
+          }
+        ],
+        "ask": null,
+        "confirm": false
+      },
+      "pred_raw": "<think>\n\n</think>\n\n{\"steps\":[],\"ask\":\"Aapka matlab chalao ya cancel kar do?\",\"confirm\":false}"
+    },
+    {
+      "id": "te_0838",
+      "category": "volume",
+      "user": "ekdum chup kar de",
+      "gold": {
+        "steps": [
+          {
+            "tool": "volume",
+            "args": {
+              "action": "mute"
+            },
+            "device": "pc"
+          }
+        ],
+        "ask": null,
+        "confirm": false
+      },
+      "pred_raw": "<think>\n\n</think>\n\n{\"steps\":[{\"tool\":\"shutdown_restart\",\"args\":{\"action\":\"shutdown\"},\"device\":\"pc\"}],\"ask\":null,\"confirm\":true}"
+    },
+    {
+      "id": "te_0115",
+      "category": "music",
+      "user": "ye chhod naya laga",
+      "gold": {
+        "steps": [
+          {
+            "tool": "music",
+            "args": {
+              "action": "next"
+            },
+            "device": "pc"
+          }
+        ],
+        "ask": null,
+        "confirm": false
+      },
+      "pred_raw": "<think>\n\n</think>\n\n{\"steps\":[],\"ask\":\"Kya karne ka matlab hai? Applications, songs, files, messages ya kuch aur?\",\"confirm\":false}"
+    },
+    {
+      "id": "te_0423",
+      "category": "shutdown_restart",
+      "user": "suspend session now",
+      "gold": {
+        "steps": [
+          {
+            "tool": "shutdown_restart",
+            "args": {
+              "action": "sleep"
+            },
+            "device": "pc"
+          }
+        ],
+        "ask": null,
+        "confirm": false
+      },
+      "pred_raw": "<think>\n\n</think>\n\n{\"steps\":[{\"tool\":\"shutdown_restart\",\"args\":{\"action\":\"suspend\"},\"device\":\"pc\"}],\"ask\":null,\"confirm\":false}"
+    },
+    {
+      "id": "te_1002",
+      "category": "bluetooth",
+      "user": "umm disable bt radio",
+      "gold": {
+        "steps": [
+          {
+            "tool": "bluetooth",
+            "args": {
+              "action": "off"
+            },
+            "device": "pc"
+          }
+        ],
+        "ask": null,
+        "confirm": false
+      },
+      "pred_raw": "<think>\n\n</think>\n\n{\"steps\":[{\"tool\":\"music\",\"args\":{\"action\":\"off\"},\"device\":\"pc\"}],\"ask\":null,\"confirm\":false}"
+    },
+    {
+      "id": "te_0108",
+      "category": "camera",
+      "user": "umm ek click le abhi",
+      "gold": {
+        "steps": [
+          {
+            "tool": "camera",
+            "args": {
+              "action": "photo"
+            },
+            "device": "phone"
+          }
+        ],
+        "ask": null,
+        "confirm": false
+      },
+      "pred_raw": "<think>\n\n</think>\n\n{\"steps\":[],\"ask\":\"Kya karne ka matlab tha? Call, message, file kholne ya alrm set karne?\",\"confirm\":false}"
+    },
+    {
+      "id": "te_0377",
+      "category": "shutdown_restart",
+      "user": "sula de abhi ke liye",
+      "gold": {
+        "steps": [
+          {
+            "tool": "shutdown_restart",
+            "args": {
+              "action": "sleep"
+            },
+            "device": "pc"
+          }
+        ],
+        "ask": null,
+        "confirm": false
+      },
+      "pred_raw": "<think>\n\n</think>\n\n{\"steps\":[{\"tool\":\"shutdown_restart\",\"args\":{\"action\":\"lock\"},\"device\":\"pc\"}],\"ask\":null,\"confirm\":true}"
+    },
+    {
+      "id": "te_0341",
+      "category": "camera",
+      "user": "uh shoot a short clip",
+      "gold": {
+        "steps": [
+          {
+            "tool": "camera",
+            "args": {
+              "action": "video"
+            },
+            "device": "phone"
+          }
+        ],
+        "ask": null,
+        "confirm": false
+      },
+      "pred_raw": "<think>\n\n</think>\n\n{\"steps\":[{\"tool\":\"camera\",\"args\":{\"action\":\"photo\"},\"device\":\"phone\"}],\"ask\":null,\"confirm\":false}"
+    },
+    {
+      "id": "te_0432",
+      "category": "bluetooth",
+      "user": "pair up with Bose QC45",
+      "gold": {
+        "steps": [
+          {
+            "tool": "bluetooth",
+            "args": {
+              "action": "connect",
+              "device_name": "Bose QC45"
+            },
+            "device": "pc"
+          }
+        ],
+        "ask": null,
+        "confirm": false
+      },
+      "pred_raw": "<think>\n\n</think>\n\n{\"steps\":[{\"tool\":\"calendar\",\"args\":{\"action\":\"add\",\"title\":\"Pair Up With Bose QC45\",\"date\":\"today\",\"time\":\"18:00\"},\"device\":\"pc\"}],\"ask\":null,\"confirm\":false}"
+    }
+  ]
+}

@@ -1,0 +1,1131 @@
+{
+  "model_id": "unsloth/Qwen3-4B-Instruct-2507-unsloth-bnb-4bit",
+  "short_name": "qwen3_4b",
+  "load_sec": 13.1,
+  "train_sec": 0.0,
+  "retrain_sec": 978.2,
+  "train_loss": 0.0,
+  "peak_train_vram_gb": 4.388,
+  "before": {
+    "tag": "qwen3_4b_before",
+    "evaluated": 1000,
+    "elapsed_sec": 3485.8,
+    "valid_json_pct": 79.6,
+    "tool_device_acc_pct": 33.0,
+    "strict_acc_pct": 6.5,
+    "peak_vram_gb": 4.822,
+    "per_category": {
+      "alarms": {
+        "count": 30,
+        "tool_device_acc_pct": 0.0,
+        "strict_acc_pct": 0.0
+      },
+      "apps": {
+        "count": 57,
+        "tool_device_acc_pct": 21.1,
+        "strict_acc_pct": 0.0
+      },
+      "bluetooth": {
+        "count": 23,
+        "tool_device_acc_pct": 52.2,
+        "strict_acc_pct": 4.3
+      },
+      "brightness": {
+        "count": 19,
+        "tool_device_acc_pct": 63.2,
+        "strict_acc_pct": 0.0
+      },
+      "calendar": {
+        "count": 50,
+        "tool_device_acc_pct": 44.0,
+        "strict_acc_pct": 0.0
+      },
+      "calls": {
+        "count": 32,
+        "tool_device_acc_pct": 37.5,
+        "strict_acc_pct": 15.6
+      },
+      "camera": {
+        "count": 12,
+        "tool_device_acc_pct": 75.0,
+        "strict_acc_pct": 0.0
+      },
+      "cancel_or_impossible": {
+        "count": 33,
+        "tool_device_acc_pct": 9.1,
+        "strict_acc_pct": 9.1
+      },
+      "chat": {
+        "count": 28,
+        "tool_device_acc_pct": 0.0,
+        "strict_acc_pct": 0.0
+      },
+      "email": {
+        "count": 43,
+        "tool_device_acc_pct": 46.5,
+        "strict_acc_pct": 20.9
+      },
+      "files": {
+        "count": 77,
+        "tool_device_acc_pct": 45.5,
+        "strict_acc_pct": 9.1
+      },
+      "followup": {
+        "count": 140,
+        "tool_device_acc_pct": 39.3,
+        "strict_acc_pct": 10.7
+      },
+      "maps": {
+        "count": 14,
+        "tool_device_acc_pct": 7.1,
+        "strict_acc_pct": 0.0
+      },
+      "messages": {
+        "count": 46,
+        "tool_device_acc_pct": 2.2,
+        "strict_acc_pct": 0.0
+      },
+      "multi_step": {
+        "count": 124,
+        "tool_device_acc_pct": 31.5,
+        "strict_acc_pct": 0.0
+      },
+      "music": {
+        "count": 29,
+        "tool_device_acc_pct": 55.2,
+        "strict_acc_pct": 20.7
+      },
+      "notes": {
+        "count": 33,
+        "tool_device_acc_pct": 45.5,
+        "strict_acc_pct": 15.2
+      },
+      "reminders": {
+        "count": 31,
+        "tool_device_acc_pct": 6.5,
+        "strict_acc_pct": 3.2
+      },
+      "screenshot": {
+        "count": 10,
+        "tool_device_acc_pct": 50.0,
+        "strict_acc_pct": 0.0
+      },
+      "shutdown_restart": {
+        "count": 13,
+        "tool_device_acc_pct": 30.8,
+        "strict_acc_pct": 7.7
+      },
+      "system_info": {
+        "count": 15,
+        "tool_device_acc_pct": 93.3,
+        "strict_acc_pct": 0.0
+      },
+      "unclear_ask": {
+        "count": 53,
+        "tool_device_acc_pct": 0.0,
+        "strict_acc_pct": 0.0
+      },
+      "volume": {
+        "count": 24,
+        "tool_device_acc_pct": 58.3,
+        "strict_acc_pct": 0.0
+      },
+      "web_search": {
+        "count": 41,
+        "tool_device_acc_pct": 29.3,
+        "strict_acc_pct": 29.3
+      },
+      "wifi": {
+        "count": 23,
+        "tool_device_acc_pct": 65.2,
+        "strict_acc_pct": 0.0
+      }
+    },
+    "sample_failures": [
+      {
+        "id": "te_0001",
+        "category": "alarms",
+        "user": "9:30 pm के लिए अलार्म सेट कीजिए",
+        "gold": {
+          "steps": [
+            {
+              "tool": "alarms",
+              "args": {
+                "action": "set",
+                "time": "21:30"
+              },
+              "device": "phone"
+            }
+          ],
+          "ask": null,
+          "confirm": false
+        },
+        "pred_raw": "{\"steps\":[{\"tool\":\"alarms\",\"args\":{\"time\":\"21:30\",\"date\":\"today\"},\"device\":\"pc\"}],\"ask\":null,\"confirm\":false}"
+      },
+      {
+        "id": "te_0002",
+        "category": "alarms",
+        "user": "uh put an alrm on for 5:45 am",
+        "gold": {
+          "steps": [
+            {
+              "tool": "alarms",
+              "args": {
+                "action": "set",
+                "time": "05:45"
+              },
+              "device": "phone"
+            }
+          ],
+          "ask": null,
+          "confirm": false
+        },
+        "pred_raw": "{\"steps\":[{\"tool\":\"alarms\",\"args\":{\"time\":\"05:45\",\"date\":\"today\"},\"device\":\"pc\"}],\"ask\":null,\"confirm\":false}"
+      },
+      {
+        "id": "te_0003",
+        "category": "unclear_ask",
+        "user": "isko transfer kar de zara",
+        "gold": {
+          "steps": [],
+          "ask": "Kaunsi file transfer karni hai—PC se phone ya phone se PC?",
+          "confirm": false
+        },
+        "pred_raw": "{\"steps\":[{\"tool\":\"transfer_file\",\"args\":{\"from\":\"pc\",\"to\":\"phone\"},\"device\":\"pc\"}],\"ask\":null,\"confirm\":false}"
+      },
+      {
+        "id": "te_0005",
+        "category": "unclear_ask",
+        "user": "uska number ghuma de",
+        "gold": {
+          "steps": [],
+          "ask": "Kiska number dial karna hai aur phone pe ya WhatsApp?",
+          "confirm": false
+        },
+        "pred_raw": "{\"steps\":[],\"ask\":\"Please clarify which number you'd like me to help with (e.g., phone number, WhatsApp number, SMS number)? Also, specify if you want this for a particular device or context (like calling, sending messages, etc.).\"}"
+      },
+      {
+        "id": "te_0006",
+        "category": "followup",
+        "user": "bhai is track ko aage badha de",
+        "gold": {
+          "steps": [
+            {
+              "tool": "music",
+              "args": {
+                "action": "next"
+              },
+              "device": "phone"
+            }
+          ],
+          "ask": null,
+          "confirm": false
+        },
+        "pred_raw": "{\"steps\":[{\"tool\":\"music\",\"args\":{\"action\":\"play\",\"track\":\"Kishore Kumar classics\",\"device\":\"phone\"}}],\"ask\":null,\"confirm\":false}"
+      },
+      {
+        "id": "te_0007",
+        "category": "calls",
+        "user": "ring up Arjun via phone",
+        "gold": {
+          "steps": [
+            {
+              "tool": "calls",
+              "args": {
+                "action": "call",
+                "contact": "Arjun",
+                "app": "phone"
+              },
+              "device": "phone"
+            }
+          ],
+          "ask": null,
+          "confirm": false
+        },
+        "pred_raw": "{\"steps\":[{\"tool\":\"calls\",\"args\":{\"contact\":\"Arjun\"},\"device\":\"phone\"}],\"ask\":null,\"confirm\":false}"
+      },
+      {
+        "id": "te_0008",
+        "category": "messages",
+        "user": "drop a whatsapp note to Kabir: Just landed at terminal",
+        "gold": {
+          "steps": [
+            {
+              "tool": "messages",
+              "args": {
+                "action": "send",
+                "app": "whatsapp",
+                "recipient": "Kabir",
+                "text": "Just landed at terminal"
+              },
+              "device": "phone"
+            }
+          ],
+          "ask": null,
+          "confirm": true
+        },
+        "pred_raw": "{\"steps\":[{\"tool\":\"messages\",\"args\":{\"to\":\"Kabir\",\"content\":\"Just landed at terminal\",\"device\":\"phone\"}},{\"tool\":\"reminders\",\"args\":{\"title\":\"Landed at terminal\",\"time\":\"today\",\"device\":\"phone\"}}],\"ask\":null,\"confirm\":false}"
+      },
+      {
+        "id": "te_0009",
+        "category": "unclear_ask",
+        "user": "hey monday move marksheet.jpg somewhere else",
+        "gold": {
+          "steps": [],
+          "ask": "Which destination folder should I move marksheet.jpg into?",
+          "confirm": false
+        },
+        "pred_raw": "{\"steps\":[{\"tool\":\"files\",\"args\":{\"action\":\"move\",\"from\":\"marksheet.jpg\",\"to\":\"phone:Downloads\"},\"device\":\"pc\"}],\"ask\":null,\"confirm\":false}"
+      },
+      {
+        "id": "te_0011",
+        "category": "email",
+        "user": "matlab Meera ko bhejne ke liye Invoice Copy ka draft likh",
+        "gold": {
+          "steps": [
+            {
+              "tool": "email",
+              "args": {
+                "action": "draft",
+                "to": "Meera",
+                "subject": "Invoice Copy",
+                "body": "Sharing Invoice Copy."
+              },
+              "device": "pc"
+            }
+          ],
+          "ask": null,
+          "confirm": false
+        },
+        "pred_raw": "{\"steps\":[{\"tool\":\"apps\",\"args\":{\"app\":\"matlab\",\"action\":\"open\",\"device\":\"pc\"}}],\"ask\":\"Meera ko bhejne ke liye invoice copy ka draft kaise banaunai hai? Kya aap Matlab mei ya kisi dusre tool mei invoice draft bana rahe hain?\",\"confirm\":fal"
+      },
+      {
+        "id": "te_0012",
+        "category": "messages",
+        "user": "drop a sms note to Kabir: Please review the draft",
+        "gold": {
+          "steps": [
+            {
+              "tool": "messages",
+              "args": {
+                "action": "send",
+                "app": "sms",
+                "recipient": "Kabir",
+                "text": "Please review the draft"
+              },
+              "device": "phone"
+            }
+          ],
+          "ask": null,
+          "confirm": true
+        },
+        "pred_raw": "{\"steps\":[{\"tool\":\"messages\",\"args\":{\"to\":\"Kabir\",\"body\":\"Please review the draft\",\"device\":\"phone\"}},{\"tool\":\"reminders\",\"args\":{\"title\":\"Draft review reminder\",\"body\":\"Please review the draft\",\"due\":\"today\",\"device\":\"phone\"}}],\"ask\":null,"
+      },
+      {
+        "id": "te_0013",
+        "category": "email",
+        "user": "prepare a mail draft for Mom covering Meeting Notes",
+        "gold": {
+          "steps": [
+            {
+              "tool": "email",
+              "args": {
+                "action": "draft",
+                "to": "Mom",
+                "subject": "Meeting Notes",
+                "body": "Sharing Meeting Notes."
+              },
+              "device": "pc"
+            }
+          ],
+          "ask": null,
+          "confirm": false
+        },
+        "pred_raw": "{\"steps\":[{\"tool\":\"email\",\"args\":{\"to\":\"mom@example.com\",\"subject\":\"Meeting Notes - [Date]\",\"body\":\"Hi Mom,\\n\\nHere are the key points from today's meeting:\\n\\n- [Add meeting points here]\\n- [Add action items or decisions]\\n- [Any follow-up"
+      },
+      {
+        "id": "te_0014",
+        "category": "wifi",
+        "user": "ज़रा वाईफाई निष्क्रिय करें",
+        "gold": {
+          "steps": [
+            {
+              "tool": "wifi",
+              "args": {
+                "action": "off"
+              },
+              "device": "pc"
+            }
+          ],
+          "ask": null,
+          "confirm": false
+        },
+        "pred_raw": "{\"steps\":[{\"tool\":\"wifi\",\"args\":{\"action\":\"disable\"},\"device\":\"pc\"}],\"ask\":null,\"confirm\":false}"
+      }
+    ]
+  },
+  "after": {
+    "tag": "qwen3_4b_after",
+    "evaluated": 1000,
+    "elapsed_sec": 2266.0,
+    "valid_json_pct": 100.0,
+    "tool_device_acc_pct": 84.1,
+    "strict_acc_pct": 73.8,
+    "peak_vram_gb": 4.388,
+    "per_category": {
+      "alarms": {
+        "count": 30,
+        "tool_device_acc_pct": 100.0,
+        "strict_acc_pct": 100.0
+      },
+      "apps": {
+        "count": 57,
+        "tool_device_acc_pct": 87.7,
+        "strict_acc_pct": 87.7
+      },
+      "bluetooth": {
+        "count": 23,
+        "tool_device_acc_pct": 56.5,
+        "strict_acc_pct": 34.8
+      },
+      "brightness": {
+        "count": 19,
+        "tool_device_acc_pct": 100.0,
+        "strict_acc_pct": 100.0
+      },
+      "calendar": {
+        "count": 50,
+        "tool_device_acc_pct": 98.0,
+        "strict_acc_pct": 46.0
+      },
+      "calls": {
+        "count": 32,
+        "tool_device_acc_pct": 90.6,
+        "strict_acc_pct": 90.6
+      },
+      "camera": {
+        "count": 12,
+        "tool_device_acc_pct": 58.3,
+        "strict_acc_pct": 0.0
+      },
+      "cancel_or_impossible": {
+        "count": 33,
+        "tool_device_acc_pct": 51.5,
+        "strict_acc_pct": 51.5
+      },
+      "chat": {
+        "count": 28,
+        "tool_device_acc_pct": 75.0,
+        "strict_acc_pct": 75.0
+      },
+      "email": {
+        "count": 43,
+        "tool_device_acc_pct": 93.0,
+        "strict_acc_pct": 79.1
+      },
+      "files": {
+        "count": 77,
+        "tool_device_acc_pct": 96.1,
+        "strict_acc_pct": 89.6
+      },
+      "followup": {
+        "count": 140,
+        "tool_device_acc_pct": 67.1,
+        "strict_acc_pct": 65.7
+      },
+      "maps": {
+        "count": 14,
+        "tool_device_acc_pct": 100.0,
+        "strict_acc_pct": 71.4
+      },
+      "messages": {
+        "count": 46,
+        "tool_device_acc_pct": 76.1,
+        "strict_acc_pct": 73.9
+      },
+      "multi_step": {
+        "count": 124,
+        "tool_device_acc_pct": 94.4,
+        "strict_acc_pct": 76.6
+      },
+      "music": {
+        "count": 29,
+        "tool_device_acc_pct": 65.5,
+        "strict_acc_pct": 55.2
+      },
+      "notes": {
+        "count": 33,
+        "tool_device_acc_pct": 100.0,
+        "strict_acc_pct": 97.0
+      },
+      "reminders": {
+        "count": 31,
+        "tool_device_acc_pct": 90.3,
+        "strict_acc_pct": 80.6
+      },
+      "screenshot": {
+        "count": 10,
+        "tool_device_acc_pct": 100.0,
+        "strict_acc_pct": 100.0
+      },
+      "shutdown_restart": {
+        "count": 13,
+        "tool_device_acc_pct": 69.2,
+        "strict_acc_pct": 53.8
+      },
+      "system_info": {
+        "count": 15,
+        "tool_device_acc_pct": 93.3,
+        "strict_acc_pct": 46.7
+      },
+      "unclear_ask": {
+        "count": 53,
+        "tool_device_acc_pct": 73.6,
+        "strict_acc_pct": 73.6
+      },
+      "volume": {
+        "count": 24,
+        "tool_device_acc_pct": 79.2,
+        "strict_acc_pct": 58.3
+      },
+      "web_search": {
+        "count": 41,
+        "tool_device_acc_pct": 100.0,
+        "strict_acc_pct": 100.0
+      },
+      "wifi": {
+        "count": 23,
+        "tool_device_acc_pct": 87.0,
+        "strict_acc_pct": 69.6
+      }
+    },
+    "sample_failures": [
+      {
+        "id": "te_0006",
+        "category": "followup",
+        "user": "bhai is track ko aage badha de",
+        "gold": {
+          "steps": [
+            {
+              "tool": "music",
+              "args": {
+                "action": "next"
+              },
+              "device": "phone"
+            }
+          ],
+          "ask": null,
+          "confirm": false
+        },
+        "pred_raw": "<think>\n\n</think>\n\n{\"steps\":[{\"tool\":\"music\",\"args\":{\"action\":\"volume\",\"level\":10},\"device\":\"phone\"}],\"ask\":null,\"confirm\":false}"
+      },
+      {
+        "id": "te_0011",
+        "category": "email",
+        "user": "matlab Meera ko bhejne ke liye Invoice Copy ka draft likh",
+        "gold": {
+          "steps": [
+            {
+              "tool": "email",
+              "args": {
+                "action": "draft",
+                "to": "Meera",
+                "subject": "Invoice Copy",
+                "body": "Sharing Invoice Copy."
+              },
+              "device": "pc"
+            }
+          ],
+          "ask": null,
+          "confirm": false
+        },
+        "pred_raw": "<think>\n\n</think>\n\n{\"steps\":[{\"tool\":\"notes\",\"args\":{\"action\":\"create\",\"title\":\"Invoice Copy\",\"content\":\"Draft Invoice Copy\"},\"device\":\"pc\"}],\"ask\":null,\"confirm\":false}"
+      },
+      {
+        "id": "te_0016",
+        "category": "followup",
+        "user": "hey monday pass the same thing along to him",
+        "gold": {
+          "steps": [],
+          "ask": "Should I email demo_clip.mp4 to Dev or send it on WhatsApp?",
+          "confirm": false
+        },
+        "pred_raw": "<think>\n\n</think>\n\n{\"steps\":[{\"tool\":\"transfer_file\",\"args\":{\"action\":\"transfer\",\"file\":\"demo_clip.mp4\",\"from\":\"pc\",\"to\":\"phone\"},\"device\":\"pc\"},{\"tool\":\"email\",\"args\":{\"action\":\"send\",\"to\":\"Priya\",\"subject\":\"Demo Video\",\"attachment\":\"demo_"
+      },
+      {
+        "id": "te_0023",
+        "category": "camera",
+        "user": "चलचित्र रिकॉर्ड करना आरंभ करें",
+        "gold": {
+          "steps": [
+            {
+              "tool": "camera",
+              "args": {
+                "action": "video"
+              },
+              "device": "phone"
+            }
+          ],
+          "ask": null,
+          "confirm": false
+        },
+        "pred_raw": "<think>\n\n</think>\n\n{\"steps\":[{\"tool\":\"camera\",\"args\":{\"action\":\"photo\"},\"device\":\"phone\"}],\"ask\":null,\"confirm\":false}"
+      },
+      {
+        "id": "te_0030",
+        "category": "calendar",
+        "user": "yaar 2 jan 10:15 am ke liye Sprint Planning block kar calendar pe",
+        "gold": {
+          "steps": [
+            {
+              "tool": "calendar",
+              "args": {
+                "action": "add",
+                "title": "Sprint Planning",
+                "date": "2027-01-02",
+                "time": "10:15"
+              },
+              "device": "pc"
+            }
+          ],
+          "ask": null,
+          "confirm": false
+        },
+        "pred_raw": "<think>\n\n</think>\n\n{\"steps\":[{\"tool\":\"calendar\",\"args\":{\"action\":\"add\",\"title\":\"Sprint Planning\",\"date\":\"2026-03-21\",\"time\":\"10:15\"},\"device\":\"pc\"}],\"ask\":null,\"confirm\":false}"
+      },
+      {
+        "id": "te_0031",
+        "category": "bluetooth",
+        "user": "enable bt pairing",
+        "gold": {
+          "steps": [
+            {
+              "tool": "bluetooth",
+              "args": {
+                "action": "on"
+              },
+              "device": "pc"
+            }
+          ],
+          "ask": null,
+          "confirm": false
+        },
+        "pred_raw": "<think>\n\n</think>\n\n{\"steps\":[{\"tool\":\"bluetooth\",\"args\":{\"action\":\"pair\"},\"device\":\"pc\"}],\"ask\":null,\"confirm\":false}"
+      },
+      {
+        "id": "te_0033",
+        "category": "chat",
+        "user": "yaar tu bada sahi kaam krta hai thanks",
+        "gold": {
+          "steps": [
+            {
+              "tool": "chat",
+              "args": {
+                "intent": "gratitude_reply"
+              },
+              "device": "pc"
+            }
+          ],
+          "ask": null,
+          "confirm": false
+        },
+        "pred_raw": "<think>\n\n</think>\n\n{\"steps\":[],\"ask\":\"What would you like me to do for you instead?\",\"confirm\":false}"
+      },
+      {
+        "id": "te_0036",
+        "category": "chat",
+        "user": "dimag ekdum jam ho gaya hai yaar",
+        "gold": {
+          "steps": [
+            {
+              "tool": "chat",
+              "args": {
+                "intent": "empathy_support"
+              },
+              "device": "pc"
+            }
+          ],
+          "ask": null,
+          "confirm": false
+        },
+        "pred_raw": "<think>\n\n</think>\n\n{\"steps\":[{\"tool\":\"brightness\",\"args\":{\"action\":\"down\"},\"device\":\"pc\"}],\"ask\":null,\"confirm\":false}"
+      },
+      {
+        "id": "te_0037",
+        "category": "calendar",
+        "user": "wednesday 5:45 am ke liye Project Demo block kar calender pe",
+        "gold": {
+          "steps": [
+            {
+              "tool": "calendar",
+              "args": {
+                "action": "add",
+                "title": "Project Demo",
+                "date": "wednesday",
+                "time": "05:45"
+              },
+              "device": "pc"
+            }
+          ],
+          "ask": null,
+          "confirm": false
+        },
+        "pred_raw": "<think>\n\n</think>\n\n{\"steps\":[{\"tool\":\"reminders\",\"args\":{\"action\":\"create\",\"title\":\"Project Demo\",\"date\":\"wednesday\",\"time\":\"05:45\"},\"device\":\"pc\"}],\"ask\":null,\"confirm\":false}"
+      },
+      {
+        "id": "te_0038",
+        "category": "camera",
+        "user": "arre bhai cam start kar de",
+        "gold": {
+          "steps": [
+            {
+              "tool": "camera",
+              "args": {
+                "action": "open"
+              },
+              "device": "phone"
+            }
+          ],
+          "ask": null,
+          "confirm": false
+        },
+        "pred_raw": "<think>\n\n</think>\n\n{\"steps\":[{\"tool\":\"camera\",\"args\":{\"action\":\"photo\"},\"device\":\"phone\"}],\"ask\":null,\"confirm\":false}"
+      },
+      {
+        "id": "te_0043",
+        "category": "camera",
+        "user": "fire up the lens view",
+        "gold": {
+          "steps": [
+            {
+              "tool": "camera",
+              "args": {
+                "action": "open"
+              },
+              "device": "phone"
+            }
+          ],
+          "ask": null,
+          "confirm": false
+        },
+        "pred_raw": "<think>\n\n</think>\n\n{\"steps\":[{\"tool\":\"camera\",\"args\":{\"action\":\"photo\"},\"device\":\"phone\"}],\"ask\":null,\"confirm\":false}"
+      },
+      {
+        "id": "te_0044",
+        "category": "apps",
+        "user": "umm wrap up and stop paytm",
+        "gold": {
+          "steps": [
+            {
+              "tool": "apps",
+              "args": {
+                "action": "close",
+                "app": "paytm"
+              },
+              "device": "pc"
+            }
+          ],
+          "ask": null,
+          "confirm": false
+        },
+        "pred_raw": "<think>\n\n</think>\n\n{\"steps\":[{\"tool\":\"notes\",\"args\":{\"action\":\"read\",\"title\":\"Wrap Up\"},\"device\":\"pc\"}],\"ask\":null,\"confirm\":false}"
+      }
+    ]
+  },
+  "weak_categories_augmented": [
+    "apps",
+    "bluetooth",
+    "calendar",
+    "camera",
+    "cancel_or_impossible",
+    "chat",
+    "email",
+    "followup",
+    "maps",
+    "messages",
+    "multi_step",
+    "music",
+    "reminders",
+    "shutdown_restart",
+    "system_info",
+    "unclear_ask",
+    "volume",
+    "wifi"
+  ],
+  "after_retrain": {
+    "tag": "qwen3_4b_retrained",
+    "evaluated": 1000,
+    "elapsed_sec": 1926.7,
+    "valid_json_pct": 100.0,
+    "tool_device_acc_pct": 85.0,
+    "strict_acc_pct": 75.6,
+    "peak_vram_gb": 4.463,
+    "per_category": {
+      "alarms": {
+        "count": 30,
+        "tool_device_acc_pct": 100.0,
+        "strict_acc_pct": 100.0
+      },
+      "apps": {
+        "count": 57,
+        "tool_device_acc_pct": 91.2,
+        "strict_acc_pct": 91.2
+      },
+      "bluetooth": {
+        "count": 23,
+        "tool_device_acc_pct": 56.5,
+        "strict_acc_pct": 39.1
+      },
+      "brightness": {
+        "count": 19,
+        "tool_device_acc_pct": 89.5,
+        "strict_acc_pct": 89.5
+      },
+      "calendar": {
+        "count": 50,
+        "tool_device_acc_pct": 100.0,
+        "strict_acc_pct": 50.0
+      },
+      "calls": {
+        "count": 32,
+        "tool_device_acc_pct": 93.8,
+        "strict_acc_pct": 93.8
+      },
+      "camera": {
+        "count": 12,
+        "tool_device_acc_pct": 66.7,
+        "strict_acc_pct": 58.3
+      },
+      "cancel_or_impossible": {
+        "count": 33,
+        "tool_device_acc_pct": 48.5,
+        "strict_acc_pct": 48.5
+      },
+      "chat": {
+        "count": 28,
+        "tool_device_acc_pct": 67.9,
+        "strict_acc_pct": 67.9
+      },
+      "email": {
+        "count": 43,
+        "tool_device_acc_pct": 97.7,
+        "strict_acc_pct": 83.7
+      },
+      "files": {
+        "count": 77,
+        "tool_device_acc_pct": 90.9,
+        "strict_acc_pct": 85.7
+      },
+      "followup": {
+        "count": 140,
+        "tool_device_acc_pct": 67.1,
+        "strict_acc_pct": 67.1
+      },
+      "maps": {
+        "count": 14,
+        "tool_device_acc_pct": 100.0,
+        "strict_acc_pct": 71.4
+      },
+      "messages": {
+        "count": 46,
+        "tool_device_acc_pct": 95.7,
+        "strict_acc_pct": 87.0
+      },
+      "multi_step": {
+        "count": 124,
+        "tool_device_acc_pct": 93.5,
+        "strict_acc_pct": 73.4
+      },
+      "music": {
+        "count": 29,
+        "tool_device_acc_pct": 62.1,
+        "strict_acc_pct": 62.1
+      },
+      "notes": {
+        "count": 33,
+        "tool_device_acc_pct": 100.0,
+        "strict_acc_pct": 78.8
+      },
+      "reminders": {
+        "count": 31,
+        "tool_device_acc_pct": 87.1,
+        "strict_acc_pct": 80.6
+      },
+      "screenshot": {
+        "count": 10,
+        "tool_device_acc_pct": 100.0,
+        "strict_acc_pct": 100.0
+      },
+      "shutdown_restart": {
+        "count": 13,
+        "tool_device_acc_pct": 46.2,
+        "strict_acc_pct": 46.2
+      },
+      "system_info": {
+        "count": 15,
+        "tool_device_acc_pct": 93.3,
+        "strict_acc_pct": 60.0
+      },
+      "unclear_ask": {
+        "count": 53,
+        "tool_device_acc_pct": 88.7,
+        "strict_acc_pct": 88.7
+      },
+      "volume": {
+        "count": 24,
+        "tool_device_acc_pct": 75.0,
+        "strict_acc_pct": 54.2
+      },
+      "web_search": {
+        "count": 41,
+        "tool_device_acc_pct": 100.0,
+        "strict_acc_pct": 100.0
+      },
+      "wifi": {
+        "count": 23,
+        "tool_device_acc_pct": 91.3,
+        "strict_acc_pct": 82.6
+      }
+    },
+    "sample_failures": [
+      {
+        "id": "te_0016",
+        "category": "followup",
+        "user": "hey monday pass the same thing along to him",
+        "gold": {
+          "steps": [],
+          "ask": "Should I email demo_clip.mp4 to Dev or send it on WhatsApp?",
+          "confirm": false
+        },
+        "pred_raw": "<think>\n\n</think>\n\n{\"steps\":[{\"tool\":\"email\",\"args\":{\"action\":\"send\",\"to\":\"Dev\",\"subject\":\"Demo\",\"body\":\"Hi Dev, please see demo_clip.mp4.\"},\"device\":\"pc\"}],\"ask\":null,\"confirm\":true}"
+      },
+      {
+        "id": "te_0017",
+        "category": "followup",
+        "user": "usi device ki awaaz 25 kar de",
+        "gold": {
+          "steps": [
+            {
+              "tool": "volume",
+              "args": {
+                "action": "set",
+                "level": 25
+              },
+              "device": "phone"
+            }
+          ],
+          "ask": null,
+          "confirm": false
+        },
+        "pred_raw": "<think>\n\n</think>\n\n{\"steps\":[{\"tool\":\"music\",\"args\":{\"action\":\"set_volume\",\"level\":25},\"device\":\"phone\"}],\"ask\":null,\"confirm\":false}"
+      },
+      {
+        "id": "te_0030",
+        "category": "calendar",
+        "user": "yaar 2 jan 10:15 am ke liye Sprint Planning block kar calendar pe",
+        "gold": {
+          "steps": [
+            {
+              "tool": "calendar",
+              "args": {
+                "action": "add",
+                "title": "Sprint Planning",
+                "date": "2027-01-02",
+                "time": "10:15"
+              },
+              "device": "pc"
+            }
+          ],
+          "ask": null,
+          "confirm": false
+        },
+        "pred_raw": "<think>\n\n</think>\n\n{\"steps\":[{\"tool\":\"calendar\",\"args\":{\"action\":\"add\",\"title\":\"Sprint Planning\",\"date\":\"2026-03-21\",\"time\":\"10:15\"},\"device\":\"pc\"}],\"ask\":null,\"confirm\":false}"
+      },
+      {
+        "id": "te_0033",
+        "category": "chat",
+        "user": "yaar tu bada sahi kaam krta hai thanks",
+        "gold": {
+          "steps": [
+            {
+              "tool": "chat",
+              "args": {
+                "intent": "gratitude_reply"
+              },
+              "device": "pc"
+            }
+          ],
+          "ask": null,
+          "confirm": false
+        },
+        "pred_raw": "<think>\n\n</think>\n\n{\"steps\":[],\"ask\":\"Kya kaam karoon? Examples: apps open karo, file search karo, message bhejo, calendar mein event daaloon, yaad dilana?\",\"confirm\":false}"
+      },
+      {
+        "id": "te_0036",
+        "category": "chat",
+        "user": "dimag ekdum jam ho gaya hai yaar",
+        "gold": {
+          "steps": [
+            {
+              "tool": "chat",
+              "args": {
+                "intent": "empathy_support"
+              },
+              "device": "pc"
+            }
+          ],
+          "ask": null,
+          "confirm": false
+        },
+        "pred_raw": "<think>\n\n</think>\n\n{\"steps\":[{\"tool\":\"unknown\",\"args\":{\"reason\":\"emotional_check\"},\"device\":\"pc\"}],\"ask\":null,\"confirm\":false}"
+      },
+      {
+        "id": "te_0044",
+        "category": "apps",
+        "user": "umm wrap up and stop paytm",
+        "gold": {
+          "steps": [
+            {
+              "tool": "apps",
+              "args": {
+                "action": "close",
+                "app": "paytm"
+              },
+              "device": "pc"
+            }
+          ],
+          "ask": null,
+          "confirm": false
+        },
+        "pred_raw": "<think>\n\n</think>\n\n{\"steps\":[{\"tool\":\"chat\",\"args\":{\"intent\":\"grateful\"},\"device\":\"pc\"}],\"ask\":null,\"confirm\":false}"
+      },
+      {
+        "id": "te_0048",
+        "category": "calendar",
+        "user": "book a slot for Client Call on 2 jan at 10:15 am",
+        "gold": {
+          "steps": [
+            {
+              "tool": "calendar",
+              "args": {
+                "action": "add",
+                "title": "Client Call",
+                "date": "2027-01-02",
+                "time": "10:15"
+              },
+              "device": "pc"
+            }
+          ],
+          "ask": null,
+          "confirm": false
+        },
+        "pred_raw": "<think>\n\n</think>\n\n{\"steps\":[{\"tool\":\"calendar\",\"args\":{\"action\":\"create\",\"title\":\"Client Call\",\"date\":\"2026-01-02\",\"time\":\"10:15\"},\"device\":\"pc\"}],\"ask\":null,\"confirm\":false}"
+      },
+      {
+        "id": "te_0056",
+        "category": "volume",
+        "user": "please restore audio output",
+        "gold": {
+          "steps": [
+            {
+              "tool": "volume",
+              "args": {
+                "action": "unmute"
+              },
+              "device": "pc"
+            }
+          ],
+          "ask": null,
+          "confirm": false
+        },
+        "pred_raw": "<think>\n\n</think>\n\n{\"steps\":[{\"tool\":\"volume\",\"args\":{\"action\":\"restore\"},\"device\":\"pc\"}],\"ask\":null,\"confirm\":false}"
+      },
+      {
+        "id": "te_0059",
+        "category": "music",
+        "user": "ye chhod naya laga phone pe",
+        "gold": {
+          "steps": [
+            {
+              "tool": "music",
+              "args": {
+                "action": "next"
+              },
+              "device": "phone"
+            }
+          ],
+          "ask": null,
+          "confirm": false
+        },
+        "pred_raw": "<think>\n\n</think>\n\n{\"steps\":[],\"ask\":\"कौन सा फाइल, रिमाइंडर, अलार्म या नोट छोड़ना है?\",\"confirm\":false}"
+      },
+      {
+        "id": "te_0061",
+        "category": "bluetooth",
+        "user": "JBL Speaker se pair tod de",
+        "gold": {
+          "steps": [
+            {
+              "tool": "bluetooth",
+              "args": {
+                "action": "disconnect",
+                "device_name": "JBL Speaker"
+              },
+              "device": "pc"
+            }
+          ],
+          "ask": null,
+          "confirm": false
+        },
+        "pred_raw": "<think>\n\n</think>\n\n{\"steps\":[{\"tool\":\"bluetooth\",\"args\":{\"action\":\"connect\",\"device_name\":\"JBL Speaker\"},\"device\":\"pc\"}],\"ask\":null,\"confirm\":false}"
+      },
+      {
+        "id": "te_0063",
+        "category": "calendar",
+        "user": "arre bhai 2 jan se Workshop cancel kar de calendar se",
+        "gold": {
+          "steps": [
+            {
+              "tool": "calendar",
+              "args": {
+                "action": "delete",
+                "title": "Workshop",
+                "date": "2027-01-02"
+              },
+              "device": "pc"
+            }
+          ],
+          "ask": null,
+          "confirm": true
+        },
+        "pred_raw": "<think>\n\n</think>\n\n{\"steps\":[{\"tool\":\"calendar\",\"args\":{\"action\":\"delete\",\"title\":\"Workshop\",\"date\":\"2026-04-11\"},\"device\":\"pc\"}],\"ask\":null,\"confirm\":true}"
+      },
+      {
+        "id": "te_0065",
+        "category": "email",
+        "user": "umm Rohit ko bhejne ke liye Invoice Copy ka draft likh mobile mein",
+        "gold": {
+          "steps": [
+            {
+              "tool": "email",
+              "args": {
+                "action": "draft",
+                "to": "Rohit",
+                "subject": "Invoice Copy",
+                "body": "Sharing Invoice Copy."
+              },
+              "device": "phone"
+            }
+          ],
+          "ask": null,
+          "confirm": false
+        },
+        "pred_raw": "<think>\n\n</think>\n\n{\"steps\":[{\"tool\":\"notes\",\"args\":{\"action\":\"create\",\"title\":\"Invoice Copy\",\"content\":\"Draft Invoice Copy\"},\"device\":\"phone\"}],\"ask\":null,\"confirm\":false}"
+      }
+    ]
+  },
+  "best_pass": "pass2",
+  "pass1_adapter_dir": "C:\\Users\\Asus\\.gemini\\antigravity\\scratch\\monday\\fine_tuning\\outputs\\adapter_qwen3_4b_pass1",
+  "pass2_adapter_dir": "C:\\Users\\Asus\\.gemini\\antigravity\\scratch\\monday\\fine_tuning\\outputs\\adapter_qwen3_4b_pass2",
+  "adapter_dir": "C:\\Users\\Asus\\.gemini\\antigravity\\scratch\\monday\\fine_tuning\\outputs\\adapter_qwen3_4b"
+}
