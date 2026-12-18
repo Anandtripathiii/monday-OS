@@ -647,3 +647,20 @@ select.input option {
 .profile-actions { margin-bottom: var(--space-2); padding-block: var(--space-1); background: var(--surface); border-radius: var(--radius-control); }
 .content { padding: var(--space-8) var(--space-6); }
 .page-transition { width: 100%; max-width: var(--content-width); margin-inline: auto; }
+
+.workspace-dialog { padding: 0; width: min(1000px, calc(100vw - 64px)); max-height: calc(100vh - 64px);
+  background: var(--bg); color: var(--text); border: 1px solid var(--border-strong); border-radius: var(--radius-panel); }
+.workspace-dialog::backdrop { background: rgba(0, 0, 0, 0.55); }
+.dialog-header { position: sticky; top: 0; z-index: 1; display: flex; align-items: center; justify-content: space-between;
+  padding: var(--space-4) var(--space-6); background: var(--bg); border-bottom: 1px solid var(--border); }
+.dialog-header h2 { font-size: 20px; margin: 0; }
+.dialog-body { padding: var(--space-6); }
+.settings-layout { display: grid; grid-template-columns: 158px minmax(0, 1fr); gap: var(--space-6); }
+.settings-nav { display: flex; flex-direction: column; align-items: stretch; gap: var(--space-1); }
+.settings-body { display: grid; gap: var(--space-4); min-width: 0; }
+.support-tabs { display: flex; gap: var(--space-2); margin-bottom: var(--space-4); }
+.support-tabs [aria-pressed="true"] { background: var(--pressed); }
+.support-stack { display: grid; gap: var(--space-3); }
+.support-stack label { display: grid; gap: var(--space-1); }
+.support-stack summary { cursor: pointer; font-weight: 600; }
+@media (max-width: 700px) { .settings-layout { grid-template-columns: 1fr; } .settings-nav { flex-direction: row; flex-wrap: wrap; } }

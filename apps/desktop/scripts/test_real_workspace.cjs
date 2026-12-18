@@ -67,6 +67,35 @@ async function run() {
   console.log("PASS Apps loaded the real backend catalog on all visits");
 
   fs.mkdirSync(proof, { recursive: true });
+  await evaluate('document.querySelector("button[title=Profile]").click()');
+  await evaluate(`[...document.querySelectorAll('.profile-actions button')].find(e => e.innerText.trim() === 'Settings').click()`);
+  await until(() => evaluate('Boolean(document.querySelector("dialog[open][aria-label=Settings]"))'), "Settings did not open as a dialog");
+  await evaluate(`[...document.querySelectorAll('.settings-nav button')].find(e => e.innerText === 'Advanced').click()`);
+  await until(() => evaluate(`Boolean(document.querySelector('dialog[open] input[placeholder^="Search settings"]'))`), "Advanced controls did not render");
+  fs.writeFileSync(path.join(proof, "settings-rebuild-dark.png"), (await workspace.webContents.capturePage()).toPNG());
+  workspace.webContents.sendInputEvent({ type: "keyDown", keyCode: "Escape" });
+  workspace.webContents.sendInputEvent({ type: "keyUp", keyCode: "Escape" });
+  await until(() => evaluate('!document.querySelector("dialog[open]")'), "Escape did not close Settings");
+  console.log("PASS real Settings dialog, Advanced section and Escape");
+  await visit("Apps");
+  const appButton = (label) => evaluate(`[...document.querySelectorAll('[data-page=apps] button')].find(e => e.innerText === ${JSON.stringify(label)}).click()`);
+  await appButton("Documentation");
+  await until(() => evaluate('document.querySelector("dialog[open]")?.innerText.includes("Troubleshooting")'), "Documentation did not open in MONDAY");
+  await evaluate(`document.querySelector('button[aria-label="Close MONDAY Help"]').click()`);
+  await appButton("Feedback");
+  await until(() => evaluate('Boolean(document.querySelector("dialog[open] textarea"))'), "Feedback did not open in MONDAY");
+  await evaluate(`
+    const text = document.querySelector("dialog[open] textarea");
+    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value").set.call(text, "Isolated desktop test");
+    text.dispatchEvent(new Event("input", { bubbles: true }));
+  `);
+  await evaluate('document.querySelector("dialog[open] form").requestSubmit()');
+  await until(() => evaluate('document.querySelector("dialog[open]")?.innerText.includes("Saved locally as")'), "Feedback was not saved through Electron IPC");
+  const saved = fs.readdirSync(path.join(profile, "feedback"));
+  assert.equal(saved.length, 1);
+  assert.equal(JSON.parse(fs.readFileSync(path.join(profile, "feedback", saved[0]), "utf8")).message, "Isolated desktop test");
+  await evaluate(`document.querySelector('button[aria-label="Close MONDAY Help"]').click()`);
+  console.log("PASS real in-app documentation and feedback persisted to an isolated local file");
   for (const theme of ["dark", "light", "auto"]) {
     const response = await fetch(base + "/settings", {
       method: "PATCH",

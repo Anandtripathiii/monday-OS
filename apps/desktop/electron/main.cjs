@@ -2,6 +2,7 @@ const { app, BrowserWindow, Tray, Menu, globalShortcut, ipcMain, Notification, s
 const path = require("path");
 const { spawn } = require("child_process");
 const fs = require("fs");
+const { randomUUID } = require("node:crypto");
 
 let mainWindow = null;
 let compactWindow = null;
@@ -595,6 +596,20 @@ app.whenReady().then(() => {
 
   globalShortcut.register("CommandOrControl+Shift+M", () => triggerPushToTalk());
   globalShortcut.register("CommandOrControl+Shift+X", () => triggerEmergencyStop());
+
+  ipcMain.handle("monday:save-feedback", async (_event, details) => {
+    const kind = details?.kind;
+    const message = typeof details?.message === "string" ? details.message.trim() : "";
+    if (!["Problem", "Suggestion", "Question"].includes(kind) || !message || message.length > 8000) {
+      throw new Error("Feedback must include a valid type and message.");
+    }
+    const folder = path.join(app.getPath("userData"), "feedback");
+    await fs.promises.mkdir(folder, { recursive: true });
+    const name = `feedback-${randomUUID()}.json`;
+    await fs.promises.writeFile(path.join(folder, name),
+      JSON.stringify({ kind, message, createdAt: new Date().toISOString() }, null, 2), { flag: "wx" });
+    return { name };
+  });
 
   ipcMain.handle("monday:log-renderer-error", async (_event, details) => {
     const fields = ["area", "message", "stack"];

@@ -59,7 +59,6 @@ import {
   AgentSettingsView,
   AppsHubView,
   DictationSettingsView,
-  HelpPopupModal,
   HistorySuiteView,
   InsightsView,
 } from "./components/MainSuiteTabs";
@@ -67,6 +66,8 @@ import { SettingsSuiteView } from "./components/SettingsSuiteView";
 import { PageBoundary } from "./app/PageBoundary";
 import { applyMotionAndThemeTokens, prefersReducedMotion } from "./design/motion";
 
+import { Dialog } from "./components/ui/Dialog";
+import { SupportCenter } from "./features/support/SupportCenter";
 import { Sidebar } from "./components/Sidebar";
 import { WindowFrame } from "./components/WindowFrame";
 import { useHashNavigation, type NavTab } from "./app/navigation";
@@ -160,7 +161,8 @@ export default function App() {
   const [shortcutTestKeys, setShortcutTestKeys] = useState<Record<string, boolean>>({});
   const [insights, setInsights] = useState<any>(null);
   const [voices, setVoices] = useState<any[]>([]);
-  const [showHelp, setShowHelp] = useState(false);
+  const [support, setSupport] = useState<"docs" | "feedback" | null>(null);
+  const settingsReturn = useRef<NavTab>("home");
   const [settingsSubTab, setSettingsSubTab] = useState<"general" | "appearance" | "account">("general");
   const [tutorialIdx, setTutorialIdx] = useState(0);
   const mainDragMovedRef = useRef(false);
@@ -712,7 +714,7 @@ export default function App() {
             }}
           />
         )}
-        {showHelp && <HelpPopupModal onClose={() => setShowHelp(false)} prefs={settings} />}
+        {support && <SupportCenter initial={support} onClose={() => setSupport(null)} />}
 
         <Sidebar
           tab={tab}
@@ -721,10 +723,11 @@ export default function App() {
           onNavigate={setTab}
           onCollapse={() => setSidebarCollapsed((value) => !value)}
           onSettings={(section) => {
+            settingsReturn.current = tab === "settings" ? "home" : tab;
             setSettingsSubTab(section);
             setTab("settings");
           }}
-          onHelp={() => setShowHelp(true)}
+          onHelp={() => setSupport("docs")}
           onStop={() => {
             setPendingSolutions([]);
             setPartialTranscript("");
@@ -1115,7 +1118,7 @@ export default function App() {
               />
             )}
 
-            {tab === "apps" && <AppsHubView onOpenCalendar={() => setTab("calendar")} />}
+            {tab === "apps" && <AppsHubView onOpenCalendar={() => setTab("calendar")} onSupport={setSupport} />}
 
             {tab === "notifications" && (
               <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
@@ -1314,13 +1317,14 @@ export default function App() {
 
             {tab === "settings" && (
               <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
+                <Dialog title="Settings" onClose={() => setTab(settingsReturn.current)}>
                 <SettingsSuiteView
                   prefs={settings}
                   initialSubTab={settingsSubTab}
                   micDevices={micDevices}
                   onPatchPrefs={patchAndApply}
                   onRefresh={refreshAll}
-                />
+                >
                 <div className="card" style={{ display: "flex", alignItems: "center", gap: 10, padding: "12px 16px" }}>
                   <Search size={16} color="var(--text-muted)" />
                   <input
@@ -1633,6 +1637,8 @@ export default function App() {
                     </div>
                   )}
                 </div>
+                </SettingsSuiteView>
+                </Dialog>
               </div>
             )}
           </div>

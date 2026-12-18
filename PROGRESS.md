@@ -130,7 +130,9 @@ Stage 8 evidence: `31 passed, 108 warnings in 62.95s (0:01:02)`; TypeScript pass
   - The first real run caught a separate light accent of #D97706. Both themes now use #F59E0B. The brief's two-minute capsule-state comparison remains Phase G.
 - [x] Phase B — sidebar, title strip, profile actions, hash navigation, fixed CSS colors and no top status bar. Verified by the real 33-visit rerun and dark/light/auto screenshots.
 - [!] Phase B remaining — dedicated React Router/Zustand/Radix/Motion stack, full tokenization, local Inter and DPI drag acceptance are pending. npm run check currently performs strict TypeScript checking.
-- [ ] Phase C — Settings, Dashboard, History, Dictation, Agent, Apps, Insights and utility pages
+- [x] Phase C — centered Settings with General, Appearance, Account, Advanced and Escape. PASS real Settings dialog, Advanced section and Escape.
+- [x] Phase C — replaced deleted monday.app Docs/Feedback/Support links. PASS real in-app documentation and feedback persisted to an isolated local file.
+- [!] Phase C remaining — full per-control rewrites of Dashboard, History, Dictation, Agent, Apps, Insights and utility pages; support upload, send and log bundle pending. All 33 real navigation visits passed.
 - [ ] Phase D — capsule, side panel and onboarding
 - [ ] Phase E — microphone, hold-to-talk and timing
 - [ ] Phase F — connector OAuth and provider setup

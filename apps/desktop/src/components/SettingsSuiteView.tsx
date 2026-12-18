@@ -21,6 +21,7 @@ interface Props {
   micDevices: Array<{ index: number; name: string; api: string; is_default: boolean }>;
   onPatchPrefs: (patch: Record<string, any>) => Promise<void>;
   onRefresh: () => Promise<void>;
+  children?: React.ReactNode;
 }
 
 export const SettingsSuiteView: React.FC<Props> = ({
@@ -29,8 +30,9 @@ export const SettingsSuiteView: React.FC<Props> = ({
   micDevices,
   onPatchPrefs,
   onRefresh,
+  children,
 }) => {
-  const [subTab, setSubTab] = useState<"general" | "appearance" | "account">(initialSubTab);
+  const [subTab, setSubTab] = useState<"general" | "appearance" | "account" | "advanced">(initialSubTab);
   const [firstName, setFirstName] = useState(String(prefs?.first_name || "Anand"));
   const [lastName, setLastName] = useState(String(prefs?.last_name || ""));
   const [email, setEmail] = useState(String(prefs?.account_email || ""));
@@ -51,31 +53,22 @@ export const SettingsSuiteView: React.FC<Props> = ({
   }, []);
 
   return (
-    <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
-      <AnimatedHeading
-        title="Settings"
-        subtitle="System rules, shortcuts, visibility switches, appearance, and account controls."
-        right={
-          <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
-            {[
-              { id: "general", label: "General", icon: Sliders },
-              { id: "appearance", label: "Appearance", icon: Palette },
-              { id: "account", label: "Account", icon: User },
-            ].map((t) => (
-              <button
-                key={t.id}
-                className={subTab === t.id ? "btn btn-primary" : "btn"}
-                style={{ padding: "6px 12px", fontSize: 12.5 }}
-                onClick={() => setSubTab(t.id as any)}
-              >
-                <t.icon size={13} />
-                {t.label}
-              </button>
-            ))}
-          </div>
-        }
-      />
-
+    <div className="settings-layout">
+      <nav className="settings-nav" aria-label="Settings sections">
+        {([
+          { id: "general", label: "General", icon: Sliders },
+          { id: "appearance", label: "Appearance", icon: Palette },
+          { id: "account", label: "Account", icon: User },
+          { id: "advanced", label: "Advanced", icon: Shield },
+        ] as const).map(({ id, label, icon: Icon }) => (
+          <button key={id} className={`nav-btn ${id === subTab ? "active" : ""}`}
+            aria-current={id === subTab ? "page" : undefined} onClick={() => setSubTab(id)}>
+            <Icon size={16} /> {label}
+          </button>
+        ))}
+      </nav>
+      <div className="settings-body">
+        {subTab === "advanced" && children}
       {subTab === "general" && (
         <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
           <div className="card" style={{ display: "flex", flexDirection: "column", gap: 10 }}>
@@ -405,6 +398,7 @@ export const SettingsSuiteView: React.FC<Props> = ({
           </div>
         </div>
       )}
+      </div>
     </div>
   );
 };

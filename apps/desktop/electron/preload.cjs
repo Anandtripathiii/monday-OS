@@ -2,6 +2,7 @@ const { contextBridge, ipcRenderer } = require("electron");
 
 contextBridge.exposeInMainWorld("mondayDesktop", {
   isDesktop: true,
+  saveFeedback: (details) => ipcRenderer.invoke("monday:save-feedback", details),
   backendPort: Number(process.env.MONDAY_PORT || 8765),
   logRendererError: (details) => ipcRenderer.invoke("monday:log-renderer-error", details),
   openPath: (targetPath) => ipcRenderer.invoke("monday:open-path", targetPath),

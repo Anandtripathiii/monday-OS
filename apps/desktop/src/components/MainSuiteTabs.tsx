@@ -597,7 +597,7 @@ export const AgentSettingsView: React.FC<{
   );
 };
 
-export const AppsHubView: React.FC<{ onOpenCalendar: () => void }> = ({ onOpenCalendar }) => {
+export const AppsHubView: React.FC<{ onOpenCalendar: () => void; onSupport: (section: "docs" | "feedback") => void }> = ({ onOpenCalendar, onSupport }) => {
   const [apps, setApps] = useState<any[]>([]);
   const [loadState, setLoadState] = useState<"loading" | "ready" | "error">("loading");
   const [loadError, setLoadError] = useState("");
@@ -631,14 +631,14 @@ export const AppsHubView: React.FC<{ onOpenCalendar: () => void }> = ({ onOpenCa
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
       <AnimatedHeading
-        title="Apps"
-        subtitle="Connect external services and workflows so MONDAY can draft, sync, and assist."
+        title="App Store"
+        subtitle="Connect apps to use with Agent Mode"
         right={
           <div style={{ display: "flex", gap: 6 }}>
             <button className={tab === "official" ? "btn btn-primary" : "btn"} onClick={() => setTab("official")}>Official</button>
             <button className={tab === "custom" ? "btn btn-primary" : "btn"} onClick={() => setTab("custom")}>Custom</button>
-            <button className="btn" onClick={() => (window as any).mondayDesktop?.openExternal?.("https://monday.app/docs")}>Docs</button>
-            <button className="btn" onClick={() => (window as any).mondayDesktop?.openExternal?.("https://monday.app/feedback")}>Feedback</button>
+            <button className="btn" onClick={() => onSupport("docs")}>Documentation</button>
+            <button className="btn" onClick={() => onSupport("feedback")}>Feedback</button>
           </div>
         }
       />
@@ -711,42 +711,3 @@ export const AppsHubView: React.FC<{ onOpenCalendar: () => void }> = ({ onOpenCa
     </div>
   );
 };
-
-export const HelpPopupModal: React.FC<{ onClose: () => void; prefs: any }> = ({ onClose, prefs }) => (
-  <div
-    style={{
-      position: "fixed",
-      inset: 0,
-      background: "rgba(10, 11, 14, 0.72)",
-      backdropFilter: "blur(8px)",
-      display: "flex",
-      alignItems: "center",
-      justifyContent: "center",
-      zIndex: 1100,
-      padding: 20,
-    }}
-  >
-    <div className="card dialog-enter" style={{ width: "100%", maxWidth: 460, padding: 22, display: "flex", flexDirection: "column", gap: 12 }}>
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-        <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-          <HelpCircle size={17} color="var(--accent)" />
-          <span style={{ fontSize: 15, fontWeight: 600 }}>Help & Shortcuts</span>
-        </div>
-        <button className="btn" style={{ padding: "4px 8px" }} onClick={onClose}><X size={13} /></button>
-      </div>
-      <div className="sub-tile" style={{ fontSize: 12.5 }}>
-        <div><strong>Hold Dictation:</strong> <span className="mono">{prefs?.shortcut_dictation || "LeftCtrl+LeftShift"}</span> (or double-tap / Ctrl+Shift+Space)</div>
-        <div style={{ marginTop: 4 }}><strong>Hold Agent:</strong> <span className="mono">{prefs?.shortcut_agent || "LeftCtrl+LeftAlt"}</span> (or say &ldquo;Monday&rdquo;)</div>
-        <div style={{ marginTop: 4 }}><strong>Paste Last Dictation:</strong> <span className="mono">Alt+Shift+Z</span></div>
-        <div style={{ marginTop: 4 }}><strong>Cycle Side Panel:</strong> <span className="mono">Alt+`</span> (release Alt to open)</div>
-      </div>
-      <div style={{ fontSize: 12, color: "var(--text-secondary)" }}>
-        All local tokens are stored inside Windows Credential Manager. Speech transcription runs locally via faster-whisper base (CPU int8).
-      </div>
-      <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
-        <button className="btn" onClick={() => (window as any).mondayDesktop?.openExternal?.("https://monday.app/support")}>Docs & Support</button>
-        <button className="btn btn-primary" onClick={onClose}>Close</button>
-      </div>
-    </div>
-  </div>
-);

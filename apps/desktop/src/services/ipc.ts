@@ -1,5 +1,6 @@
 interface RendererBridge {
   backendPort?: number;
+  saveFeedback?: (details: { kind: string; message: string }) => Promise<{ name: string }>;
   minimizeMainWindow?: () => Promise<void>;
   toggleMaximizeMainWindow?: () => Promise<boolean>;
   closeMainWindow?: () => Promise<void>;
