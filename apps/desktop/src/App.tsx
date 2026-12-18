@@ -167,16 +167,30 @@ export default function App() {
   const [tutorialIdx, setTutorialIdx] = useState(0);
   const mainDragMovedRef = useRef(false);
 
-  const applyPrefsLocally = (cfg: any) => {
-    setSettings(cfg);
+  const latestSettingsVersion = useRef("");
+  const refreshInProgress = useRef(false);
+  const applyPrefsLocally = (cfg: Record<string, unknown>) => {
+    const version = typeof cfg.updated_at === "string" ? cfg.updated_at : "";
+    if (version && latestSettingsVersion.current && version < latestSettingsVersion.current) return;
+    if (version) latestSettingsVersion.current = version;
+    setSettings((previous: Record<string, unknown>) => ({ ...previous, ...cfg }));
     if (cfg.voice_name === "male" || cfg.voice_name === "female") {
       setVoicePersona(cfg.voice_name);
     }
   };
 
   const refreshAll = async () => {
+    if (refreshInProgress.current) return;
+    refreshInProgress.current = true;
+    void mondayApi.getSettings().then((cfg) => {
+      const version = typeof cfg.updated_at === "string" ? cfg.updated_at : "";
+      if (version && latestSettingsVersion.current && version < latestSettingsVersion.current) return;
+      applyPrefsLocally(cfg);
+      if (cfg.onboarding_completed === 0 && mode === "workspace") setShowOnboarding(true);
+    }).catch(() => {});
+    void mondayApi.getAiTuning().then(setAiTuningData).catch(() => {});
     try {
-      const [st, tks, perms, pend, nts, rems, fls, devs, tls, aud, cfg, mems, notifsData, dash, uTasks, cal, exps, tuning] = await Promise.all([
+      const [st, tks, perms, pend, nts, rems, fls, devs, tls, aud, mems, notifsData, dash, uTasks, cal, exps] = await Promise.all([
         mondayApi.state(),
         mondayApi.listTasks(),
         mondayApi.listPermissions(),
@@ -187,14 +201,12 @@ export default function App() {
         mondayApi.listDevices(),
         mondayApi.listTools(),
         mondayApi.listAudit(),
-        mondayApi.getSettings(),
         mondayApi.listMemory(),
         mondayApi.listNotifications().catch(() => ({ items: [], unread_count: 0, capabilities: null })),
         mondayApi.dashboardSummary().catch(() => null),
         mondayApi.listUserTasks().catch(() => []),
         mondayApi.listCalendarEvents(false).catch(() => ({ events: [], status: {} })),
         mondayApi.listExpenses().catch(() => ({ summary: {}, items: [] })),
-        mondayApi.getAiTuning().catch(() => null),
       ]);
       setConnected(true);
       setVoice(st.voice);
@@ -225,13 +237,10 @@ export default function App() {
       setUserTasks(uTasks);
       setCalendarData(cal);
       setExpensesData(exps);
-      if (tuning) setAiTuningData(tuning);
-      applyPrefsLocally(cfg);
-      if (cfg.onboarding_completed === 0 && mode === "workspace") {
-        setShowOnboarding(true);
-      }
     } catch {
       setConnected(false);
+    } finally {
+      refreshInProgress.current = false;
     }
   };
 

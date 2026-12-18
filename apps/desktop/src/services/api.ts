@@ -240,7 +240,7 @@ export const mondayApi = {
   snoozeNotification: (id: string, minutes = 15) =>
     req<NotificationItem>(`/notifications/${id}/snooze`, { method: "POST", body: JSON.stringify({ minutes }) }),
   dismissAllNotifications: () => req<any>("/notifications/dismiss-all", { method: "POST" }),
-  getSettings: () => req<any>("/settings"),
+  getSettings: () => req<Record<string, unknown>>("/settings", { signal: AbortSignal.timeout(8000) }),
   patchSettings: (patch: Record<string, any>) =>
     req<any>("/settings", { method: "PATCH", body: JSON.stringify(patch) }),
 
@@ -273,7 +273,7 @@ export const mondayApi = {
 
   // Apps Hub & Agent Actions & Voices & Tuned Router
   listAppsHub: (category = "all", connected_only = false) =>
-    req<any[]>(`/apps-hub?category=${encodeURIComponent(category)}&connected_only=${connected_only}`),
+    req<any[]>(`/apps-hub?category=${encodeURIComponent(category)}&connected_only=${connected_only}`, { signal: AbortSignal.timeout(8000) }),
   addCustomAppHub: (payload: { name: string; description?: string; docs_url?: string }) =>
     req<any>("/apps-hub/custom", { method: "POST", body: JSON.stringify(payload) }),
   toggleAppHub: (id: string, payload: { is_connected?: boolean; enabled?: boolean }) =>

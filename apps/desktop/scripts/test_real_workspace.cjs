@@ -19,6 +19,7 @@ const setup = spawnSync(process.env.MONDAY_PYTHON, ["-c", [
 if (setup.status !== 0) throw new Error("Temporary SQLite setup failed");
 
 require(path.join(root, "electron", "main.cjs"));
+const verifyStability = process.env.MONDAY_VERIFY_COLOR_STABILITY === "1";
 const base = `http://127.0.0.1:${process.env.MONDAY_PORT}/api/v1`;
 
 async function until(action, description, milliseconds = 15000) {
@@ -137,12 +138,61 @@ async function run() {
   await until(() => side.getBounds().width < 250, "The real side panel did not collapse");
   const capsule = await until(() => BrowserWindow.getAllWindows().find((item) =>
     item.webContents.getURL().includes("mode=island")), "Native capsule was not created");
+  const collapsedHeight = capsule.getBounds().height;
+  const capsuleStart = performance.now();
   await capsule.webContents.executeJavaScript(`document.querySelector('[title="Click to expand or drag to move anywhere"]')
     .dispatchEvent(new KeyboardEvent("keydown", { key: " ", bubbles: true }))`);
   await until(() => capsule.webContents.executeJavaScript(`Boolean(document.querySelector('[title="Close card (Esc)"]'))`),
     "Space did not expand the real capsule");
+  await until(() => capsule.getBounds().height > collapsedHeight, "Capsule renderer expanded without resizing the native window");
+  const capsuleMs = Math.round(performance.now() - capsuleStart);
+  fs.writeFileSync(path.join(proof, "capsule-rebuild-dark.png"), (await capsule.webContents.capturePage()).toPNG());
   await capsule.webContents.executeJavaScript(`document.querySelector('[title="Close card (Esc)"]').click()`);
+  console.log(`PASS native capsule expanded and resized in ${capsuleMs} ms from scripted Space (already running)`);
   console.log("PASS native side-panel expansion, backend chat creation, collapse and capsule keyboard expansion");
+  async function snapshot(theme, step) {
+    const folder = path.join(proof, "stability", theme, step);
+    fs.mkdirSync(folder, { recursive: true });
+    const signatures = {};
+    for (const label of pages) {
+      await visit(label);
+      await evaluate("document.querySelector('main.content').scrollTop = 0");
+      await new Promise((resolve) => setTimeout(resolve, 260));
+      const layout = await evaluate(`(() => {
+        const root = document.documentElement;
+        const targets = [document.querySelector('main.content'), document.querySelector('.sidebar'),
+          document.querySelector('[data-page] .card')];
+        const points = targets.map((node) => {
+          if (!node) return null;
+          const rect = node.getBoundingClientRect();
+          return { x: rect.right - 18, y: rect.top + 16 };
+        });
+        const styles = [root, ...targets].map((node) => {
+          if (!node) return null;
+          const style = getComputedStyle(node);
+          return [style.backgroundColor, style.color, style.getPropertyValue('--accent')];
+        });
+        return { points, styles, width: innerWidth, height: innerHeight };
+      })()`);
+      const image = await workspace.webContents.capturePage();
+      assert(!image.isEmpty(), `Empty stability screenshot for ${label}`);
+      const size = image.getSize();
+      const bitmap = image.toBitmap();
+      const pixels = layout.points.map((point) => {
+        if (!point) return null;
+        const x = Math.floor(point.x * size.width / layout.width);
+        const y = Math.floor(point.y * size.height / layout.height);
+        if (x < 0 || x >= size.width || y < 0 || y >= size.height) return null;
+        const offset = (y * size.width + x) * 4;
+        return bitmap.subarray(offset, offset + 4).toString("hex");
+      });
+      const id = pageIds[pages.indexOf(label)];
+      signatures[id] = { styles: layout.styles, pixels };
+      fs.writeFileSync(path.join(folder, `${id}.png`), image.toPNG());
+    }
+    return signatures;
+  }
+
   for (const theme of ["dark", "light", "auto"]) {
     const response = await fetch(base + "/settings", {
       method: "PATCH",
@@ -164,6 +214,26 @@ async function run() {
     const image = await workspace.webContents.capturePage();
     assert(!image.isEmpty(), `Empty ${theme} screenshot`);
     fs.writeFileSync(path.join(proof, `apps-rebuild-${theme}.png`), image.toPNG());
+    if (verifyStability) {
+      const before = await snapshot(theme, "before");
+      console.log(`PROGRESS ${theme}: captured all 11 pages; waiting two minutes`);
+      await new Promise((resolve) => setTimeout(resolve, 120000));
+      const after = await snapshot(theme, "after");
+      assert.deepEqual(after, before, `${theme} page color signatures changed while idle`);
+      console.log(`PASS ${theme}: 11 page color signatures stable after 120 seconds in real Electron`);
+    }
+  }
+  if (process.env.MONDAY_CAPTURE_WALKTHROUGH === "1") {
+    const folder = path.join(proof, "walkthrough");
+    fs.mkdirSync(folder, { recursive: true });
+    for (const [index, label] of pages.entries()) {
+      const start = performance.now();
+      await visit(label);
+      await new Promise((resolve) => setTimeout(resolve, Math.max(0, 500 - (performance.now() - start))));
+      const filename = `${String(index + 1).padStart(2, "0")}-${pageIds[index]}.png`;
+      fs.writeFileSync(path.join(folder, filename), (await workspace.webContents.capturePage()).toPNG());
+    }
+    console.log("PASS captured 11 real-page walkthrough frames targeting a 500 ms page cadence");
   }
   console.log("PASS dark/light/auto token checks and screenshot capture, fixed accent and no dotted background");
 }
@@ -172,7 +242,7 @@ const timeout = setTimeout(() => {
   console.error("Real Electron proof timed out");
   app.once("will-quit", () => app.exit(1));
   app.quit();
-}, 75000);
+}, verifyStability ? 480000 : 75000);
 app.whenReady().then(run).then(() => {
   clearTimeout(timeout);
   app.quit();

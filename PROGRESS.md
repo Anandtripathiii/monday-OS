@@ -139,4 +139,7 @@ Stage 8 evidence: `31 passed, 108 warnings in 62.95s (0:01:02)`; TypeScript pass
 - [!] Phase E remaining — live speaking and playback acceptance, hold-to-talk capture and model/latency benchmarks were not exercised by the isolated navigation test.
 - [x] Phase F — provider setup dialogs, real Calendar setup response and unused external-link IPC removed. PASS Gmail setup guidance and real Google Calendar missing-client response (no external sign-in).
 - [!] Phase F remaining — live provider registration, Credential Manager migration, hosted relay and other OAuth/MCP/CLI adapters remain open. See docs/CONNECTOR_STATUS.md.
-- [ ] Phase G — screenshots, color stability, packaging and final acceptance
+- [x] Phase G — repaired the delayed-settings race observed in the Light test. Real Electron evidence: PASS dark, light and auto, each with 11 page color signatures stable after 120 seconds. Screenshots: docs/proof/stability/.
+- [x] Phase G — real-app walkthrough and warm native resize. PASS captured 11 real-page walkthrough frames targeting a 500 ms page cadence. PASS native capsule expanded and resized in 33 ms from scripted Space (already running).
+- [x] Phase G — TypeScript, production renderer build, backend regression and NSIS packaging. Backend: 31 passed, 108 warnings in 90.29s (0:01:30). Installer: apps/desktop/release/ui-rebuild-stable-20261218-191530/MONDAY Setup 0.1.0.exe.
+- [!] Phase G remaining — two-minute checks during live voice states, full per-page and popup acceptance, 20 real spoken commands, and a clean-machine installer test are pending. The old UI remains in legacy/desktop-ui-9bc4436.
