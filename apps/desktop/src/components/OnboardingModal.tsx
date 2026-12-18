@@ -43,10 +43,10 @@ export const OnboardingModal: React.FC<Props> = ({ onComplete, shortcutTestKeys 
   const [langQuery, setLangQuery] = useState("");
   const [selectedLangs, setSelectedLangs] = useState<string[]>(["en", "hi", "hinglish"]);
   const [primaryLang, setPrimaryLang] = useState("en");
-  const [googleEmail, setGoogleEmail] = useState("");
-  const [googleSignedIn, setGoogleSignedIn] = useState(false);
+  const [googleStatus, setGoogleStatus] = useState("");
   const [micReady, setMicReady] = useState(false);
-  const [typingReady, setTypingReady] = useState(true);
+  const [typingReady, setTypingReady] = useState(false);
+  const [micError, setMicError] = useState("");
   const [screenOptIn, setScreenOptIn] = useState(true);
   const [dictShortcutKey, setDictShortcutKey] = useState("LeftCtrl+LeftShift");
   const [agentShortcutKey, setAgentShortcutKey] = useState("LeftCtrl+LeftAlt");
@@ -55,13 +55,11 @@ export const OnboardingModal: React.FC<Props> = ({ onComplete, shortcutTestKeys 
   const [agentTestInput, setAgentTestInput] = useState("What is my battery and time right now?");
   const [agentTestReply, setAgentTestReply] = useState("");
   const [mailProvider, setMailProvider] = useState<"gmail" | "outlook" | null>(null);
-  const [mailInput, setMailInput] = useState("");
   const [selfEmailDraft, setSelfEmailDraft] = useState("");
   const [chatDemoRaw, setChatDemoRaw] = useState("umm hey team send the notes Tuesday, sorry, Friday at 4");
   const [chatDemoClean, setChatDemoClean] = useState("");
   const [emailDemoRaw, setEmailDemoRaw] = useState("hi, please send the quarterly deck umm by tomorrow evening thanks");
   const [emailDemoClean, setEmailDemoClean] = useState("");
-  const [countWpm, setCountWpm] = useState(0);
   const [guidePracticeDone, setGuidePracticeDone] = useState(false);
   const [busy, setBusy] = useState(false);
 
@@ -76,18 +74,6 @@ export const OnboardingModal: React.FC<Props> = ({ onComplete, shortcutTestKeys 
       }
     };
   }, [step, mutedIntro]);
-
-  useEffect(() => {
-    if (step !== 11) return;
-    setCountWpm(0);
-    let cur = 0;
-    const t = window.setInterval(() => {
-      cur = Math.min(142, cur + 6);
-      setCountWpm(cur);
-      if (cur >= 142) window.clearInterval(t);
-    }, 30);
-    return () => window.clearInterval(t);
-  }, [step]);
 
   const filteredLangs = useMemo(() => {
     const q = langQuery.trim().toLowerCase();
@@ -294,35 +280,31 @@ export const OnboardingModal: React.FC<Props> = ({ onComplete, shortcutTestKeys 
           <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
             <h2 className="heading-title">Sign in with Google</h2>
             <p className="heading-sub" style={{ marginTop: 0 }}>
-              Opens your browser to verify your Google account. Credentials are saved strictly inside Windows Credential Manager.
+              Sign in to authorize the configured Google Calendar connection.
             </p>
             <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-              <button
-                className="btn btn-primary"
-                onClick={() => (window as any).mondayDesktop?.openExternal?.("https://accounts.google.com")}
-              >
-                <ExternalLink size={14} />
-                Open Google Sign-In in Browser
+              <button className="btn btn-primary" onClick={async () => {
+                try {
+                  const result = await mondayApi.connectGoogleCalendar();
+                  setGoogleStatus(result.started ? "Complete Google sign-in in your browser." : result.reason);
+                } catch (error) {
+                  setGoogleStatus(error instanceof Error ? error.message : "Sign-in could not start.");
+                }
+              }}>
+                <ExternalLink size={14} /> Open Google Sign-In in Browser
               </button>
+              <button className="btn" onClick={async () => {
+                try {
+                  const result = await mondayApi.googleCalendarStatus();
+                  setGoogleStatus(result.connected
+                    ? `Google Calendar authorized${result.email ? ` for ${result.email}` : ""}.`
+                    : result.oauth_flow?.error || "Google Calendar authorization is incomplete.");
+                } catch {
+                  setGoogleStatus("Google Calendar status could not be checked.");
+                }
+              }}>Check sign-in</button>
             </div>
-            <div style={{ display: "flex", gap: 8, marginTop: 4 }}>
-              <input
-                className="input"
-                placeholder="Confirm signed-in Google email (e.g. anand@gmail.com)"
-                value={googleEmail}
-                onChange={(e) => setGoogleEmail(e.target.value)}
-              />
-              <button
-                className="btn"
-                onClick={async () => {
-                  if (!googleEmail.includes("@")) return;
-                  await mondayApi.saveCredential({ provider: "google_oauth", email: googleEmail, scope: "openid email" });
-                  setGoogleSignedIn(true);
-                }}
-              >
-                {googleSignedIn ? <Check size={14} color="var(--success)" /> : "Save Return"}
-              </button>
-            </div>
+            {googleStatus && <p role="status">{googleStatus}</p>}
           </div>
         )}
 
@@ -341,21 +323,40 @@ export const OnboardingModal: React.FC<Props> = ({ onComplete, shortcutTestKeys 
               <button
                 className={micReady ? "btn" : "btn btn-primary"}
                 onClick={async () => {
-                  await mondayApi.setVoiceState("wake_enable");
-                  setMicReady(true);
+                  setMicError("");
+                  setMicReady(false);
+                  try {
+                    const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+                    const tracks = stream.getAudioTracks();
+                    const active = tracks.some((track) => track.readyState === "live");
+                    stream.getTracks().forEach((track) => track.stop());
+                    setMicReady(active);
+                    if (!active) setMicError("No live microphone track was available.");
+                  } catch {
+                    setMicError("Microphone access is unavailable. Check Windows microphone permissions.");
+                  }
                 }}
               >
                 {micReady ? <><Check size={13} color="var(--success)" /> Ready</> : "Enable Mic"}
               </button>
             </div>
+            {micError && <p role="alert">{micError}</p>}
             <div className="sub-tile" style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
               <div>
                 <div style={{ fontSize: 13, fontWeight: 600 }}>Typing Control (Windows SendInput)</div>
                 <div style={{ fontSize: 12, color: "var(--text-secondary)" }}>Injects cleaned dictation at your cursor</div>
               </div>
-              <button className="btn" onClick={() => setTypingReady(true)}>
-                <Check size={13} color="var(--success)" /> Active
+              <button className="btn" onClick={() => {
+                setTypingReady(false);
+                document.getElementById("onboarding-typing-check")?.focus();
+              }}>
+                Test typing
               </button>
+              <input id="onboarding-typing-check" className="input" aria-label="Type the word MONDAY"
+                placeholder="Type MONDAY" onChange={(event) => {
+                  setTypingReady(event.target.value.trim().toLowerCase() === "monday");
+                }} />
+              {typingReady && <span role="status">Practice field received your text.</span>}
             </div>
             <div className="sub-tile" style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
               <div>
@@ -456,7 +457,7 @@ export const OnboardingModal: React.FC<Props> = ({ onComplete, shortcutTestKeys 
           <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
             <h2 className="heading-title">Connect Gmail or Outlook</h2>
             <p className="heading-sub" style={{ marginTop: 0 }}>
-              Optional: smallest permission scope (drafts & unread headers only). Stored encrypted in Windows Credential Manager.
+              Mail authorization requires a configured provider integration.
             </p>
             <div style={{ display: "flex", gap: 8 }}>
               <button className={mailProvider === "gmail" ? "btn btn-primary" : "btn"} onClick={() => setMailProvider("gmail")}>
@@ -470,28 +471,10 @@ export const OnboardingModal: React.FC<Props> = ({ onComplete, shortcutTestKeys 
               </button>
             </div>
             {mailProvider && (
-              <div style={{ display: "flex", gap: 8, marginTop: 4 }}>
-                <input
-                  className="input"
-                  placeholder={`Your ${mailProvider === "gmail" ? "Gmail" : "Outlook"} address`}
-                  value={mailInput}
-                  onChange={(e) => setMailInput(e.target.value)}
-                />
-                <button
-                  className="btn btn-primary"
-                  onClick={async () => {
-                    if (!mailInput.includes("@")) return;
-                    await mondayApi.saveCredential({
-                      provider: mailProvider === "gmail" ? "gmail_oauth" : "outlook_oauth",
-                      email: mailInput,
-                      scope: "gmail.compose_minimal",
-                    });
-                    setAgentTestReply(`Connected ${mailProvider} securely via Windows Credential Manager.`);
-                  }}
-                >
-                  Connect
-                </button>
-              </div>
+              <p role="status">
+                {mailProvider === "gmail" ? "Gmail" : "Outlook"} authorization is unavailable in this build.
+                You can continue to draft a practice email.
+              </p>
             )}
           </div>
         )}
@@ -536,7 +519,7 @@ export const OnboardingModal: React.FC<Props> = ({ onComplete, shortcutTestKeys 
             </p>
             <div className="grid-2" style={{ gap: 10 }}>
               <div className="sub-tile" style={{ display: "flex", flexDirection: "column", gap: 6 }}>
-                <div style={{ fontSize: 12, fontWeight: 600 }}>Fake Chat Box (Personal Tone)</div>
+                <div style={{ fontSize: 12, fontWeight: 600 }}>Chat practice (Personal Tone)</div>
                 <input className="input" value={chatDemoRaw} onChange={(e) => setChatDemoRaw(e.target.value)} />
                 <button
                   className="btn"
@@ -550,7 +533,7 @@ export const OnboardingModal: React.FC<Props> = ({ onComplete, shortcutTestKeys 
                 {chatDemoClean && <div style={{ fontSize: 12.5, color: "var(--success)" }}>{chatDemoClean}</div>}
               </div>
               <div className="sub-tile" style={{ display: "flex", flexDirection: "column", gap: 6 }}>
-                <div style={{ fontSize: 12, fontWeight: 600 }}>Fake Email Box (Formal Tone)</div>
+                <div style={{ fontSize: 12, fontWeight: 600 }}>Email practice (Formal Tone)</div>
                 <input className="input" value={emailDemoRaw} onChange={(e) => setEmailDemoRaw(e.target.value)} />
                 <button
                   className="btn"
@@ -567,23 +550,10 @@ export const OnboardingModal: React.FC<Props> = ({ onComplete, shortcutTestKeys 
           </div>
         )}
 
-        {/* Step 11: Speaking WPM vs Typing Speed Count-up */}
         {step === 11 && (
-          <div style={{ display: "flex", flexDirection: "column", alignItems: "center", textAlign: "center", gap: 12, padding: "12px 0" }}>
+          <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
             <h2 className="heading-title">Voice vs Keyboard Speed</h2>
-            <div className="grid-2" style={{ width: "100%", maxWidth: 400, gap: 12 }}>
-              <div className="sub-tile">
-                <div style={{ fontSize: 11.5, color: "var(--text-muted)" }}>Typical Typing</div>
-                <div className="mono" style={{ fontSize: 28, fontWeight: 700, marginTop: 4 }}>42 WPM</div>
-              </div>
-              <div className="sub-tile" style={{ borderColor: "var(--accent)" }}>
-                <div style={{ fontSize: 11.5, color: "var(--accent)" }}>Speaking with MONDAY</div>
-                <div className="mono" style={{ fontSize: 28, fontWeight: 700, color: "var(--accent)", marginTop: 4 }}>
-                  {countWpm} WPM
-                </div>
-              </div>
-            </div>
-            <p className="heading-sub" style={{ margin: 0 }}>~3.4x faster expression without breaking focus.</p>
+            <p className="heading-sub">No speaking-speed measurement was recorded during this setup.</p>
           </div>
         )}
 

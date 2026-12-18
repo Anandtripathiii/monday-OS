@@ -81,12 +81,12 @@ Gemini is blocked. Automatic approval review rejected enabling cloud transmissio
 
 ## Stage 6 — First run
 
-- [ ] Intro, name and languages, Back and Skip on each step
-- [ ] Real Google and email sign-in
-- [ ] Microphone, typing, screen and shortcut probes
-- [ ] Practice question and email draft
-- [ ] Real dictation cleanup and measured speed
-- [ ] Side-panel guide
+- [!] Intro, name and languages, Back and Skip on each step
+- [!] Real Google and email sign-in
+- [!] Microphone, typing, screen and shortcut probes
+- [!] Practice question and email draft
+- [!] Real dictation cleanup and measured speed
+- [!] Side-panel guide
 
 ## Stage 7 — Motion and appearance
 
@@ -113,3 +113,5 @@ Stage 3 evidence: `1 passed, 3 deselected, 8 warnings in 2.44s` after correcting
 Stage 4 evidence: `2 passed, 4 deselected, 12 warnings in 2.60s`. Local Google callback with mocked exchange rejected invalid state and did not report success on a failed exchange. Catalog write could not manufacture a connection, and settings omitted legacy Calendar secrets. TypeScript and all 13 renderer checks passed. Real OAuth, service mutations, relay, encrypted-token migration and other provider adapters are still pending. See docs/CONNECTOR_STATUS.md.
 
 Stage 5 evidence: `1 passed, 5 deselected, 8 warnings in 2.15s` for the mocked callback. TypeScript passed. Electron: `PASS Calendar sign-in requests the browser flow and displays the mocked setup response` and `PASS 14 renderer checks; network blocked; renderer API mocked`. The desktop Calendar form uses browser sign-in, accepts local date/time for new events, and displays the Outlook integration requirement. Live OAuth, Outlook, calendar view parity, and remaining page features need further work.
+
+Stage 6 evidence: `1 passed, 5 deselected, 8 warnings in 2.09s` for the mock Calendar callback. TypeScript passed after correcting the method name. Electron: `PASS Onboarding Google setup and Back navigation with mocked provider` and `PASS 15 renderer checks; network blocked; renderer API mocked`. Removed synthetic WPM and pretend mail authorization. Microphone access now uses a short local media stream that is closed immediately. Native typing and screen permission tests and timed voice practice remain incomplete.

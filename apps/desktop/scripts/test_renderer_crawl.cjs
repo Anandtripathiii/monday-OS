@@ -84,11 +84,31 @@ async function run() {
   await until(() => evaluate(`[...document.querySelectorAll('button.btn-primary')].some(el => el.innerText.includes('Full Polish'))`),
     "Mock settings did not restore the selected cleanup level after reload");
   console.log("PASS dictation settings PATCH and restore after renderer reload (mock persistence)");
+  await clickPage("Home");
+  const clickText = async (label) => {
+    await evaluate(`[...document.querySelectorAll("button")].find(el =>
+      el.innerText.trim() === ${JSON.stringify(label)}
+    ).click()`);
+  };
+  await clickText("Setup Guide");
+  for (let step = 2; step <= 4; step++) {
+    await clickText("Continue");
+    await until(() => evaluate(`document.body.innerText.includes("STEP ${step} OF 12")`),
+      `Onboarding did not reach step ${step}`);
+  }
+  await clickText("Open Google Sign-In in Browser");
+  await until(() => evaluate(`document.body.innerText.includes("Fixture: Google account unavailable")`),
+    "Onboarding did not show the mocked Google configuration error");
+  assert.equal(await evaluate(`document.querySelector('input[placeholder*="Google email"]')`), null);
+  await clickText("Back");
+  await until(() => evaluate(`document.body.innerText.includes("STEP 3 OF 12")`),
+    "Onboarding Back did not return to language selection");
+  console.log("PASS Onboarding Google setup and Back navigation with mocked provider");
   for (const mode of ["compact", "island", "sidepanel"]) {
     await open(mode);
     console.log(`CRAWL ${mode} ${JSON.stringify(await crawl())}`);
   }
-  console.log("PASS 14 renderer checks; network blocked; renderer API mocked");
+  console.log("PASS 15 renderer checks; network blocked; renderer API mocked");
 }
 
 app.whenReady().then(run).then(() => app.exit(0), (error) => {
