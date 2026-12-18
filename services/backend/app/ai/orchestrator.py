@@ -453,6 +453,7 @@ class Orchestrator:
         target_device_id: str = "local-desktop",
         idempotency_key: str | None = None,
         wait_for_completion: bool = False,
+        approved_preview: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
         t_start = time.monotonic()
         cid = self._ensure_conversation(conversation_id or self.voice_machine.snapshot().get("active_conversation_id"))
@@ -599,12 +600,13 @@ class Orchestrator:
                 raw_text=text,
             )
             preview_tool = parsed.tool_name or (str(tuned_steps[0].get("tool")) if tuned_steps else "assistant.action")
-            if (
-                source in ("voice", "island", "agent")
-                and not idempotency_key
-                and deterministic_confirm
-                and (parsed.tool_name is not None or bool(tuned_steps))
-            ):
+            preview_matches = approved_preview is not None and all((
+                approved_preview.get("raw_command") == text,
+                approved_preview.get("tool") == preview_tool,
+                approved_preview.get("params") == parsed.params,
+                approved_preview.get("tuned_steps") == tuned_steps,
+            ))
+            if deterministic_confirm and not preview_matches and (parsed.tool_name is not None or tuned_steps):
                 p_id = str(uuid.uuid4())
                 summary = f"{friendly_tool_label(preview_tool)}: {text}"
                 preview_doc = {

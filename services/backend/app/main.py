@@ -1722,22 +1722,27 @@ def create_app(custom_settings: Settings | None = None) -> FastAPI:
 
     @app.post("/api/v1/agent/previews/{preview_id}/resolve")
     async def resolve_agent_preview(preview_id: str, payload: dict[str, Any]) -> dict[str, Any]:
+        action = str(payload.get("action") or "cancel").lower()
+        if action not in {"confirm", "edit", "cancel"}:
+            raise HTTPException(400, "Choose confirm, edit, or cancel.")
+        edited_text = str(payload.get("edited_text") or "").strip()
+        if action == "edit" and not edited_text:
+            raise HTTPException(400, "Enter the edited command.")
         prev = orchestrator.pending_previews.pop(preview_id, None)
         if not prev:
             raise HTTPException(status_code=404, detail="Preview not found or already resolved")
-        action = str(payload.get("action") or "cancel").lower()
         cid = str(prev.get("conversation_id") or "default")
         await event_bus.emit("action_preview_resolved", {"id": preview_id, "action": action})
         if action == "cancel":
             await orchestrator._emit_assistant_reply(cid, "Cancelled.", speak=False)
             return {"id": preview_id, "status": "cancelled"}
-        cmd = str(payload.get("edited_text") or prev["raw_command"]).strip()
         return await orchestrator.handle_command(
-            cmd,
+            edited_text if action == "edit" else str(prev["raw_command"]),
             source="text",
             conversation_id=cid,
-            idempotency_key=f"confirmed_{preview_id}",
+            idempotency_key=f"confirmed_{preview_id}" if action == "confirm" else None,
             wait_for_completion=True,
+            approved_preview=prev if action == "confirm" else None,
         )
 
     @app.post("/api/v1/agent/actions/rewrite")

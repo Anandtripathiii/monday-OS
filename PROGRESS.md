@@ -11,12 +11,12 @@
 
 ## Stage 1 — Core plumbing
 
-- [!] SQLite settings, shortcuts, writing styles, spelling, replacements and pinned apps
+- [!] SQLite settings, shortcuts, writing styles, spelling, replacements and pinned apps — Restart tested for theme and cleanup; shortcut capture and pinning are incomplete.
 - [x] Live settings and unified WebSocket events
-- [!] Tool schema and Python risk enforcement with Confirm / Edit / Cancel
-- [!] 4B planning validation, clarifying questions and offline fallback
-- [!] Gemini chat and Windows Credential Manager
-- [!] Action results and errors in History
+- [!] Tool schema and Python risk enforcement with Confirm / Edit / Cancel — The preview regression covers selected paths; uniform schema and tool risk validation are pending.
+- [!] 4B planning validation, clarifying questions and offline fallback — Guardrail fixtures passed. End-to-end offline fallback and required-argument coverage are incomplete.
+- [!] Gemini chat and Windows Credential Manager — New prompt/history transfer via stored credentials was rejected by automatic approval review.
+- [!] Action results and errors in History — History lacks comprehensive per-action result and error coverage.
 
 Stage 1 evidence: `1 passed, 4 deselected, 12 warnings in 3.07s` for SQLite restart and settings WebSocket. `PASS 13 renderer checks; network blocked; renderer API mocked`.
 
@@ -24,87 +24,87 @@ Gemini is blocked. Automatic approval review rejected enabling cloud transmissio
 
 ## Stage 2 — Voice and dictation
 
-- [!] Capsule states, live mic level, transcript, close and expand/shrink
-- [!] Hold, double tap, press-once, key capture and conflict handling
-- [!] Active-app paste, clipboard restore, typing fallback and paste last transcript
+- [!] Capsule states, live mic level, transcript, close and expand/shrink — Native microphone-to-capsule state coverage is pending.
+- [!] Hold, double tap, press-once, key capture and conflict handling — Key capture, collision tests and Windows hotkey checks are pending.
+- [!] Active-app paste, clipboard restore, typing fallback and paste last transcript — Clipboard restore, typing fallback and native foreground-window checks remain open.
 - [x] None, Light and Polished cleanup
-- [!] Foreground app category, four writing styles and pin app
-- [!] Spelling add/delete/import, replacements and Hinglish word bias
-- [!] Multiple languages, primary and restricted auto-detect
-- [!] Microphone picker, interaction sounds, media duck and crash recovery
-- [!] Cursor context, private mode and history exclusion
-- [!] Pill, handle and capsule visibility, screen-sharing protection
+- [!] Foreground app category, four writing styles and pin app — Pinned-style overrides and the native foreground categorization path need tests.
+- [!] Spelling add/delete/import, replacements and Hinglish word bias — Backend rules passed fixtures; file import and Hinglish bias need end-to-end verification.
+- [!] Multiple languages, primary and restricted auto-detect — Restricted language auto-detection and primary-language behavior are unverified.
+- [!] Microphone picker, interaction sounds, media duck and crash recovery — Hardware controls and crash recovery are unverified.
+- [!] Cursor context, private mode and history exclusion — History exclusion passed. Windows cursor context and the native audio path still need coverage.
+- [!] Pill, handle and capsule visibility, screen-sharing protection — Native window and screen-sharing tests are pending.
 
 ## Stage 3 — Agent
 
-- [!] Five voices, three speeds, spoken reply toggle and preview
-- [!] Name capture and memory permission, count, edit/delete and sensitive filtering
-- [!] Point and ask, screen capture and vision answer
-- [!] Draw/highlight and create/copy prompt
-- [!] Edit selected text by voice
-- [!] Persistent reminder notifications
-- [!] Media commands, volume and connected Spotify
-- [!] Launch or focus installed apps
-- [!] Follow-up, open answer, retry and flag
-- [!] Disabled action enforcement
+- [!] Five voices, three speeds, spoken reply toggle and preview — Distinct installed voices and preview audio still need real Windows checks.
+- [!] Name capture and memory permission, count, edit/delete and sensitive filtering — The edit API and narrow filters passed. Consent-based learning and native UI checks are pending.
+- [!] Point and ask, screen capture and vision answer — Screen capture and the vision provider still require end-to-end implementation/verification.
+- [!] Draw/highlight and create/copy prompt — Drawing and screenshot-aware prompt generation are pending.
+- [!] Edit selected text by voice — Selected text read/replace and voice workflow need a native test.
+- [!] Persistent reminder notifications — Scheduled Windows delivery across restart is unverified.
+- [!] Media commands, volume and connected Spotify — Native media control and Spotify authorization are unverified.
+- [!] Launch or focus installed apps — Real Start-menu launch/focus behavior is unverified.
+- [!] Follow-up, open answer, retry and flag — The complete follow-up, answer, retry and flag flow lacks a live regression.
+- [!] Disabled action enforcement — Some existing switches are enforced; comprehensive downstream enforcement is pending.
 
 ## Stage 4 — Connecting apps
 
-- [!] System browser OAuth PKCE, callback, relay, provider configuration and incremental consent
-- [!] Credential Manager, refresh, revoke and reconnect
-- [!] Status, account, last sync, scopes and Connect / Disconnect / Test
-- [!] Google OAuth and Gmail read/search/draft/send
-- [!] Calendar list/create/edit/delete, Drive search/open/create, Docs read/create/edit and Tasks list/add/complete
-- [!] Outlook mail/calendar/contacts
-- [!] Slack channel selection/read/send
-- [!] Spotify play/pause/skip/search/playlists/liked/save
-- [!] Notion, Linear and Jira search/read/create/update
-- [!] X post/search/engage and Canvas courses/assignments
-- [!] Obsidian folder selection, read/create/append
-- [!] Claude Code and Codex CLI discovery and task progress
-- [!] Manus, Cue, Grok Bot, Circleback and Ara official integration checks
-- [!] Custom MCP OAuth and API-key tool
-- [!] Provider review/scope instructions and mocked voice-to-service workflows
+- [!] System browser OAuth PKCE, callback, relay, provider configuration and incremental consent — Calendar callback was mocked; the relay, incremental consent and real provider credentials are pending.
+- [!] Credential Manager, refresh, revoke and reconnect — Legacy Calendar tokens need vault migration and provider revocation tests.
+- [!] Status, account, last sync, scopes and Connect / Disconnect / Test — Catalog status improved; per-provider account and API tests are pending.
+- [!] Google OAuth and Gmail read/search/draft/send — Google Cloud registration and Gmail adapter are pending.
+- [!] Calendar list/create/edit/delete, Drive search/open/create, Docs read/create/edit and Tasks list/add/complete — Calendar integration is partial. Drive, Docs and Tasks adapters are pending.
+- [!] Outlook mail/calendar/contacts — Entra registration and Microsoft Graph adapter are pending.
+- [!] Slack channel selection/read/send — Slack registration, workspace and adapter are pending.
+- [!] Spotify play/pause/skip/search/playlists/liked/save — Spotify registration, eligible test account and adapter are pending.
+- [!] Notion, Linear and Jira search/read/create/update — Provider registrations and service adapters are pending.
+- [!] X post/search/engage and Canvas courses/assignments — X application access, a school Canvas developer key and adapters are pending.
+- [!] Obsidian folder selection, read/create/append — Vault picker and scoped note tools are pending.
+- [!] Claude Code and Codex CLI discovery and task progress — Official CLI discovery, runner and progress are pending.
+- [!] Manus, Cue, Grok Bot, Circleback and Ara official integration checks — Provider capabilities and integration contracts still require individual verification.
+- [!] Custom MCP OAuth and API-key tool — MCP client authentication and API-key execution are pending.
+- [!] Provider review/scope instructions and mocked voice-to-service workflows — Partial setup guidance is recorded; exact review and voice-to-service checks need adapters.
 
 ## Stage 5 — Pages
 
-- [!] Home greeting, live shortcut cards, arrows and in-app tutorials
-- [!] Insights usage metrics and unlock after 100 sessions
-- [!] History search, app/mode filters, count, retry, flag, delete, copy and continue
-- [!] Dictation, Agent and Apps page parity
-- [!] Calendar Google/Outlook connect, two-way sync, day/week/month, drag/edit/create and reminders
-- [!] Tasks, Notes and Files, Expenses and Notifications storage, add/edit/delete, voice and sync
-- [!] Side panel shortcut/handle, search/new chat, key switching and date groups
-- [!] General, Appearance and Account settings persistence
-- [!] Edit name, version, What's New, manual updates, sign out and confirmed delete
-- [!] Community/feedback/email and permissioned log ZIP
+- [!] Home greeting, live shortcut cards, arrows and in-app tutorials — Page navigation passed; live shortcut behavior and complete tutorials need tests.
+- [!] Insights usage metrics and unlock after 100 sessions — Full dynamic metric verification is pending.
+- [!] History search, app/mode filters, count, retry, flag, delete, copy and continue — Full history action and continuation regression is pending.
+- [!] Dictation, Agent and Apps page parity — The Dictation, Agent and Apps stages each have open features.
+- [!] Calendar Google/Outlook connect, two-way sync, day/week/month, drag/edit/create and reminders — Mocked browser entry passed; OAuth, full sync and calendar interactions are pending.
+- [!] Tasks, Notes and Files, Expenses and Notifications storage, add/edit/delete, voice and sync — Persistent UI changes, native reminders and sync each need complete coverage.
+- [!] Side panel shortcut/handle, search/new chat, key switching and date groups — Only initial renderer view was crawled; native cycling and selection are pending.
+- [!] General, Appearance and Account settings persistence — Selected settings passed restart tests. Native effects and full coverage are pending.
+- [!] Edit name, version, What's New, manual updates, sign out and confirmed delete — Updater, credential revoke and account deletion surface need a complete test.
+- [!] Community/feedback/email and permissioned log ZIP — Support destination and consented log export implementation/verification are pending.
 
 ## Stage 6 — First run
 
-- [!] Intro, name and languages, Back and Skip on each step
-- [!] Real Google and email sign-in
-- [!] Microphone, typing, screen and shortcut probes
-- [!] Practice question and email draft
-- [!] Real dictation cleanup and measured speed
-- [!] Side-panel guide
+- [!] Intro, name and languages, Back and Skip on each step — Back passed with a mock; per-step Skip and saved progression still need tests.
+- [!] Real Google and email sign-in — Google stopped truthfully at missing setup; real consent and mail adapters are pending.
+- [!] Microphone, typing, screen and shortcut probes — Audio access logic exists; native permissions and real shortcut tests are pending.
+- [!] Practice question and email draft — Live reasoned answer and draft workflows are unverified.
+- [!] Real dictation cleanup and measured speed — Synthetic speed removed. Recorded audio and measured speech practice are pending.
+- [!] Side-panel guide — Real side-panel IPC and finishing the walkthrough are unverified.
 
 ## Stage 7 — Motion and appearance
 
-- [!] Spring windows/cards/toggles/tabs/lists/drag
-- [!] Mica/acrylic capsule, side panel and popups
-- [!] Capsule-to-answer, list-to-detail, slide-out handle and page transitions
-- [!] Press, scroll, hover, focus and loading states
-- [!] Light/dark, type, spacing and reduced motion
-- [!] Frame and capsule timing measurements
+- [!] Spring windows/cards/toggles/tabs/lists/drag — The full spring animation set is pending.
+- [!] Mica/acrylic capsule, side panel and popups — Native backdrop translucency still needs implementation/verification.
+- [!] Capsule-to-answer, list-to-detail, slide-out handle and page transitions — Shared transitions and native window timing are pending.
+- [!] Press, scroll, hover, focus and loading states — Complete interaction-state and motion checks are pending.
+- [!] Light/dark, type, spacing and reduced motion — Reduced motion passed with an OS fixture; full theme and spacing review is pending.
+- [!] Frame and capsule timing measurements — DOM timing was measured. The hidden window supplied no display frames.
 
 ## Stage 8 — Quality, safety and packaging
 
-- [ ] Confirmation enforcement and invalid router output regression
-- [ ] Real-command and flagged-data training with before/after evaluation
-- [ ] Speech prewarm, capsule <200 ms and dictation <1.5 s measurement
-- [ ] Secret handling, encrypted tokens, least scopes, transparency and delete local data
-- [ ] Clean Windows installer, tray, auto-start and user-triggered update download
-- [ ] Final before/after audit, evidence, setup and limitations
+- [x] Confirmation enforcement and invalid router output regression
+- [!] Real-command and flagged-data training with before/after evaluation — Twelve prompts ran offline; corrected expected actions and labeled History examples are pending.
+- [!] Speech prewarm, capsule <200 ms and dictation <1.5 s measurement — Measured renderer DOM and GPU model inference only; native timing and speech prewarm are unverified.
+- [!] Secret handling, encrypted tokens, least scopes, transparency and delete local data — Settings redaction and package exclusions passed; credential migration, scope enforcement and local deletion remain open.
+- [!] Clean Windows installer, tray, auto-start and user-triggered update download — Unsigned NSIS package built. Python dependencies, clean Windows, auto-start and updater are unverified.
+- [x] Final before/after audit, evidence, setup and limitations
 
 Stage 2 evidence: `3 passed, 16 warnings in 7.17s`. The suite exercised cleanup levels, spelling/replacement rules, and private history against temporary SQLite, without native typing. Electron regression: `PASS 13 renderer checks; network blocked; renderer API mocked`. Existing dictionary rows were kept. Windows overlay, audio, key capture and native injection coverage remain open.
 
@@ -117,3 +117,5 @@ Stage 5 evidence: `1 passed, 5 deselected, 8 warnings in 2.15s` for the mocked c
 Stage 6 evidence: `1 passed, 5 deselected, 8 warnings in 2.09s` for the mock Calendar callback. TypeScript passed after correcting the method name. Electron: `PASS Onboarding Google setup and Back navigation with mocked provider` and `PASS 15 renderer checks; network blocked; renderer API mocked`. Removed synthetic WPM and pretend mail authorization. Microphone access now uses a short local media stream that is closed immediately. Native typing and screen permission tests and timed voice practice remain incomplete.
 
 Stage 7 evidence: `PASS Electron renderer honors mocked OS reduced motion`, `PASS capsule renderer expansion; DOM found within 5 ms (50 ms poll, no native paint)`, and `PASS 17 renderer checks; network blocked; renderer API mocked`. TypeScript and the settings restart test passed. The hidden window produced no display-frame timings on the first attempt. The replacement measures DOM expansion only. Native frame timing, desktop translucency and spring animation coverage remain open.
+
+Stage 8 evidence: `31 passed, 108 warnings in 62.95s (0:01:02)`; TypeScript passed; `PASS 18 renderer checks; network blocked; renderer API mocked`; `PASS workspace preview cancellation (mock API)`. Offline GPU exit 0 with 12 evaluated inputs, median 2,516 ms and max 5,485 ms. NSIS built an unsigned 84,195,255-byte installer with backend runtime data excluded. Clean-machine runtime, native timing and supervised retraining remain open. See MONDAY_STAGE_REPORT.md.

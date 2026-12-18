@@ -165,7 +165,9 @@ export default function App() {
   const [expensesData, setExpensesData] = useState<{ summary: any; items: any[] }>({ summary: {}, items: [] });
   const [aiTuningData, setAiTuningData] = useState<any>(null);
   const [showAdvancedSys, setShowAdvancedSys] = useState(false);
-  const [pendingPreview, setPendingPreview] = useState<any | null>(null);
+  const [pendingPreview, setPendingPreview] = useState<{ id: string; summary: string; raw_command: string } | null>(null);
+  const [previewEdit, setPreviewEdit] = useState<{ id: string; text: string } | null>(null);
+  const [previewError, setPreviewError] = useState("");
   const [shortcutTestKeys, setShortcutTestKeys] = useState<Record<string, boolean>>({});
   const [insights, setInsights] = useState<any>(null);
   const [voices, setVoices] = useState<any[]>([]);
@@ -393,7 +395,7 @@ export default function App() {
           } else if (msg.type === "action_preview_requested") {
             setPendingPreview(msg.payload);
           } else if (msg.type === "action_preview_resolved") {
-            setPendingPreview(null);
+            setPendingPreview((current) => current?.id === msg.payload?.id ? null : current);
           } else if (msg.type === "shortcut_test_keys") {
             setShortcutTestKeys(msg.payload || {});
           } else if (msg.type === "task_updated") {
@@ -483,8 +485,23 @@ export default function App() {
     const clean = text.trim();
     if (!clean || !/[\p{L}\p{N}]/u.test(clean)) return;
     setMessages((prev) => [...prev, { role: "user", content: clean }]);
-    await mondayApi.sendCommand(clean, source, voice.active_conversation_id);
+    const result = await mondayApi.sendCommand(clean, source, voice.active_conversation_id);
+    if (result.preview) setPendingPreview(result.preview);
     await refreshAll();
+  };
+
+  const resolvePreview = async (action: "confirm" | "edit" | "cancel", editedText?: string) => {
+    if (!pendingPreview?.id) return;
+    const id = pendingPreview.id;
+    setPreviewError("");
+    try {
+      const result = await mondayApi.resolveAgentPreview(id, action, editedText);
+      setPendingPreview((current) => current?.id === id || current === null ? result.preview ?? null : current);
+      setPreviewEdit(null);
+      await refreshAll();
+    } catch (error) {
+      setPreviewError(error instanceof Error ? error.message : "Could not resolve action preview.");
+    }
   };
 
   const handleSubmitForm = async (e: React.FormEvent) => {
@@ -580,13 +597,7 @@ export default function App() {
         autoHide={Boolean(settings.island_auto_hide)}
         capsuleStyle={settings.capsule_style || "translucent"}
         pendingPreview={pendingPreview}
-        onResolvePreview={async (action, editedText) => {
-          if (!pendingPreview?.id) return;
-          const pid = pendingPreview.id;
-          setPendingPreview(null);
-          await mondayApi.resolveAgentPreview(pid, action, editedText);
-          await refreshAll();
-        }}
+        onResolvePreview={resolvePreview}
         onOpenAnswer={async () => {
           await (window as any).mondayDesktop?.openWorkspace?.();
         }}
@@ -882,6 +893,27 @@ export default function App() {
         </header>
 
         <main className="content">
+          {pendingPreview && (
+            <section className="card" aria-label="Action preview" style={{ marginBottom: 16 }}>
+              <h2>Confirm action</h2>
+              <p>{pendingPreview.summary}</p>
+              {previewEdit?.id === pendingPreview.id && (
+                <input className="input" aria-label="Edited command" value={previewEdit.text}
+                  onChange={(event) => setPreviewEdit({ id: pendingPreview.id, text: event.target.value })} />
+              )}
+              <div style={{ display: "flex", gap: 8, marginTop: 8 }}>
+                {previewEdit?.id === pendingPreview.id ? (
+                  <button className="btn btn-primary" disabled={!previewEdit.text.trim()}
+                    onClick={() => resolvePreview("edit", previewEdit.text)}>Review edit</button>
+                ) : (
+                  <button className="btn btn-primary" onClick={() => resolvePreview("confirm")}>Confirm</button>
+                )}
+                <button className="btn" onClick={() => setPreviewEdit({ id: pendingPreview.id, text: pendingPreview.raw_command })}>Edit</button>
+                <button className="btn" onClick={() => resolvePreview("cancel")}>Cancel</button>
+              </div>
+              {previewError && <p role="alert">{previewError}</p>}
+            </section>
+          )}
           {pendingSolutions.length > 0 && (
             <div className="card dialog-enter" style={{ marginBottom: 16, borderColor: "var(--accent)" }}>
               <div style={{ fontWeight: 600, marginBottom: 6, color: "var(--accent)" }}>

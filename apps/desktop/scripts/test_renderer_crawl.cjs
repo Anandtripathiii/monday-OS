@@ -104,6 +104,21 @@ async function run() {
   await until(() => evaluate(`document.body.innerText.includes("STEP 3 OF 12")`),
     "Onboarding Back did not return to language selection");
   console.log("PASS Onboarding Google setup and Back navigation with mocked provider");
+  await open("workspace");
+  await clickPage("Home");
+  await evaluate(`
+    const input = document.querySelector('input[placeholder^="Ask Monday anything"]');
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(input, "fixture command");
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+  `);
+  await evaluate(`document.querySelector('input[placeholder^="Ask Monday anything"]').form.requestSubmit()`);
+  await until(() => evaluate(`Boolean(document.querySelector('[aria-label="Action preview"]'))`),
+    "Workspace did not render the mocked action preview");
+  await clickText("Cancel");
+  await until(() => evaluate(`sessionStorage.getItem("fixture-preview-action") === "cancel"
+    && !document.querySelector('[aria-label="Action preview"]')`),
+    "Workspace did not cancel and clear the mocked preview");
+  console.log("PASS workspace preview cancellation (mock API)");
   for (const mode of ["compact", "island", "sidepanel"]) {
     await open(mode);
     console.log(`CRAWL ${mode} ${JSON.stringify(await crawl())}`);
@@ -125,7 +140,7 @@ async function run() {
     "Capsule did not expand from its keyboard control");
   const elapsed = await evaluate("Math.round(performance.now() - window.testCapsuleOpenStart)");
   console.log(`PASS capsule renderer expansion; DOM found within ${elapsed} ms (50 ms poll, no native paint)`);
-  console.log("PASS 17 renderer checks; network blocked; renderer API mocked");
+  console.log("PASS 18 renderer checks; network blocked; renderer API mocked");
 }
 
 app.whenReady().then(run).then(() => app.exit(0), (error) => {

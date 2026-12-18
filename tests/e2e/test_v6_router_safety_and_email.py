@@ -112,3 +112,29 @@ def test_email_safety_requires_real_address_and_never_invents_body():
     assert len(good_draft["steps"]) == 1
     assert good_draft["ask"] is None
     assert good_draft["confirm"] is False
+
+def test_typed_idempotent_command_and_edit_still_require_preview(tmp_path: Path):
+    app = _make_app(tmp_path)
+    client = TestClient(app)
+
+    class RouterFixture:
+        async def predict(self, text: str, history=None):
+            return {"steps": [{
+                "tool": "shutdown_restart", "args": {"action": "lock"}, "device": "pc",
+            }], "ask": None, "confirm": False}
+
+    app.state.monday["orchestrator"].tuned_router = RouterFixture()
+    command = client.post("/api/v1/voice/command", json={
+        "text": "lock my computer", "source": "text", "idempotency_key": "fixture-command",
+    }).json()
+    assert command["intent"] == "agent.preview_confirm"
+    assert command["task"] is None
+    endpoint = f"/api/v1/agent/previews/{command['preview']['id']}/resolve"
+    assert client.post(endpoint, json={"action": "invalid"}).status_code == 400
+    edited = client.post(endpoint, json={"action": "edit", "edited_text": "lock the desktop"}).json()
+    assert edited["intent"] == "agent.preview_confirm"
+    assert edited["task"] is None
+    assert edited["preview"]["id"] != command["preview"]["id"]
+    assert edited["preview"]["raw_command"] == "lock the desktop"
+    new_endpoint = f"/api/v1/agent/previews/{edited['preview']['id']}/resolve"
+    assert client.post(new_endpoint, json={"action": "cancel"}).json()["status"] == "cancelled"

@@ -9,7 +9,7 @@ import uuid
 from pathlib import Path
 from typing import Any
 
-RISKY_CONFIRM_ACTIONS = {"send", "delete", "shutdown", "restart", "lock"}
+RISKY_CONFIRM_ACTIONS = {"send", "delete", "shutdown", "restart", "lock", "overwrite"}
 EMAIL_ADDR_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 
 

@@ -27,6 +27,13 @@ function installRendererMock() {
       payload = settings;
     } else if (endpoint === "/calendar/google/connect" && method === "POST") {
       payload = { started: false, reason: "Fixture: Google account unavailable" };
+    } else if (endpoint === "/voice/command" && method === "POST") {
+      payload = { preview: {
+        id: "fixture-preview", summary: "Fixture: review the command", raw_command: "fixture command",
+      } };
+    } else if (endpoint === "/agent/previews/fixture-preview/resolve" && method === "POST") {
+      sessionStorage.setItem("fixture-preview-action", JSON.parse(options.body).action);
+      payload = { status: "cancelled" };
     } else if (endpoint === "/state") {
       payload = { voice: { voice_state: "idle", mic_muted: true } };
     } else if (endpoint === "/files/workspace") {
