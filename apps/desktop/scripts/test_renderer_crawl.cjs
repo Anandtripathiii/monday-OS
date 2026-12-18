@@ -1,0 +1,91 @@
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const os = require("node:os");
+const path = require("node:path");
+const { app, BrowserWindow } = require("electron");
+
+console.log("MONDAY renderer crawl: Electron entry loaded");
+const fixtureRoot = fs.mkdtempSync(path.join(os.tmpdir(), "monday-crawl-"));
+app.setPath("userData", fixtureRoot);
+const pages = [
+  "Home", "Insights", "History", "Dictation", "Agent", "Apps", "Calendar",
+  "Tasks", "Expenses", "Notifications", "Notes & Files", "Settings",
+];
+
+async function until(check, description) {
+  const deadline = Date.now() + 8000;
+  while (Date.now() < deadline) {
+    if (await check()) return;
+    await new Promise((resolve) => setTimeout(resolve, 50));
+  }
+  throw new Error(description);
+}
+
+async function run() {
+  const build = process.env.MONDAY_TEST_RENDERER;
+  assert(build, "Point MONDAY_TEST_RENDERER at a built renderer directory");
+  const window = new BrowserWindow({
+    show: false,
+    webPreferences: {
+      preload: path.join(__dirname, "renderer_crawl_preload.cjs"),
+      contextIsolation: false,
+      backgroundThrottling: false,
+    },
+  });
+  const contents = window.webContents;
+  window.webContents.session.webRequest.onBeforeRequest(
+    { urls: ["http://*/*", "https://*/*", "ws://*/*", "wss://*/*"] },
+    (_request, callback) => callback({ cancel: true }),
+  );
+  window.webContents.session.setPermissionRequestHandler(
+    (_contents, _permission, callback) => callback(false),
+  );
+  contents.setWindowOpenHandler(() => ({ action: "deny" }));
+  const evaluate = (script) => contents.executeJavaScript(script);
+  const open = (mode) => window.loadFile(path.join(build, "index.html"), { query: { mode } });
+  const crawl = () => evaluate(`
+    [...document.querySelectorAll('button, input, select, textarea, a[href], [role="button"], [role="switch"], [tabindex="0"]')]
+      .filter(el => el.getClientRects().length)
+      .map(el => ({
+        control: el.getAttribute('aria-label') || el.title || el.placeholder ||
+          el.innerText?.trim().replace(/\\s+/g, ' ') || el.name || el.type || el.tagName,
+        disabled: el.disabled === true,
+      }))
+  `);
+  const clickPage = async (page) => {
+    const selector = `.nav-btn[title="${page}"]`;
+    await evaluate(`document.querySelector(${JSON.stringify(selector)}).click()`);
+    await until(() => evaluate(`document.querySelector(${JSON.stringify(selector + ".active")}) !== null`),
+      `Failed to activate ${page}`);
+  };
+
+  await open("workspace");
+  await until(() => evaluate("Boolean(document.querySelector('.nav-btn'))"), "Workspace failed to render");
+  for (const page of pages) {
+    await clickPage(page);
+    console.log(`PASS workspace navigation — ${page}`);
+    console.log(`CRAWL ${page} ${JSON.stringify(await crawl())}`);
+  }
+  await clickPage("Dictation");
+  await evaluate(`
+    [...document.querySelectorAll('button')].find(el => el.innerText.includes('Full Polish')).click()
+  `);
+  await until(() => evaluate(`JSON.parse(localStorage.getItem('mock-settings') || '{}').dictation_cleanup_level === 'polished'`),
+    "Dictation control did not submit the expected settings PATCH");
+  await open("workspace");
+  await clickPage("Dictation");
+  await until(() => evaluate(`[...document.querySelectorAll('button.btn-primary')].some(el => el.innerText.includes('Full Polish'))`),
+    "Mock settings did not restore the selected cleanup level after reload");
+  console.log("PASS dictation settings PATCH and restore after renderer reload (mock persistence)");
+  for (const mode of ["compact", "island", "sidepanel"]) {
+    await open(mode);
+    console.log(`CRAWL ${mode} ${JSON.stringify(await crawl())}`);
+  }
+  console.log("PASS 13 renderer checks; network blocked; renderer API mocked");
+}
+
+app.whenReady().then(run).then(() => app.exit(0), (error) => {
+  console.error(error);
+  app.exit(1);
+});
+
