@@ -1,3 +1,4 @@
+import { logRendererError } from "../services/ipc";
 import React, { useEffect, useMemo, useState } from "react";
 import {
   AlertCircle,
@@ -598,20 +599,34 @@ export const AgentSettingsView: React.FC<{
 
 export const AppsHubView: React.FC<{ onOpenCalendar: () => void }> = ({ onOpenCalendar }) => {
   const [apps, setApps] = useState<any[]>([]);
+  const [loadState, setLoadState] = useState<"loading" | "ready" | "error">("loading");
+  const [loadError, setLoadError] = useState("");
+  const [retry, setRetry] = useState(0);
   const [tab, setTab] = useState<"official" | "custom">("official");
   const [onlyConnected, setOnlyConnected] = useState(false);
   const [cName, setCName] = useState("");
   const [cDesc, setCDesc] = useState("");
   const [connectMessage, setConnectMessage] = useState("");
 
-  const load = async () => {
-    const res = await mondayApi.listAppsHub(tab, onlyConnected);
-    setApps(res);
-  };
+  const reload = () => setRetry((value) => value + 1);
 
   useEffect(() => {
-    load();
-  }, [tab, onlyConnected]);
+    let current = true;
+    setLoadState("loading");
+    mondayApi.listAppsHub(tab, onlyConnected).then((result) => {
+      if (!current) return;
+      if (!Array.isArray(result)) throw new Error("Invalid app catalog response");
+      setApps(result);
+      setLoadState("ready");
+    }).catch((error: unknown) => {
+      if (!current) return;
+      const message = error instanceof Error ? error.message : "The app catalog request failed.";
+      setLoadError(message);
+      setLoadState("error");
+      logRendererError("Apps", message);
+    });
+    return () => { current = false; };
+  }, [tab, onlyConnected, retry]);
 
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
@@ -644,7 +659,7 @@ export const AppsHubView: React.FC<{ onOpenCalendar: () => void }> = ({ onOpenCa
               await mondayApi.addCustomAppHub({ name: cName, description: cDesc });
               setCName("");
               setCDesc("");
-              await load();
+              reload();
             }}
           >
             <Plus size={13} /> Add Custom
@@ -653,15 +668,23 @@ export const AppsHubView: React.FC<{ onOpenCalendar: () => void }> = ({ onOpenCa
       )}
 
       {connectMessage && <p role="status">{connectMessage}</p>}
-      <div className="grid-3">
-        {apps.map((a) => (
+      {loadState === "loading" && <p role="status" className="card">Loading apps…</p>}
+      {loadState === "error" && (
+        <div role="alert" className="card">
+          <p>{loadError}</p>
+          <button className="btn" onClick={reload}>Reload apps</button>
+        </div>
+      )}
+      {loadState === "ready" && apps.length === 0 && (
+        <p className="card">{onlyConnected ? "No connected apps." : "No apps in this list."}</p>
+      )}
+      <div className="grid-2">
+        {loadState === "ready" && apps.map((a) => (
           <div key={a.id} className="card" style={{ display: "flex", flexDirection: "column", justifyContent: "space-between", gap: 10 }}>
             <div>
               <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 6 }}>
                 <span style={{ fontSize: 14, fontWeight: 600 }}>{a.name}</span>
                 <div style={{ display: "flex", gap: 4 }}>
-                  {a.beta && <span className="badge badge-warn">Beta</span>}
-                  {a.coming_soon && <span className="badge">Coming Soon</span>}
                 </div>
               </div>
               <p style={{ fontSize: 12, color: "var(--text-secondary)", margin: "6px 0 0", lineHeight: 1.4 }}>{a.description}</p>
@@ -680,7 +703,7 @@ export const AppsHubView: React.FC<{ onOpenCalendar: () => void }> = ({ onOpenCa
               >
                 {a.is_connected ? "Manage connection" : "Connect"}
               </button>
-              <ToggleSwitch label="Enabled" checked={Boolean(a.enabled)} onChange={(v) => mondayApi.toggleAppHub(a.id, { enabled: v }).then(load)} />
+              <ToggleSwitch label="Enabled" checked={Boolean(a.enabled)} onChange={(v) => mondayApi.toggleAppHub(a.id, { enabled: v }).then(reload)} />
             </div>
           </div>
         ))}

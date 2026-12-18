@@ -1,0 +1,108 @@
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
+const { spawnSync } = require("node:child_process");
+const { app, BrowserWindow } = require("electron");
+
+const root = process.env.MONDAY_DESKTOP_TEST_ROOT;
+const proof = process.env.MONDAY_DESKTOP_TEST_PROOF;
+const profile = process.env.MONDAY_DESKTOP_TEST_PROFILE;
+app.setPath("userData", profile);
+const backend = path.resolve(root, "../../services/backend");
+const env = { ...process.env, PYTHONPATH: backend };
+const setup = spawnSync(process.env.MONDAY_PYTHON, ["-c", [
+  "from app.core.config import Settings",
+  "from app.db.database import Database",
+  "db = Database(Settings().db_path)",
+  "db.execute(\"UPDATE users_preferences SET wake_enabled=0, mic_muted=1, feature_tuned_router=0, onboarding_completed=1 WHERE id='default'\")",
+].join("\n")], { cwd: backend, env, stdio: "inherit" });
+if (setup.status !== 0) throw new Error("Temporary SQLite setup failed");
+
+require(path.join(root, "electron", "main.cjs"));
+const base = `http://127.0.0.1:${process.env.MONDAY_PORT}/api/v1`;
+
+async function until(action, description, milliseconds = 15000) {
+  const deadline = Date.now() + milliseconds;
+  while (Date.now() < deadline) {
+    try {
+      const result = await action();
+      if (result) return result;
+    } catch {
+      // A starting sidecar and a navigating renderer can briefly reject a check.
+    }
+    await new Promise((resolve) => setTimeout(resolve, 100));
+  }
+  throw new Error(description);
+}
+
+async function run() {
+  const health = await until(async () => (await fetch(base + "/health")).ok,
+    "Real Python sidecar did not respond");
+  assert(health);
+  const workspace = await until(() => BrowserWindow.getAllWindows().find((window) =>
+    window.webContents.getURL().includes("mode=workspace")), "Workspace was not created");
+  const evaluate = (code) => workspace.webContents.executeJavaScript(code);
+  await until(() => evaluate("document.querySelectorAll('.nav-btn').length > 10"),
+    "Workspace navigation did not load");
+
+  const pages = ["Home", "Insights", "History", "Dictation", "Agent", "Apps",
+    "Calendar", "Tasks", "Expenses", "Notifications", "Notes & Files"];
+  const pageIds = ["home", "insights", "history", "dictation", "agent", "apps",
+    "calendar", "tasks", "expenses", "notifications", "notes"];
+  async function visit(label) {
+    await evaluate(`document.querySelector(${JSON.stringify(`.nav-btn[title="${label}"]`)}).click()`);
+    const page = pageIds[pages.indexOf(label)];
+    await until(() => evaluate(`Boolean(document.querySelector('[data-page="${page}"]')?.innerText.trim())`),
+      `${label} was blank`);
+    assert.equal(await evaluate("Boolean(document.querySelector('.page-error'))"), false, label);
+    if (label === "Apps") {
+      await until(() => evaluate('document.querySelector("[data-page=apps]").innerText.includes("Google Calendar")'),
+        "Apps did not display the real SQLite-backed catalog");
+    }
+  }
+  for (const order of [pages, [...pages].reverse(), pages.slice(4).concat(pages.slice(0, 4))]) {
+    for (const label of order) await visit(label);
+  }
+  console.log("PASS 33 page visits in real Electron with the Python sidecar");
+  console.log("PASS Apps loaded the real backend catalog on all visits");
+
+  fs.mkdirSync(proof, { recursive: true });
+  for (const theme of ["dark", "light", "auto"]) {
+    const response = await fetch(base + "/settings", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ theme }),
+    });
+    assert.equal(response.status, 200);
+    if (theme !== "auto") {
+      await until(() => evaluate(`document.documentElement.dataset.theme === "${theme}"`),
+        `WebSocket did not apply the saved ${theme} theme`);
+    } else {
+      await until(() => evaluate('document.documentElement.dataset.theme === (matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark")'),
+        "Auto theme did not match the OS");
+    }
+    await visit("Apps");
+    assert.equal(await evaluate("getComputedStyle(document.querySelector('.app-frame')).backgroundImage"), "none");
+    const before = await evaluate("getComputedStyle(document.documentElement).getPropertyValue('--accent').trim()");
+    assert.equal(before, "#F59E0B");
+    const image = await workspace.webContents.capturePage();
+    assert(!image.isEmpty(), `Empty ${theme} screenshot`);
+    fs.writeFileSync(path.join(proof, `apps-rebuild-${theme}.png`), image.toPNG());
+  }
+  console.log("PASS dark/light/auto token checks and screenshot capture, fixed accent and no dotted background");
+}
+
+const timeout = setTimeout(() => {
+  console.error("Real Electron proof timed out");
+  app.once("will-quit", () => app.exit(1));
+  app.quit();
+}, 75000);
+app.whenReady().then(run).then(() => {
+  clearTimeout(timeout);
+  app.quit();
+}, (error) => {
+  clearTimeout(timeout);
+  console.error(error);
+  app.once("will-quit", () => app.exit(1));
+  app.quit();
+});

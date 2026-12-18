@@ -64,6 +64,7 @@ import {
   InsightsView,
 } from "./components/MainSuiteTabs";
 import { SettingsSuiteView } from "./components/SettingsSuiteView";
+import { PageBoundary } from "./app/PageBoundary";
 import { applyMotionAndThemeTokens, prefersReducedMotion } from "./design/motion";
 
 type NavTab =
@@ -89,7 +90,6 @@ export default function App() {
 
   const [tab, setTab] = useState<NavTab>("home");
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
-  const [theme, setTheme] = useState<"light" | "dark">("dark");
   const [connected, setConnected] = useState(false);
   const [voice, setVoice] = useState<VoiceSnapshot>({
     voice_state: "disabled",
@@ -181,10 +181,6 @@ export default function App() {
     if (cfg.voice_name === "male" || cfg.voice_name === "female") {
       setVoicePersona(cfg.voice_name);
     }
-    if (cfg.theme === "dark" || cfg.theme === "light") {
-      setTheme(cfg.theme);
-    }
-    applyMotionAndThemeTokens(cfg);
   };
 
   const refreshAll = async () => {
@@ -260,13 +256,18 @@ export default function App() {
   useEffect(() => {
     const media = window.matchMedia("(prefers-reduced-motion: reduce)");
     const update = () => setMotionPreferenceVersion((version) => version + 1);
+    const colorScheme = window.matchMedia("(prefers-color-scheme: light)");
     media.addEventListener("change", update);
-    return () => media.removeEventListener("change", update);
+    colorScheme.addEventListener("change", update);
+    return () => {
+      media.removeEventListener("change", update);
+      colorScheme.removeEventListener("change", update);
+    };
   }, []);
 
   useEffect(() => {
-    applyMotionAndThemeTokens({ ...settings, theme });
-  }, [settings, theme, motionPreferenceVersion]);
+    applyMotionAndThemeTokens(settings);
+  }, [settings, motionPreferenceVersion]);
 
   useEffect(() => {
     refreshAll();
@@ -517,8 +518,7 @@ export default function App() {
   };
 
   const toggleTheme = async () => {
-    const next = theme === "light" ? "dark" : "light";
-    setTheme(next);
+    const next = document.documentElement.dataset.theme === "light" ? "dark" : "light";
     await patchAndApply({ theme: next }).catch(() => {});
   };
 
@@ -547,9 +547,8 @@ export default function App() {
 
   const orbSizePx =
     settings.orb_size === "compact" ? 108 : settings.orb_size === "large" ? 168 : 138;
-  const rawAcc = settings.accent_color || "";
   const orbConfig = {
-    accentColor: rawAcc && rawAcc !== "#8FC5B5" && rawAcc !== "#D71921" ? rawAcc : "#F59E0B",
+    accentColor: getComputedStyle(document.documentElement).getPropertyValue("--accent").trim(),
     orbStyle: (settings.orb_style || "neural") as "neural" | "fluid" | "minimal",
     particleDensity: Number(settings.orb_particle_density ?? 0.75),
     lightingIntensity: Number(settings.orb_lighting_intensity ?? 0.85),
@@ -887,7 +886,7 @@ export default function App() {
               {voice.wake_enabled ? "Listening On" : "Enable Mic"}
             </button>
             <button className="btn" onClick={toggleTheme} title="Toggle Theme">
-              {theme === "light" ? <Moon size={14} /> : <Sun size={14} />}
+              {settings.theme === "light" ? <Moon size={14} /> : <Sun size={14} />}
             </button>
           </div>
         </header>
@@ -1009,7 +1008,8 @@ export default function App() {
             </div>
           )}
 
-          <div key={tab} className="page-transition">
+          <PageBoundary key={tab} name={tab[0].toUpperCase() + tab.slice(1)}>
+          <div className="page-transition" data-page={tab}>
             {tab === "home" && (
               <div style={{ display: "flex", flexDirection: "column", gap: 16, maxWidth: 960, margin: "0 auto" }}>
                 <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-end", flexWrap: "wrap", gap: 10 }}>
@@ -1596,39 +1596,10 @@ export default function App() {
                       <h3 style={{ marginTop: 0, fontSize: 15, fontWeight: 600 }}>Appearance, Glass & Motion</h3>
                       <label style={{ fontSize: 12.5, color: "var(--text-secondary)" }}>
                         Theme
-                        <select className="input" value={theme} onChange={(e) => patchAndApply({ theme: e.target.value })} style={{ marginTop: 4 }}>
+                        <select className="input" value={settings.theme || "dark"} onChange={(e) => patchAndApply({ theme: e.target.value })} style={{ marginTop: 4 }}>
                           <option value="dark">Frosted Dark (#101010)</option>
                           <option value="light">Frosted Light</option>
                         </select>
-                      </label>
-                      <div>
-                        <div style={{ fontSize: 12.5, color: "var(--text-secondary)", marginBottom: 6 }}>Nothing Accent Color</div>
-                        <div style={{ display: "flex", gap: 8 }}>
-                          {["#D71921", "#F5F5F7", "#A1A1AA", "#F59E0B", "#22C55E", "#60A5FA"].map((col) => (
-                            <button
-                              key={col}
-                              type="button"
-                              onClick={() => patchAndApply({ accent_color: col })}
-                              aria-label={`Select accent ${col}`}
-                              style={{
-                                width: 26,
-                                height: 26,
-                                borderRadius: "50%",
-                                background: col,
-                                border: settings.accent_color === col ? "2px solid #FFFFFF" : "1px solid var(--border)",
-                                cursor: "pointer",
-                              }}
-                            />
-                          ))}
-                        </div>
-                      </div>
-                      <label style={{ fontSize: 12.5, color: "var(--text-secondary)" }}>
-                        Glass Opacity ({Math.round((settings.glass_opacity ?? 0.65) * 100)}%)
-                        <input type="range" min={0.30} max={0.92} step={0.03} value={settings.glass_opacity ?? 0.65} onChange={(e) => patchAndApply({ glass_opacity: parseFloat(e.target.value) })} style={{ width: "100%" }} />
-                      </label>
-                      <label style={{ fontSize: 12.5, color: "var(--text-secondary)" }}>
-                        Backdrop Blur ({settings.blur_intensity ?? 24}px)
-                        <input type="range" min={4} max={42} step={2} value={settings.blur_intensity ?? 24} onChange={(e) => patchAndApply({ blur_intensity: parseInt(e.target.value, 10) })} style={{ width: "100%" }} />
                       </label>
                       <label style={{ fontSize: 12.5, color: "var(--text-secondary)" }}>
                         Interface Text Size ({Math.round((settings.font_scale ?? 1) * 100)}%)
@@ -1823,6 +1794,7 @@ export default function App() {
               </div>
             )}
           </div>
+          </PageBoundary>
         </main>
       </div>
       </div>

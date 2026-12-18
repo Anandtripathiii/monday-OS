@@ -28,8 +28,8 @@
   --surface: #FFFFFF;
   --glass-surface: rgba(255, 255, 255, 0.94);
   --glass-elevated: #FFFFFF;
-  --accent: #D97706;
-  --accent-soft: rgba(217, 119, 6, 0.14);
+  --accent: #F59E0B;
+  --accent-soft: rgba(245, 158, 11, 0.14);
   --text: #111214;
   --text-secondary: #52525B;
   --text-muted: #71717A;
@@ -74,16 +74,7 @@ html.island-mode #root {
   overflow: hidden;
 }
 
-/* Nothing Industrial Architectural Dot Grid Backdrop — Flat High-Contrast Surfaces, Zero Neon */
-.ambient-backdrop {
-  background-color: var(--bg);
-  background-image: radial-gradient(rgba(255, 255, 255, 0.08) 1px, transparent 1px);
-  background-size: 20px 20px;
-}
-
-[data-theme="light"] .ambient-backdrop {
-  background-image: radial-gradient(rgba(0, 0, 0, 0.09) 1px, transparent 1px);
-}
+.ambient-backdrop { background: var(--bg); }
 
 .glass-panel {
   background: var(--surface);

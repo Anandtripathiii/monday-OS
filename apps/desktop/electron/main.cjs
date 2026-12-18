@@ -95,7 +95,7 @@ function startBackendSidecar() {
     PYTHONPATH: backendDir,
     MONDAY_PORT: BACKEND_PORT,
     MONDAY_BRAND_CONFIG: brandPath,
-    MONDAY_SANDBOX_ROOT: dataRoot,
+    MONDAY_SANDBOX_ROOT: process.env.MONDAY_SANDBOX_ROOT || dataRoot,
   };
   if (app.isPackaged) {
     env.MONDAY_DB_PATH = path.join(app.getPath("userData"), "monday.db");
@@ -595,6 +595,16 @@ app.whenReady().then(() => {
 
   globalShortcut.register("CommandOrControl+Shift+M", () => triggerPushToTalk());
   globalShortcut.register("CommandOrControl+Shift+X", () => triggerEmergencyStop());
+
+  ipcMain.handle("monday:log-renderer-error", async (_event, details) => {
+    const fields = ["area", "message", "stack"];
+    if (!details || fields.some((field) => typeof details[field] !== "string")) return;
+    const record = Object.fromEntries(fields.map((field) => [field, details[field].slice(0, 2000)]));
+    await fs.promises.appendFile(
+      path.join(app.getPath("userData"), "renderer-errors.log"),
+      JSON.stringify({ timestamp: new Date().toISOString(), ...record }) + "\n",
+    );
+  });
 
   ipcMain.handle("monday:open-path", async (_e, targetPath) => shell.openPath(targetPath));
   ipcMain.handle("monday:open-external", async (_e, url) => {

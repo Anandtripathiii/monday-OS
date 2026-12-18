@@ -1,5 +1,9 @@
-export const API_BASE = "http://127.0.0.1:8765/api/v1";
-export const WS_URL = "ws://127.0.0.1:8765/ws/events";
+import { getRendererBridge } from "./ipc";
+
+const configuredPort = getRendererBridge()?.backendPort;
+const port = Number.isInteger(configuredPort) && configuredPort! > 0 && configuredPort! <= 65535 ? configuredPort : 8765;
+export const API_BASE = `http://127.0.0.1:${port}/api/v1`;
+export const WS_URL = `ws://127.0.0.1:${port}/ws/events`;
 
 export interface VoiceSnapshot {
   voice_state: string;

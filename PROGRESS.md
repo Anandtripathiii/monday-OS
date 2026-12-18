@@ -119,3 +119,18 @@ Stage 6 evidence: `1 passed, 5 deselected, 8 warnings in 2.09s` for the mock Cal
 Stage 7 evidence: `PASS Electron renderer honors mocked OS reduced motion`, `PASS capsule renderer expansion; DOM found within 5 ms (50 ms poll, no native paint)`, and `PASS 17 renderer checks; network blocked; renderer API mocked`. TypeScript and the settings restart test passed. The hidden window produced no display-frame timings on the first attempt. The replacement measures DOM expansion only. Native frame timing, desktop translucency and spring animation coverage remain open.
 
 Stage 8 evidence: `31 passed, 108 warnings in 62.95s (0:01:02)`; TypeScript passed; `PASS 18 renderer checks; network blocked; renderer API mocked`; `PASS workspace preview cancellation (mock API)`. Offline GPU exit 0 with 12 evaluated inputs, median 2,516 ms and max 5,485 ms. NSIS built an unsigned 84,195,255-byte installer with backend runtime data excluded. Clean-machine runtime, native timing and supervised retraining remain open. See MONDAY_STAGE_REPORT.md.
+
+# UI rebuild checklist
+
+- [x] Phase A — renderer recovery, Apps request states and fixed accent verified
+  - PASS 33 page visits in real Electron with the Python sidecar
+  - PASS Apps loaded the real backend catalog on all visits
+  - PASS dark/light/auto token checks and screenshot capture, fixed accent and no dotted background
+  - Proof: docs/proof/apps-rebuild-dark.png, apps-rebuild-light.png and apps-rebuild-auto.png.
+  - The first real run caught a separate light accent of #D97706. Both themes now use #F59E0B. The brief's two-minute capsule-state comparison remains Phase G.
+- [ ] Phase B — tokens, shell, navigation, profile and component structure
+- [ ] Phase C — Settings, Dashboard, History, Dictation, Agent, Apps, Insights and utility pages
+- [ ] Phase D — capsule, side panel and onboarding
+- [ ] Phase E — microphone, hold-to-talk and timing
+- [ ] Phase F — connector OAuth and provider setup
+- [ ] Phase G — screenshots, color stability, packaging and final acceptance
