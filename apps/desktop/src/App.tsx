@@ -1233,7 +1233,7 @@ export default function App() {
               />
             )}
 
-            {tab === "apps" && <AppsHubView />}
+            {tab === "apps" && <AppsHubView onOpenCalendar={() => setTab("calendar")} />}
 
             {tab === "notifications" && (
               <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>

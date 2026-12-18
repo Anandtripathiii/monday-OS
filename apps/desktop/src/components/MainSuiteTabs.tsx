@@ -596,12 +596,13 @@ export const AgentSettingsView: React.FC<{
   );
 };
 
-export const AppsHubView: React.FC = () => {
+export const AppsHubView: React.FC<{ onOpenCalendar: () => void }> = ({ onOpenCalendar }) => {
   const [apps, setApps] = useState<any[]>([]);
   const [tab, setTab] = useState<"official" | "custom">("official");
   const [onlyConnected, setOnlyConnected] = useState(false);
   const [cName, setCName] = useState("");
   const [cDesc, setCDesc] = useState("");
+  const [connectMessage, setConnectMessage] = useState("");
 
   const load = async () => {
     const res = await mondayApi.listAppsHub(tab, onlyConnected);
@@ -619,7 +620,7 @@ export const AppsHubView: React.FC = () => {
         subtitle="Connect external services and workflows so MONDAY can draft, sync, and assist."
         right={
           <div style={{ display: "flex", gap: 6 }}>
-            <button className={tab === "official" ? "btn btn-primary" : "btn"} onClick={() => setTab("official")}>Official (21)</button>
+            <button className={tab === "official" ? "btn btn-primary" : "btn"} onClick={() => setTab("official")}>Official</button>
             <button className={tab === "custom" ? "btn btn-primary" : "btn"} onClick={() => setTab("custom")}>Custom</button>
             <button className="btn" onClick={() => (window as any).mondayDesktop?.openExternal?.("https://monday.app/docs")}>Docs</button>
             <button className="btn" onClick={() => (window as any).mondayDesktop?.openExternal?.("https://monday.app/feedback")}>Feedback</button>
@@ -651,6 +652,7 @@ export const AppsHubView: React.FC = () => {
         </div>
       )}
 
+      {connectMessage && <p role="status">{connectMessage}</p>}
       <div className="grid-3">
         {apps.map((a) => (
           <div key={a.id} className="card" style={{ display: "flex", flexDirection: "column", justifyContent: "space-between", gap: 10 }}>
@@ -668,13 +670,15 @@ export const AppsHubView: React.FC = () => {
               <button
                 className={a.is_connected ? "btn" : "btn btn-primary"}
                 style={{ padding: "5px 11px", fontSize: 12 }}
-                disabled={a.coming_soon && !a.is_connected}
-                onClick={async () => {
-                  await mondayApi.toggleAppHub(a.id, { is_connected: !a.is_connected });
-                  await load();
+                onClick={() => {
+                  if (a.id === "calendar") {
+                    onOpenCalendar();
+                    return;
+                  }
+                  setConnectMessage(`${a.name} needs a provider integration before MONDAY can authorize it.`);
                 }}
               >
-                {a.is_connected ? "Connected" : a.coming_soon ? "Coming Soon" : "Connect"}
+                {a.is_connected ? "Manage connection" : "Connect"}
               </button>
               <ToggleSwitch label="Enabled" checked={Boolean(a.enabled)} onChange={(v) => mondayApi.toggleAppHub(a.id, { enabled: v }).then(load)} />
             </div>

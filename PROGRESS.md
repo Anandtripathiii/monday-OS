@@ -50,21 +50,21 @@ Gemini is blocked. Automatic approval review rejected enabling cloud transmissio
 
 ## Stage 4 — Connecting apps
 
-- [ ] System browser OAuth PKCE, callback, relay, provider configuration and incremental consent
-- [ ] Credential Manager, refresh, revoke and reconnect
-- [ ] Status, account, last sync, scopes and Connect / Disconnect / Test
-- [ ] Google OAuth and Gmail read/search/draft/send
-- [ ] Calendar list/create/edit/delete, Drive search/open/create, Docs read/create/edit and Tasks list/add/complete
-- [ ] Outlook mail/calendar/contacts
-- [ ] Slack channel selection/read/send
-- [ ] Spotify play/pause/skip/search/playlists/liked/save
-- [ ] Notion, Linear and Jira search/read/create/update
-- [ ] X post/search/engage and Canvas courses/assignments
-- [ ] Obsidian folder selection, read/create/append
-- [ ] Claude Code and Codex CLI discovery and task progress
-- [ ] Manus, Cue, Grok Bot, Circleback and Ara official integration checks
-- [ ] Custom MCP OAuth and API-key tool
-- [ ] Provider review/scope instructions and mocked voice-to-service workflows
+- [!] System browser OAuth PKCE, callback, relay, provider configuration and incremental consent
+- [!] Credential Manager, refresh, revoke and reconnect
+- [!] Status, account, last sync, scopes and Connect / Disconnect / Test
+- [!] Google OAuth and Gmail read/search/draft/send
+- [!] Calendar list/create/edit/delete, Drive search/open/create, Docs read/create/edit and Tasks list/add/complete
+- [!] Outlook mail/calendar/contacts
+- [!] Slack channel selection/read/send
+- [!] Spotify play/pause/skip/search/playlists/liked/save
+- [!] Notion, Linear and Jira search/read/create/update
+- [!] X post/search/engage and Canvas courses/assignments
+- [!] Obsidian folder selection, read/create/append
+- [!] Claude Code and Codex CLI discovery and task progress
+- [!] Manus, Cue, Grok Bot, Circleback and Ara official integration checks
+- [!] Custom MCP OAuth and API-key tool
+- [!] Provider review/scope instructions and mocked voice-to-service workflows
 
 ## Stage 5 — Pages
 
@@ -109,3 +109,5 @@ Gemini is blocked. Automatic approval review rejected enabling cloud transmissio
 Stage 2 evidence: `3 passed, 16 warnings in 7.17s`. The suite exercised cleanup levels, spelling/replacement rules, and private history against temporary SQLite, without native typing. Electron regression: `PASS 13 renderer checks; network blocked; renderer API mocked`. Existing dictionary rows were kept. Windows overlay, audio, key capture and native injection coverage remain open.
 
 Stage 3 evidence: `1 passed, 3 deselected, 8 warnings in 2.44s` after correcting a missing import. The test edits a memory and rejects synthetic password and card-like values in temporary SQLite. TypeScript passed. Electron regression: `PASS 13 renderer checks; network blocked; renderer API mocked`. Automatic consented memory learning, fully reliable sensitive-data detection, native TTS/vision/media, and voice-driven actions remain open.
+
+Stage 4 evidence: `2 passed, 4 deselected, 12 warnings in 2.60s`. Local Google callback with mocked exchange rejected invalid state and did not report success on a failed exchange. Catalog write could not manufacture a connection, and settings omitted legacy Calendar secrets. TypeScript and all 13 renderer checks passed. Real OAuth, service mutations, relay, encrypted-token migration and other provider adapters are still pending. See docs/CONNECTOR_STATUS.md.

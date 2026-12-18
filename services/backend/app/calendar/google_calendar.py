@@ -130,6 +130,9 @@ class GoogleCalendarSyncService:
                 "reason": "Add your Google OAuth Client ID first (from Google Cloud Console -> Desktop App credentials), or connect via an OAuth token.",
             }
 
+        if self._oauth_server_thread and self._oauth_server_thread.is_alive():
+            return {"started": False, "reason": "A Google authorization attempt is already open."}
+
         verifier = secrets.token_urlsafe(48)
         challenge = base64.urlsafe_b64encode(hashlib.sha256(verifier.encode("ascii")).digest()).decode("ascii").rstrip("=")
         state = secrets.token_urlsafe(16)
@@ -139,13 +142,13 @@ class GoogleCalendarSyncService:
             def do_GET(self) -> None:
                 parsed = urllib.parse.urlparse(self.path)
                 qs = urllib.parse.parse_qs(parsed.query)
+                received_state = (qs.get("state") or [""])[0]
+                if parsed.path != "/callback" or not secrets.compare_digest(received_state.encode(), state.encode()):
+                    self.send_error(400, "Invalid OAuth callback.")
+                    return
+
                 code = (qs.get("code") or [""])[0]
-                err = (qs.get("error") or [""])[0]
-                if code:
-                    self.send_response(200)
-                    self.send_header("Content-Type", "text/html")
-                    self.end_headers()
-                    self.wfile.write(b"<html><body style='font-family:sans-serif;background:#0a0a0a;color:#f5f5f5;padding:40px'><h2>MONDAY Google Calendar Connected</h2><p>You can close this window and return to MONDAY.</p></body></html>")
+                if code and "error" not in qs and service_ref._oauth_status["state"] == "waiting_consent":
                     service_ref._exchange_code_sync(
                         code=code,
                         verifier=verifier,
@@ -154,9 +157,13 @@ class GoogleCalendarSyncService:
                         client_secret=client_secret,
                     )
                 else:
-                    self.send_response(400)
-                    self.end_headers()
-                    service_ref._oauth_status = {"state": "error", "error": err or "OAuth cancelled"}
+                    service_ref._oauth_status = {"state": "error", "error": "Google authorization was cancelled."}
+                connected = service_ref._oauth_status["state"] == "connected"
+                self.send_response(200 if connected else 400)
+                self.send_header("Content-Type", "text/plain; charset=utf-8")
+                self.end_headers()
+                self.wfile.write(b"Google Calendar authorized. Return to MONDAY." if connected else
+                                 b"Google Calendar authorization failed. Return to MONDAY to retry.")
                 threading.Thread(target=self.server.shutdown, daemon=True).start()
 
             def log_message(self, format: str, *args: Any) -> None:
@@ -179,8 +186,16 @@ class GoogleCalendarSyncService:
         self._oauth_status = {"state": "waiting_consent", "error": ""}
 
         def _serve() -> None:
-            server.timeout = 180
-            server.serve_forever()
+            timer = threading.Timer(180, server.shutdown)
+            timer.daemon = True
+            timer.start()
+            try:
+                server.serve_forever()
+            finally:
+                timer.cancel()
+                server.server_close()
+                if self._oauth_status["state"] == "waiting_consent":
+                    self._oauth_status = {"state": "error", "error": "Google authorization timed out."}
 
         self._oauth_server_thread = threading.Thread(target=_serve, daemon=True)
         self._oauth_server_thread.start()

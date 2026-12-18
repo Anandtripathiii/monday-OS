@@ -1290,6 +1290,8 @@ def create_app(custom_settings: Settings | None = None) -> FastAPI:
     @app.get("/api/v1/settings")
     def get_prefs() -> dict[str, Any]:
         row = db.fetch_one("SELECT * FROM users_preferences WHERE id = 'default'") or {}
+        for secret_key in ("google_cal_client_secret", "google_cal_access_token", "google_cal_refresh_token"):
+            row.pop(secret_key, None)
         row["brand"] = settings.brand
         return row
 
@@ -1666,11 +1668,13 @@ def create_app(custom_settings: Settings | None = None) -> FastAPI:
         for r in rows:
             if category in ("official", "custom") and r.get("category") != category:
                 continue
-            if connected_only and not bool(r.get("connected")):
+            connected = r["id"] == "calendar" and calendar_service.get_status()["connected"]
+            if connected_only and not connected:
                 continue
             out.append({
                 **r,
-                "is_connected": bool(r.get("connected")),
+                "connected": int(connected),
+                "is_connected": connected,
                 "enabled": bool(r.get("enabled", 1)),
                 "beta": bool(r.get("beta")),
                 "coming_soon": bool(r.get("coming_soon")),
@@ -1686,7 +1690,7 @@ def create_app(custom_settings: Settings | None = None) -> FastAPI:
         now = utc_now_iso()
         db.execute(
             "INSERT INTO app_integrations (id, name, category, description, connected, enabled, beta, coming_soon, docs_url, config_json, updated_at) "
-            "VALUES (?, ?, 'custom', ?, 1, 1, 0, 0, ?, ?, ?)",
+            "VALUES (?, ?, 'custom', ?, 0, 1, 0, 0, ?, ?, ?)",
             (aid, name, str(payload.get("description") or "User custom workflow app."), str(payload.get("docs_url") or ""), json.dumps(payload.get("config") or {}), now),
         )
         r = db.fetch_one("SELECT * FROM app_integrations WHERE id = ?", (aid,)) or {}
@@ -1699,7 +1703,9 @@ def create_app(custom_settings: Settings | None = None) -> FastAPI:
         row = db.fetch_one("SELECT * FROM app_integrations WHERE id = ?", (app_id,))
         if not row:
             raise HTTPException(status_code=404, detail="Integration not found")
-        conn_st = int(bool(payload["is_connected"])) if "is_connected" in payload else int(row["connected"])
+        if "is_connected" in payload:
+            raise HTTPException(409, "Use the service authorization flow to change connection status.")
+        conn_st = int(row["connected"])
         en_st = int(bool(payload["enabled"])) if "enabled" in payload else int(row["enabled"])
         db.execute(
             "UPDATE app_integrations SET connected = ?, enabled = ?, updated_at = ? WHERE id = ?",

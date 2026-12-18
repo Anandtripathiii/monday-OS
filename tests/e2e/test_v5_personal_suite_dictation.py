@@ -165,3 +165,40 @@ def test_agent_memory_edits_and_sensitive_values(tmp_path: Path):
     assert client.patch(endpoint, json={"key": "Password", "value": "synthetic"}).status_code == 400
     assert client.post("/api/v1/memory", json={"key": "Payment", "value": "0000 0000 0000 0000"}).status_code == 400
     assert [item["value"] for item in client.get("/api/v1/memory").json()] == ["Designer"]
+
+def test_google_calendar_callback_validates_state_and_waits_for_exchange(tmp_path: Path, monkeypatch):
+    import httpx
+    from urllib.parse import parse_qs, urlsplit
+
+    from app.calendar.google_calendar import GoogleCalendarSyncService
+
+    calls = []
+
+    def exchange(service, **kwargs):
+        calls.append(kwargs["code"])
+        service._oauth_status = {"state": "error", "error": "fixture exchange failure"}
+
+    monkeypatch.setattr(GoogleCalendarSyncService, "_exchange_code_sync", exchange)
+    client = TestClient(_make_app(tmp_path))
+    client.post("/api/v1/calendar/google/credentials", json={"client_id": "fixture-desktop-client"})
+    settings = client.get("/api/v1/settings").json()
+    assert not {"google_cal_client_secret", "google_cal_access_token", "google_cal_refresh_token"} & settings.keys()
+    result = client.post("/api/v1/calendar/google/connect").json()
+    state = parse_qs(urlsplit(result["auth_url"]).query)["state"][0]
+    callback = result["redirect_uri"]
+    with httpx.Client(trust_env=False) as local_browser:
+        assert local_browser.get(callback, params={"code": "fixture-code", "state": "wrong"}).status_code == 400
+        assert calls == []
+        response = local_browser.get(callback, params={"code": "fixture-code", "state": state})
+        assert response.status_code == 400
+        assert "authorization failed" in response.text
+        assert calls == ["fixture-code"]
+
+
+def test_apps_hub_cannot_claim_connection_without_authorization(tmp_path: Path):
+    client = TestClient(_make_app(tmp_path))
+    custom = client.post("/api/v1/apps-hub/custom", json={"name": "fixture app"}).json()
+    assert custom["is_connected"] is False
+    result = client.post(f"/api/v1/apps-hub/{custom['id']}/toggle", json={"is_connected": True})
+    assert result.status_code == 409
+    assert client.get("/api/v1/apps-hub?connected_only=true").json() == []
