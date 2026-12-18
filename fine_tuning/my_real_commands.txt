@@ -1,0 +1,20 @@
+# MONDAY Custom Real-Command Test File
+# Add one real command per line below (lines starting with # are ignored).
+# To test a follow-up with prior chat context, separate with " || " like:
+#   open chrome on pc || close it now
+#
+# Run tests with:
+#   fine_tuning\.venv_unsloth\Scripts\python.exe fine_tuning\test_my_commands.py
+
+open chrome and search weather in delhi
+never mind cancel that
+shut down my laptop
+lock my pc screen
+turn on bluetooth and play lo-fi beats
+disconnect bluetooth from my pc
+take a photo on camera
+email Rohit about meeting postponed
+draft an email to hr@acme.com about Project Update
+open calculator on pc || close it now
+delete my Old Draft note
+unlock my fridge remotely
