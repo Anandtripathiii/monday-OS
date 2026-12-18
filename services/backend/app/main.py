@@ -1437,16 +1437,17 @@ def create_app(custom_settings: Settings | None = None) -> FastAPI:
                 (word_count, now),
             )
         ducker.restore()
-        await event_bus.emit("dictation_committed", {
-            "id": item_id,
-            "app_name": app_name,
-            "app_title": app_title,
-            "raw_text": raw_text,
-            "cleaned_text": cleaned,
-            "word_count": word_count,
-            "inject": inject_res,
-            "process_ms": total_ms,
-        })
+        if not bool(p.get("private_mode", 0)):
+            await event_bus.emit("dictation_committed", {
+                "id": item_id,
+                "app_name": app_name,
+                "app_title": app_title,
+                "raw_text": raw_text,
+                "cleaned_text": cleaned,
+                "word_count": word_count,
+                "inject": inject_res,
+                "process_ms": total_ms,
+            })
         return {
             "id": item_id,
             "raw_text": raw_text,

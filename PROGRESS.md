@@ -24,16 +24,16 @@ Gemini is blocked. Automatic approval review rejected enabling cloud transmissio
 
 ## Stage 2 — Voice and dictation
 
-- [ ] Capsule states, live mic level, transcript, close and expand/shrink
-- [ ] Hold, double tap, press-once, key capture and conflict handling
-- [ ] Active-app paste, clipboard restore, typing fallback and paste last transcript
-- [ ] None, Light and Polished cleanup
-- [ ] Foreground app category, four writing styles and pin app
-- [ ] Spelling add/delete/import, replacements and Hinglish word bias
-- [ ] Multiple languages, primary and restricted auto-detect
-- [ ] Microphone picker, interaction sounds, media duck and crash recovery
-- [ ] Cursor context, private mode and history exclusion
-- [ ] Pill, handle and capsule visibility, screen-sharing protection
+- [!] Capsule states, live mic level, transcript, close and expand/shrink
+- [!] Hold, double tap, press-once, key capture and conflict handling
+- [!] Active-app paste, clipboard restore, typing fallback and paste last transcript
+- [x] None, Light and Polished cleanup
+- [!] Foreground app category, four writing styles and pin app
+- [!] Spelling add/delete/import, replacements and Hinglish word bias
+- [!] Multiple languages, primary and restricted auto-detect
+- [!] Microphone picker, interaction sounds, media duck and crash recovery
+- [!] Cursor context, private mode and history exclusion
+- [!] Pill, handle and capsule visibility, screen-sharing protection
 
 ## Stage 3 — Agent
 
@@ -105,3 +105,5 @@ Gemini is blocked. Automatic approval review rejected enabling cloud transmissio
 - [ ] Secret handling, encrypted tokens, least scopes, transparency and delete local data
 - [ ] Clean Windows installer, tray, auto-start and user-triggered update download
 - [ ] Final before/after audit, evidence, setup and limitations
+
+Stage 2 evidence: `3 passed, 16 warnings in 7.17s`. The suite exercised cleanup levels, spelling/replacement rules, and private history against temporary SQLite, without native typing. Electron regression: `PASS 13 renderer checks; network blocked; renderer API mocked`. Existing dictionary rows were kept. Windows overlay, audio, key capture and native injection coverage remain open.

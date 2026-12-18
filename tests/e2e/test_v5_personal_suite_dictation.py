@@ -24,9 +24,14 @@ def test_dictation_cleanup_rules_styles_and_private_mode(tmp_path: Path):
     app = _make_app(tmp_path)
     client = TestClient(app)
 
-    # 1. Default rules seeded + add custom spelling & phrase replacement
+    # A fresh profile starts empty. Add explicit spelling and replacement fixtures.
     rules = client.get("/api/v1/dictation/rules").json()
-    assert any(r["source_text"] == "jim" and r["target_text"] == "gym" for r in rules)
+    assert rules == []
+    added_spelling = client.post(
+        "/api/v1/dictation/rules",
+        json={"kind": "spelling", "source_text": "jim", "target_text": "gym"},
+    )
+    assert added_spelling.status_code == 200
 
     added_p = client.post(
         "/api/v1/dictation/rules",

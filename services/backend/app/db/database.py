@@ -554,15 +554,6 @@ class Database:
                         """,
                         (aid, name, cat, desc, conn_st, en_st, beta, soon, doc, now),
                     )
-            if not conn.execute("SELECT id FROM dictation_rules LIMIT 1").fetchone():
-                conn.execute(
-                    "INSERT INTO dictation_rules (id, kind, source_text, target_text, app_pin, enabled, created_at) VALUES ('seed-sp-1', 'spelling', 'jim', 'gym', '', 1, ?)",
-                    (now,),
-                )
-                conn.execute(
-                    "INSERT INTO dictation_rules (id, kind, source_text, target_text, app_pin, enabled, created_at) VALUES ('seed-rep-1', 'replacement', 'my link', 'https://cal.monday.app/meet', '', 1, ?)",
-                    (now,),
-                )
 
     def fetch_one(self, query: str, params: tuple[Any, ...] = ()) -> dict[str, Any] | None:
         with self.connection() as conn:
