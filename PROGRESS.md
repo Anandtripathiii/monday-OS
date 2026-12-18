@@ -90,12 +90,12 @@ Gemini is blocked. Automatic approval review rejected enabling cloud transmissio
 
 ## Stage 7 — Motion and appearance
 
-- [ ] Spring windows/cards/toggles/tabs/lists/drag
-- [ ] Mica/acrylic capsule, side panel and popups
-- [ ] Capsule-to-answer, list-to-detail, slide-out handle and page transitions
-- [ ] Press, scroll, hover, focus and loading states
-- [ ] Light/dark, type, spacing and reduced motion
-- [ ] Frame and capsule timing measurements
+- [!] Spring windows/cards/toggles/tabs/lists/drag
+- [!] Mica/acrylic capsule, side panel and popups
+- [!] Capsule-to-answer, list-to-detail, slide-out handle and page transitions
+- [!] Press, scroll, hover, focus and loading states
+- [!] Light/dark, type, spacing and reduced motion
+- [!] Frame and capsule timing measurements
 
 ## Stage 8 — Quality, safety and packaging
 
@@ -115,3 +115,5 @@ Stage 4 evidence: `2 passed, 4 deselected, 12 warnings in 2.60s`. Local Google c
 Stage 5 evidence: `1 passed, 5 deselected, 8 warnings in 2.15s` for the mocked callback. TypeScript passed. Electron: `PASS Calendar sign-in requests the browser flow and displays the mocked setup response` and `PASS 14 renderer checks; network blocked; renderer API mocked`. The desktop Calendar form uses browser sign-in, accepts local date/time for new events, and displays the Outlook integration requirement. Live OAuth, Outlook, calendar view parity, and remaining page features need further work.
 
 Stage 6 evidence: `1 passed, 5 deselected, 8 warnings in 2.09s` for the mock Calendar callback. TypeScript passed after correcting the method name. Electron: `PASS Onboarding Google setup and Back navigation with mocked provider` and `PASS 15 renderer checks; network blocked; renderer API mocked`. Removed synthetic WPM and pretend mail authorization. Microphone access now uses a short local media stream that is closed immediately. Native typing and screen permission tests and timed voice practice remain incomplete.
+
+Stage 7 evidence: `PASS Electron renderer honors mocked OS reduced motion`, `PASS capsule renderer expansion; DOM found within 5 ms (50 ms poll, no native paint)`, and `PASS 17 renderer checks; network blocked; renderer API mocked`. TypeScript and the settings restart test passed. The hidden window produced no display-frame timings on the first attempt. The replacement measures DOM expansion only. Native frame timing, desktop translucency and spring animation coverage remain open.

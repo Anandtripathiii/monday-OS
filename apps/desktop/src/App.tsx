@@ -64,7 +64,7 @@ import {
   InsightsView,
 } from "./components/MainSuiteTabs";
 import { SettingsSuiteView } from "./components/SettingsSuiteView";
-import { applyMotionAndThemeTokens } from "./design/motion";
+import { applyMotionAndThemeTokens, prefersReducedMotion } from "./design/motion";
 
 type NavTab =
   | "home"
@@ -254,9 +254,17 @@ export default function App() {
     }
   }, [mode]);
 
+  const [motionPreferenceVersion, setMotionPreferenceVersion] = useState(0);
+  useEffect(() => {
+    const media = window.matchMedia("(prefers-reduced-motion: reduce)");
+    const update = () => setMotionPreferenceVersion((version) => version + 1);
+    media.addEventListener("change", update);
+    return () => media.removeEventListener("change", update);
+  }, []);
+
   useEffect(() => {
     applyMotionAndThemeTokens({ ...settings, theme });
-  }, [theme]);
+  }, [settings, theme, motionPreferenceVersion]);
 
   useEffect(() => {
     refreshAll();
@@ -531,7 +539,7 @@ export default function App() {
     audioSensitivity: Number(settings.orb_audio_sensitivity ?? 1.0),
     fpsLimit: Number(settings.orb_fps_limit ?? 60),
     performanceMode: (settings.orb_performance_mode || "balanced") as "balanced" | "quality" | "low_power",
-    reducedMotion: Boolean(settings.reduced_motion),
+    reducedMotion: prefersReducedMotion(settings),
   };
 
   if (mode === "sidepanel") {

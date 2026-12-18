@@ -108,7 +108,24 @@ async function run() {
     await open(mode);
     console.log(`CRAWL ${mode} ${JSON.stringify(await crawl())}`);
   }
-  console.log("PASS 15 renderer checks; network blocked; renderer API mocked");
+  const timings = path.join(build, "index.html");
+  await window.loadFile(timings, { query: { mode: "island", reducedMotionFixture: "1" } });
+  await until(() => evaluate('document.documentElement.dataset.motion === "reduced"'),
+    "OS reduced-motion override was not applied");
+  console.log("PASS Electron renderer honors mocked OS reduced motion");
+  await open("island");
+  await until(() => evaluate(`Boolean(document.querySelector('[title="Click to expand or drag to move anywhere"]'))`),
+    "Collapsed capsule was not rendered");
+  await evaluate(`
+    window.testCapsuleOpenStart = performance.now();
+    document.querySelector('[title="Click to expand or drag to move anywhere"]')
+      .dispatchEvent(new KeyboardEvent('keydown', {key: 'Enter', bubbles: true}));
+  `);
+  await until(() => evaluate(`Boolean(document.querySelector('[title="Drag anywhere to move Island"]'))`),
+    "Capsule did not expand from its keyboard control");
+  const elapsed = await evaluate("Math.round(performance.now() - window.testCapsuleOpenStart)");
+  console.log(`PASS capsule renderer expansion; DOM found within ${elapsed} ms (50 ms poll, no native paint)`);
+  console.log("PASS 17 renderer checks; network blocked; renderer API mocked");
 }
 
 app.whenReady().then(run).then(() => app.exit(0), (error) => {

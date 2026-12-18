@@ -57,7 +57,13 @@ export function applyMotionAndThemeTokens(prefs: {
     resolvedTheme === "dark" ? "#1E2127" : "#FFFFFF"
   );
 
-  const reduced = Boolean(prefs.reduced_motion) || prefs.animation_intensity === "reduced";
+  const reduced = prefersReducedMotion(prefs);
   const subtle = prefs.animation_intensity === "subtle";
   root.setAttribute("data-motion", reduced ? "reduced" : subtle ? "subtle" : "full");
+}
+
+export function prefersReducedMotion(prefs: { reduced_motion?: boolean | number; animation_intensity?: string }): boolean {
+  return Boolean(prefs.reduced_motion)
+    || prefs.animation_intensity === "reduced"
+    || Boolean(window.matchMedia?.("(prefers-reduced-motion: reduce)").matches);
 }

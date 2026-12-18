@@ -1,4 +1,10 @@
 function installRendererMock() {
+  if (new URLSearchParams(location.search).has("reducedMotionFixture")) {
+    const match = window.matchMedia.bind(window);
+    window.matchMedia = (query) => query === "(prefers-reduced-motion: reduce)"
+      ? { matches: true, addEventListener() {}, removeEventListener() {} }
+      : match(query);
+  }
   const emptyLists = new Set([
     "/tasks", "/permissions", "/permissions/requests", "/notes", "/reminders",
     "/devices", "/tools", "/audit", "/memory",

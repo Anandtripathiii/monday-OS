@@ -96,12 +96,13 @@ export const AIVoiceOrb: React.FC<OrbProps> = ({
     let prevState = "";
 
     const renderFrame = (now: number) => {
-      rafId = window.requestAnimationFrame(renderFrame);
-      if (document.hidden) return;
-
       const p = propsRef.current;
+      if (!p.reducedMotion) {
+        rafId = window.requestAnimationFrame(renderFrame);
+        if (document.hidden) return;
+      }
       const effFps = p.performanceMode === "low_power" ? 24 : Math.max(20, Math.min(60, p.fpsLimit || 60));
-      if (now - lastDraw < 1000 / effFps) return;
+      if (lastDraw && now - lastDraw < 1000 / effFps) return;
       const dt = Math.min(0.05, lastDraw ? (now - lastDraw) / 1000 : 0.016);
       lastDraw = now;
 
@@ -255,7 +256,7 @@ export const AIVoiceOrb: React.FC<OrbProps> = ({
 
     rafId = window.requestAnimationFrame(renderFrame);
     return () => window.cancelAnimationFrame(rafId);
-  }, [size]);
+  }, [size, reducedMotion, reducedMotion ? voiceState : null, reducedMotion ? accentColor : null, reducedMotion ? orbStyle : null]);
 
   return (
     <canvas
