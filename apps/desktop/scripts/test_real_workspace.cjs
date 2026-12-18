@@ -91,6 +91,20 @@ async function run() {
   console.log("PASS real Settings dialog, Advanced section and Escape");
   await visit("Apps");
   const appButton = (label) => evaluate(`[...document.querySelectorAll('[data-page=apps] button')].find(e => e.innerText === ${JSON.stringify(label)}).click()`);
+  await evaluate(`[...document.querySelectorAll('[data-page=apps] .card')].find(e => e.innerText.startsWith("Gmail"))
+    .querySelector("button").click()`);
+  await until(() => evaluate(`document.querySelector('dialog[open]')?.innerText.includes('Enable Gmail API')`),
+    "Gmail did not show its connector setup");
+  await evaluate(`document.querySelector('button[aria-label="Close Gmail setup"]').click()`);
+  await evaluate(`[...document.querySelectorAll('[data-page=apps] .card')].find(e => e.innerText.startsWith("Google Calendar"))
+    .querySelector("button").click()`);
+  await until(() => evaluate('Boolean(document.querySelector("[data-page=calendar]"))'), "Google Calendar card did not open Calendar");
+  await evaluate(`[...document.querySelectorAll('[data-page=calendar] button')].find(e => e.innerText === 'Connect Google Calendar').click()`);
+  await evaluate(`[...document.querySelectorAll('[data-page=calendar] button')].find(e => e.innerText === 'Sign in with Google').click()`);
+  await until(() => evaluate('document.body.innerText.includes("MONDAY_GOOGLE_DESKTOP_CLIENT_ID")'),
+    "Real Calendar service did not report the missing OAuth client");
+  console.log("PASS Gmail setup guidance and real Google Calendar missing-client response (no external sign-in)");
+  await visit("Apps");
   await appButton("Documentation");
   await until(() => evaluate('document.querySelector("dialog[open]")?.innerText.includes("Troubleshooting")'), "Documentation did not open in MONDAY");
   await evaluate(`document.querySelector('button[aria-label="Close MONDAY Help"]').click()`);

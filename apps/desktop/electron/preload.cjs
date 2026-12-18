@@ -6,7 +6,6 @@ contextBridge.exposeInMainWorld("mondayDesktop", {
   backendPort: Number(process.env.MONDAY_PORT || 8765),
   logRendererError: (details) => ipcRenderer.invoke("monday:log-renderer-error", details),
   openPath: (targetPath) => ipcRenderer.invoke("monday:open-path", targetPath),
-  openExternal: (url) => ipcRenderer.invoke("monday:open-external", url),
   toggleCompact: () => ipcRenderer.invoke("monday:toggle-compact"),
   toggleIsland: () => ipcRenderer.invoke("monday:toggle-island"),
   resizeIsland: (expanded, sizePreset, islandMode) => ipcRenderer.invoke("monday:resize-island", { expanded, sizePreset, islandMode }),

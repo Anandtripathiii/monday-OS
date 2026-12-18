@@ -137,5 +137,6 @@ Stage 8 evidence: `31 passed, 108 warnings in 62.95s (0:01:02)`; TypeScript pass
 - [!] Phase D remaining — full capsule state, shared transitions, native shortcut cycling and all onboarding acceptance checks are pending.
 - [x] Phase E — Mic Check rendered and real Chromium detected three input devices. Selecting the default persisted in SQLite without starting the muted daemon.
 - [!] Phase E remaining — live speaking and playback acceptance, hold-to-talk capture and model/latency benchmarks were not exercised by the isolated navigation test.
-- [ ] Phase F — connector OAuth and provider setup
+- [x] Phase F — provider setup dialogs, real Calendar setup response and unused external-link IPC removed. PASS Gmail setup guidance and real Google Calendar missing-client response (no external sign-in).
+- [!] Phase F remaining — live provider registration, Credential Manager migration, hosted relay and other OAuth/MCP/CLI adapters remain open. See docs/CONNECTOR_STATUS.md.
 - [ ] Phase G — screenshots, color stability, packaging and final acceptance

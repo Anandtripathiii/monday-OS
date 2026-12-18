@@ -623,13 +623,6 @@ app.whenReady().then(() => {
   });
 
   ipcMain.handle("monday:open-path", async (_e, targetPath) => shell.openPath(targetPath));
-  ipcMain.handle("monday:open-external", async (_e, url) => {
-    if (typeof url === "string" && (url.startsWith("https://") || url.startsWith("http://"))) {
-      await shell.openExternal(url);
-      return true;
-    }
-    return false;
-  });
   ipcMain.handle("monday:toggle-compact", async () => createCompactWindow());
   ipcMain.handle("monday:toggle-island", async () => createIslandWindow());
   ipcMain.handle("monday:resize-island", async (_e, arg) => {

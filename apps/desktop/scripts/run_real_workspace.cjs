@@ -33,6 +33,7 @@ async function run() {
     MONDAY_DESKTOP_TEST_PROOF: path.resolve(root, "../../docs/proof"),
     PYTHONDONTWRITEBYTECODE: "1",
   };
+  delete env.MONDAY_GOOGLE_DESKTOP_CLIENT_ID;
   const child = spawn(require("electron"), ["--disable-gpu", entry], { cwd: root, env, stdio: "inherit" });
   child.on("error", (error) => {
     console.error(error);

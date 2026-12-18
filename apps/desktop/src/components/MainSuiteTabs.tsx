@@ -1,3 +1,4 @@
+import { ConnectorSetup } from "../features/apps/ConnectorSetup";
 import { logRendererError } from "../services/ipc";
 import React, { useEffect, useMemo, useState } from "react";
 import {
@@ -606,7 +607,7 @@ export const AppsHubView: React.FC<{ onOpenCalendar: () => void; onSupport: (sec
   const [onlyConnected, setOnlyConnected] = useState(false);
   const [cName, setCName] = useState("");
   const [cDesc, setCDesc] = useState("");
-  const [connectMessage, setConnectMessage] = useState("");
+  const [setupApp, setSetupApp] = useState<{ id: string; name: string } | null>(null);
 
   const reload = () => setRetry((value) => value + 1);
 
@@ -667,7 +668,7 @@ export const AppsHubView: React.FC<{ onOpenCalendar: () => void; onSupport: (sec
         </div>
       )}
 
-      {connectMessage && <p role="status">{connectMessage}</p>}
+      {setupApp && <ConnectorSetup {...setupApp} onClose={() => setSetupApp(null)} />}
       {loadState === "loading" && <p role="status" className="card">Loading apps…</p>}
       {loadState === "error" && (
         <div role="alert" className="card">
@@ -698,7 +699,7 @@ export const AppsHubView: React.FC<{ onOpenCalendar: () => void; onSupport: (sec
                     onOpenCalendar();
                     return;
                   }
-                  setConnectMessage(`${a.name} needs a provider integration before MONDAY can authorize it.`);
+                  setSetupApp({ id: a.id, name: a.name });
                 }}
               >
                 {a.is_connected ? "Manage connection" : "Connect"}
