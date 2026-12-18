@@ -1,3 +1,4 @@
+import { getRendererBridge, logRendererError } from "../services/ipc";
 import React, { useEffect, useMemo, useState } from "react";
 import { ChevronRight, ExternalLink, MessageSquarePlus, Search, Send, X } from "lucide-react";
 import { mondayApi } from "../services/api";
@@ -20,6 +21,18 @@ function groupLabelForIso(iso: string): "Today" | "Yesterday" | "Earlier" {
 
 export const SidePanel: React.FC<Props> = ({ activeConversationId, onSelectConversation, handleStyle = "translucent" }) => {
   const [expanded, setExpanded] = useState(false);
+  const [loadError, setLoadError] = useState("");
+
+  useEffect(() => {
+    const desktop = getRendererBridge();
+    let active = true;
+    const stop = desktop?.onSidePanelExpanded?.(setExpanded);
+    desktop?.getSidePanelExpanded?.().then((value) => { if (active) setExpanded(value); }).catch(() => {});
+    return () => {
+      active = false;
+      stop?.();
+    };
+  }, []);
   const [conversations, setConversations] = useState<any[]>([]);
   const [search, setSearch] = useState("");
   const [selectedIdx, setSelectedIdx] = useState(0);
@@ -34,8 +47,11 @@ export const SidePanel: React.FC<Props> = ({ activeConversationId, onSelectConve
         const hit = list.find((c) => c.id === activeConversationId);
         if (hit) setActiveConv(hit);
       }
-    } catch {
-      // keep existing
+      setLoadError("");
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "Could not load conversations.";
+      setLoadError(message);
+      logRendererError("Side panel", message);
     }
   };
 
@@ -68,6 +84,7 @@ export const SidePanel: React.FC<Props> = ({ activeConversationId, onSelectConve
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      if (e.target instanceof HTMLElement && e.target.closest("input, textarea, [contenteditable]") && e.key !== "Escape") return;
       if (e.altKey && (e.key === "`" || e.code === "Backquote")) {
         e.preventDefault();
         if (!expanded) {
@@ -200,6 +217,7 @@ export const SidePanel: React.FC<Props> = ({ activeConversationId, onSelectConve
           <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
             <span className="amber-ring-icon" style={{ width: 12, height: 12, display: "inline-block" }} />
             <span style={{ fontSize: 13, fontWeight: 600 }}>History</span>
+            {loadError && <button className="btn" role="alert" title={loadError} onClick={loadConversations}>Reload history</button>}
           </div>
           <div style={{ display: "flex", gap: 5 }}>
             <button className="btn btn-primary" style={{ padding: "4px 9px", fontSize: 11.5 }} onClick={startNewChat}>

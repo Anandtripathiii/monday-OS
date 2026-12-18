@@ -331,7 +331,10 @@ export const DynamicIsland: React.FC<Props> = ({
           role="button"
           tabIndex={0}
           onKeyDown={(e) => {
-            if (e.key === "Enter") setManualExpanded(true);
+            if (e.target === e.currentTarget && (e.key === "Enter" || e.key === " ")) {
+              e.preventDefault();
+              setManualExpanded(true);
+            }
           }}
           title="Click to expand or drag to move anywhere"
           style={{
@@ -725,7 +728,7 @@ export const DynamicIsland: React.FC<Props> = ({
                   style={{ padding: "5px 12px", fontSize: 11.5 }}
                   onClick={() => onResolvePreview?.(editingPreview ? "edit" : "confirm", editingPreview ? previewDraft : undefined)}
                 >
-                  Confirm
+                  {editingPreview ? "Review edit" : "Confirm"}
                 </button>
                 <button
                   className="btn"

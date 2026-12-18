@@ -96,6 +96,27 @@ async function run() {
   assert.equal(JSON.parse(fs.readFileSync(path.join(profile, "feedback", saved[0]), "utf8")).message, "Isolated desktop test");
   await evaluate(`document.querySelector('button[aria-label="Close MONDAY Help"]').click()`);
   console.log("PASS real in-app documentation and feedback persisted to an isolated local file");
+  await visit("Dashboard");
+  await evaluate(`[...document.querySelectorAll('[data-page=home] button')].find(e => e.innerText.startsWith('Open Side Panel')).click()`);
+  const side = await until(() => BrowserWindow.getAllWindows().find((item) =>
+    item.webContents.getURL().includes("mode=sidepanel")), "Native history panel was not created");
+  await until(() => side.webContents.executeJavaScript('document.body.innerText.includes("New chat")'),
+    "Side panel renderer did not expand with its window");
+  await side.webContents.executeJavaScript(`[...document.querySelectorAll("button")].find(e => e.innerText === "New chat").click()`);
+  await until(async () => (await (await fetch(base + "/conversations")).json()).some(c => c.title === "New Chat"),
+    "New chat did not persist to SQLite");
+  assert(side.getBounds().width > 250);
+  fs.writeFileSync(path.join(proof, "sidepanel-rebuild-dark.png"), (await side.webContents.capturePage()).toPNG());
+  await side.webContents.executeJavaScript(`document.querySelector('[title="Minimize Side Panel"]').click()`);
+  await until(() => side.getBounds().width < 250, "The real side panel did not collapse");
+  const capsule = await until(() => BrowserWindow.getAllWindows().find((item) =>
+    item.webContents.getURL().includes("mode=island")), "Native capsule was not created");
+  await capsule.webContents.executeJavaScript(`document.querySelector('[title="Click to expand or drag to move anywhere"]')
+    .dispatchEvent(new KeyboardEvent("keydown", { key: " ", bubbles: true }))`);
+  await until(() => capsule.webContents.executeJavaScript(`Boolean(document.querySelector('[title="Close card (Esc)"]'))`),
+    "Space did not expand the real capsule");
+  await capsule.webContents.executeJavaScript(`document.querySelector('[title="Close card (Esc)"]').click()`);
+  console.log("PASS native side-panel expansion, backend chat creation, collapse and capsule keyboard expansion");
   for (const theme of ["dark", "light", "auto"]) {
     const response = await fetch(base + "/settings", {
       method: "PATCH",

@@ -444,6 +444,7 @@ function getSidePanelDims(expanded = false) {
 function positionSidePanel(expanded = sidePanelExpanded) {
   if (!sidePanelWindow || sidePanelWindow.isDestroyed()) return;
   sidePanelExpanded = Boolean(expanded);
+  sidePanelWindow.webContents.send("monday:side-panel-expanded", sidePanelExpanded);
   const display = screen.getPrimaryDisplay().workArea;
   const { width, height } = getSidePanelDims(sidePanelExpanded);
   const x = snapDip(display.x + 2);
@@ -725,6 +726,7 @@ app.whenReady().then(() => {
     }
     return true;
   });
+  ipcMain.handle("monday:side-panel-expanded", () => sidePanelExpanded);
   ipcMain.handle("monday:toggle-side-panel", async (_e, expanded) => {
     if (!sidePanelWindow || sidePanelWindow.isDestroyed()) {
       createSidePanelWindow();

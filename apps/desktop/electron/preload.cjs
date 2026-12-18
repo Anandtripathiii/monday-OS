@@ -26,6 +26,12 @@ contextBridge.exposeInMainWorld("mondayDesktop", {
   moveMainDrag: (totalDx, totalDy) => ipcRenderer.invoke("monday:main-drag-move", { totalDx, totalDy }),
   endMainDrag: () => ipcRenderer.invoke("monday:main-drag-end"),
   setWindowPreferences: (opts) => ipcRenderer.invoke("monday:window-prefs", opts),
+  getSidePanelExpanded: () => ipcRenderer.invoke("monday:side-panel-expanded"),
+  onSidePanelExpanded: (callback) => {
+    const listener = (_event, expanded) => callback(expanded === true);
+    ipcRenderer.on("monday:side-panel-expanded", listener);
+    return () => ipcRenderer.removeListener("monday:side-panel-expanded", listener);
+  },
   toggleSidePanel: (expanded) => ipcRenderer.invoke("monday:toggle-side-panel", expanded),
   setSidePanelOptions: (opts) => ipcRenderer.invoke("monday:side-panel-options", opts),
   setAutoLaunch: (enabled) => ipcRenderer.invoke("monday:set-auto-launch", enabled),

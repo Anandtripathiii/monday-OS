@@ -1,5 +1,7 @@
 interface RendererBridge {
   backendPort?: number;
+  getSidePanelExpanded?: () => Promise<boolean>;
+  onSidePanelExpanded?: (callback: (expanded: boolean) => void) => () => void;
   saveFeedback?: (details: { kind: string; message: string }) => Promise<{ name: string }>;
   minimizeMainWindow?: () => Promise<void>;
   toggleMaximizeMainWindow?: () => Promise<boolean>;

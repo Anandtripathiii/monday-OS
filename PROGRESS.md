@@ -133,7 +133,8 @@ Stage 8 evidence: `31 passed, 108 warnings in 62.95s (0:01:02)`; TypeScript pass
 - [x] Phase C — centered Settings with General, Appearance, Account, Advanced and Escape. PASS real Settings dialog, Advanced section and Escape.
 - [x] Phase C — replaced deleted monday.app Docs/Feedback/Support links. PASS real in-app documentation and feedback persisted to an isolated local file.
 - [!] Phase C remaining — full per-control rewrites of Dashboard, History, Dictation, Agent, Apps, Insights and utility pages; support upload, send and log bundle pending. All 33 real navigation visits passed.
-- [ ] Phase D — capsule, side panel and onboarding
+- [x] Phase D — native/renderer side-panel sync, new chat persisted to SQLite, collapse and Space-to-expand capsule. PASS native side-panel expansion, backend chat creation, collapse and capsule keyboard expansion.
+- [!] Phase D remaining — full capsule state, shared transitions, native shortcut cycling and all onboarding acceptance checks are pending.
 - [ ] Phase E — microphone, hold-to-talk and timing
 - [ ] Phase F — connector OAuth and provider setup
 - [ ] Phase G — screenshots, color stability, packaging and final acceptance
