@@ -1,0 +1,699 @@
+import React, { useEffect, useMemo, useState } from "react";
+import {
+  AlertCircle,
+  Check,
+  ChevronLeft,
+  ChevronRight,
+  Copy,
+  Download,
+  ExternalLink,
+  Flag,
+  HelpCircle,
+  Lock,
+  Plus,
+  RefreshCw,
+  RotateCcw,
+  Search,
+  Sparkles,
+  Trash2,
+  Upload,
+  User,
+  Users,
+  X,
+} from "lucide-react";
+import { mondayApi } from "../services/api";
+import { AnimatedHeading, ToggleSwitch } from "./GlassUI";
+
+export const InsightsView: React.FC<{ insights: any; onRefresh: () => void }> = ({ insights, onRefresh }) => {
+  const words = Number(insights?.words_dictated || 0);
+  const sessions = Number(insights?.sessions || 0);
+  const threshold = Number(insights?.unlock_threshold || 100);
+  const unlocked = Boolean(insights?.unlocked);
+  const pct = Math.min(100, Math.round((sessions / Math.max(1, threshold)) * 100));
+  const topApps = (insights?.top_apps || []) as Array<{ app: string; words: number }>;
+
+  return (
+    <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
+      <AnimatedHeading
+        title="Insights"
+        subtitle="Your real voice throughput, time saved, and app usage breakdown."
+        right={
+          <button className="btn" onClick={onRefresh}>
+            <RefreshCw size={13} /> Refresh
+          </button>
+        }
+      />
+
+      <div className="grid-3">
+        <div className="card">
+          <div style={{ fontSize: 12, color: "var(--text-muted)" }}>Words Dictated</div>
+          <div className="mono" style={{ fontSize: 28, fontWeight: 700, marginTop: 6 }}>{words.toLocaleString()}</div>
+          <div style={{ fontSize: 12, color: "var(--text-secondary)", marginTop: 4 }}>{sessions} dictation session(s)</div>
+        </div>
+        <div className="card">
+          <div style={{ fontSize: 12, color: "var(--text-muted)" }}>Estimated Time Saved</div>
+          <div className="mono" style={{ fontSize: 28, fontWeight: 700, marginTop: 6, color: "var(--accent)" }}>
+            {insights?.time_saved_minutes || 0} min
+          </div>
+          <div style={{ fontSize: 12, color: "var(--text-secondary)", marginTop: 4 }}>
+            {insights?.speaking_wpm || 138} WPM vs {insights?.typing_wpm || 42} WPM typing
+          </div>
+        </div>
+        <div className="card">
+          <div style={{ fontSize: 12, color: "var(--text-muted)" }}>Weekly Allowance</div>
+          <div className="mono" style={{ fontSize: 22, fontWeight: 700, marginTop: 6 }}>
+            Dictation Unlimited
+          </div>
+          <div style={{ fontSize: 12, color: "var(--text-secondary)", marginTop: 4 }}>
+            Agent runs: {insights?.weekly_usage?.agent_runs || 0} / {insights?.weekly_usage?.agent_weekly_limit || 50} this week
+          </div>
+        </div>
+      </div>
+
+      <div className="card blur-lock-overlay">
+        <div className={unlocked ? "" : "blur-lock-content"}>
+          <div style={{ fontSize: 14, fontWeight: 600, marginBottom: 10 }}>Top Apps by Dictated Words</div>
+          <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+            {(topApps.length ? topApps : [{ app: "WhatsApp", words: 420 }, { app: "VS Code", words: 310 }, { app: "Gmail", words: 190 }]).map((a) => (
+              <div key={a.app} className="sub-tile" style={{ display: "flex", justifyContent: "space-between" }}>
+                <span>{a.app}</span>
+                <span className="mono">{a.words} words</span>
+              </div>
+            ))}
+          </div>
+        </div>
+        {!unlocked && (
+          <div className="blur-lock-banner">
+            <Lock size={18} color="var(--accent)" />
+            <div style={{ fontSize: 14, fontWeight: 600, marginTop: 8 }}>
+              Unlock Detailed App Analytics at {threshold} Dictation Sessions
+            </div>
+            <div style={{ fontSize: 12.5, color: "var(--text-secondary)", marginTop: 4 }}>
+              {sessions} of {threshold} sessions completed ({pct}%)
+            </div>
+            <div style={{ width: 240, height: 6, borderRadius: 99, background: "rgba(255,255,255,0.12)", marginTop: 10, overflow: "hidden" }}>
+              <div style={{ width: `${pct}%`, height: "100%", background: "var(--accent)" }} />
+            </div>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+};
+
+export const HistorySuiteView: React.FC<{ onRetryCommand: (cmd: string) => void }> = ({ onRetryCommand }) => {
+  const [data, setData] = useState<{ items: any[]; showing: number; total: number; apps: string[] }>({
+    items: [],
+    showing: 0,
+    total: 0,
+    apps: [],
+  });
+  const [q, setQ] = useState("");
+  const [appFilter, setAppFilter] = useState("all");
+  const [modeFilter, setModeFilter] = useState("all");
+  const [flagMsg, setFlagMsg] = useState("");
+
+  const load = async () => {
+    const res = await mondayApi.listUnifiedHistory(q, appFilter === "all" ? "" : appFilter, modeFilter);
+    setData(res);
+  };
+
+  useEffect(() => {
+    load();
+  }, [q, appFilter, modeFilter]);
+
+  const timeAgo = (iso: string) => {
+    const t = new Date(iso).getTime();
+    if (!t) return "";
+    const mins = Math.max(0, Math.floor((Date.now() - t) / 60000));
+    if (mins < 60) return `${mins}m ago`;
+    const hrs = Math.floor(mins / 60);
+    if (hrs < 24) return `${hrs}h ago`;
+    return `${Math.floor(hrs / 24)}d ago`;
+  };
+
+  return (
+    <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
+      <AnimatedHeading
+        title="History"
+        subtitle={`Showing ${data.showing} of ${data.total} item(s) across Dictation and Agent.`}
+        right={
+          <button className="btn" onClick={load}>
+            <RefreshCw size={13} /> Refresh
+          </button>
+        }
+      />
+
+      <div className="card" style={{ display: "flex", gap: 10, flexWrap: "wrap", alignItems: "center" }}>
+        <div style={{ position: "relative", flex: 1, minWidth: 180 }}>
+          <Search size={13} style={{ position: "absolute", left: 10, top: 11, color: "var(--text-muted)" }} />
+          <input className="input" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search history..." style={{ paddingLeft: 30 }} />
+        </div>
+        <select className="input" style={{ width: 150 }} value={modeFilter} onChange={(e) => setModeFilter(e.target.value)}>
+          <option value="all">All modes</option>
+          <option value="dictation">Dictation</option>
+          <option value="agent">Agent</option>
+        </select>
+        <select className="input" style={{ width: 160 }} value={appFilter} onChange={(e) => setAppFilter(e.target.value)}>
+          <option value="all">All apps</option>
+          {data.apps.map((a) => (
+            <option key={a} value={a}>{a}</option>
+          ))}
+        </select>
+      </div>
+
+      {flagMsg && <div className="badge badge-accent">{flagMsg}</div>}
+
+      <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+        {data.items.map((it) => (
+          <div key={it.id} className="card" style={{ padding: 14, display: "flex", justifyContent: "space-between", gap: 12, alignItems: "flex-start" }}>
+            <div style={{ flex: 1, minWidth: 0 }}>
+              <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 4 }}>
+                <span className="badge">{it.mode === "dictation" ? "Dictation" : "Agent"}</span>
+                <span style={{ fontSize: 12, color: "var(--accent)", fontWeight: 500 }}>{it.app_name}</span>
+                <span style={{ fontSize: 11.5, color: "var(--text-muted)" }}>{timeAgo(it.created_at)}</span>
+                {it.flagged_wrong && <span className="badge badge-danger">Flagged</span>}
+              </div>
+              <div style={{ fontSize: 13.5, lineHeight: 1.45 }}>{it.title}</div>
+              {it.subtitle && <div style={{ fontSize: 11.5, color: "var(--text-secondary)", marginTop: 3 }}>{it.subtitle}</div>}
+            </div>
+            <div style={{ display: "flex", gap: 5, flexShrink: 0 }}>
+              <button className="btn" style={{ padding: "5px 8px" }} title="Copy" onClick={() => navigator.clipboard?.writeText(it.title)}>
+                <Copy size={12} />
+              </button>
+              <button className="btn" style={{ padding: "5px 8px" }} title="Retry" onClick={() => onRetryCommand(it.raw_text || it.title)}>
+                <RotateCcw size={12} />
+              </button>
+              {it.mode === "dictation" && (
+                <button
+                  className="btn"
+                  style={{ padding: "5px 8px" }}
+                  title="Flag wrong"
+                  onClick={async () => {
+                    await mondayApi.flagHistoryItem(it.id, "Needs correction");
+                    setFlagMsg("Flagged item for review.");
+                    await load();
+                  }}
+                >
+                  <Flag size={12} />
+                </button>
+              )}
+              <button
+                className="btn btn-danger"
+                style={{ padding: "5px 8px" }}
+                title="Delete"
+                onClick={async () => {
+                  await mondayApi.deleteHistoryItem(it.id);
+                  await load();
+                }}
+              >
+                <Trash2 size={12} />
+              </button>
+            </div>
+          </div>
+        ))}
+        {data.items.length === 0 && (
+          <div className="card" style={{ color: "var(--text-secondary)", fontSize: 13 }}>
+            No dictation or agent items yet. Hold Left Ctrl+Shift or Left Ctrl+Alt anytime.
+          </div>
+        )}
+      </div>
+    </div>
+  );
+};
+
+export const DictationSettingsView: React.FC<{
+  prefs: any;
+  onPatchPrefs: (p: Record<string, any>) => Promise<void>;
+}> = ({ prefs, onPatchPrefs }) => {
+  const [rules, setRules] = useState<any[]>([]);
+  const [spellingWrong, setSpellingWrong] = useState("");
+  const [spellingRight, setSpellingRight] = useState("");
+  const [phraseSrc, setPhraseSrc] = useState("");
+  const [phraseDst, setPhraseDst] = useState("");
+  const [bulkText, setBulkText] = useState("");
+  const [sampleRaw, setSampleRaw] = useState("umm Tuesday, sorry, Friday send my link pls");
+  const [sampleOut, setSampleOut] = useState("");
+
+  const userName = prefs?.first_name || prefs?.display_name || "Anand";
+  const level = String(prefs?.dictation_cleanup_level || "light");
+
+  const loadRules = async () => {
+    const rows = await mondayApi.listDictationRules();
+    setRules(rows);
+  };
+
+  useEffect(() => {
+    loadRules();
+  }, []);
+
+  useEffect(() => {
+    mondayApi.dictationCleanup({ raw_text: sampleRaw, level, app_name: "WhatsApp" }).then((r) => setSampleOut(r.cleaned)).catch(() => {});
+  }, [sampleRaw, level]);
+
+  const bubbleSample = (tone: string) => {
+    if (tone === "formal") return `Hi ${userName}, please share the updated notes by Friday. Thank you.`;
+    if (tone === "very_casual") return `yo ${userName.toLowerCase()} send the notes friday`;
+    if (tone === "excited") return `Hey ${userName}! Let's lock in the notes for Friday!`;
+    return `Hey ${userName}, send over the notes by Friday.`;
+  };
+
+  const stylesList = [
+    { id: "formal", label: "Formal" },
+    { id: "casual", label: "Casual" },
+    { id: "very_casual", label: "Very casual" },
+    { id: "excited", label: "Excited" },
+  ];
+
+  const categories = [
+    { key: "dictation_style_personal", label: "Personal Chat (WhatsApp / Telegram)" },
+    { key: "dictation_style_work", label: "Work Chat (Slack / Teams)" },
+    { key: "dictation_style_email", label: "Email (Gmail / Outlook)" },
+    { key: "dictation_style_other", label: "Other Apps" },
+  ];
+
+  return (
+    <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
+      <AnimatedHeading title="Dictation" subtitle="Smart clean-up levels, app tone styles, custom spellings, and spoken shortcuts." />
+
+      {/* Clean-up Levels */}
+      <div className="card" style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+        <div style={{ fontSize: 14, fontWeight: 600 }}>Clean-up Level</div>
+        <div className="grid-3">
+          {[
+            { id: "none", title: "None", desc: "Raw exact speech output" },
+            { id: "light", title: "Light Clean-up", desc: "Removes umms, stutters & spaces" },
+            { id: "polished", title: "Full Polish", desc: "Self-corrections, rules & style" },
+          ].map((lv) => (
+            <button
+              key={lv.id}
+              className={level === lv.id ? "btn btn-primary" : "btn"}
+              style={{ flexDirection: "column", alignItems: "flex-start", padding: 12, textAlign: "left" }}
+              onClick={() => onPatchPrefs({ dictation_cleanup_level: lv.id })}
+            >
+              <span style={{ fontWeight: 600 }}>{lv.title}</span>
+              <span style={{ fontSize: 11.5, opacity: 0.85 }}>{lv.desc}</span>
+            </button>
+          ))}
+        </div>
+        <div className="sub-tile" style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+          <div style={{ fontSize: 11.5, color: "var(--text-muted)" }}>Live Before / After Preview</div>
+          <input className="input" value={sampleRaw} onChange={(e) => setSampleRaw(e.target.value)} />
+          <div style={{ fontSize: 13 }}>
+            <span style={{ color: "var(--text-secondary)" }}>After ({level}): </span>
+            <strong style={{ color: "var(--accent)" }}>{sampleOut}</strong>
+          </div>
+        </div>
+      </div>
+
+      {/* 4 Writing Styles across App Categories */}
+      <div className="card" style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+        <div style={{ fontSize: 14, fontWeight: 600 }}>Writing Styles by App Type</div>
+        <div className="grid-2">
+          {categories.map((cat) => {
+            const cur = String(prefs?.[cat.key] || "casual");
+            return (
+              <div key={cat.key} className="sub-tile" style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+                <div style={{ fontSize: 12.5, fontWeight: 600 }}>{cat.label}</div>
+                <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+                  {stylesList.map((st) => (
+                    <button
+                      key={st.id}
+                      className={cur === st.id ? "btn btn-primary" : "btn"}
+                      style={{ padding: "4px 9px", fontSize: 11.5 }}
+                      onClick={() => onPatchPrefs({ [cat.key]: st.id })}
+                    >
+                      {st.label}
+                    </button>
+                  ))}
+                </div>
+                <div style={{ padding: "8px 10px", borderRadius: 10, background: "rgba(245,158,11,0.10)", fontSize: 12 }}>
+                  &ldquo;{bubbleSample(cur)}&rdquo;
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      </div>
+
+      {/* Custom Spellings & Phrase Replacements */}
+      <div className="grid-2">
+        <div className="card" style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+          <div style={{ fontSize: 14, fontWeight: 600 }}>Custom Spellings</div>
+          <div style={{ display: "flex", gap: 6 }}>
+            <input className="input" placeholder="Heard (e.g. anand)" value={spellingWrong} onChange={(e) => setSpellingWrong(e.target.value)} />
+            <input className="input" placeholder="Spell as (Anand)" value={spellingRight} onChange={(e) => setSpellingRight(e.target.value)} />
+            <button
+              className="btn btn-primary"
+              onClick={async () => {
+                if (!spellingWrong || !spellingRight) return;
+                await mondayApi.addDictationRule("spelling", spellingWrong, spellingRight);
+                setSpellingWrong("");
+                setSpellingRight("");
+                await loadRules();
+              }}
+            >
+              Add
+            </button>
+          </div>
+          <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+            {rules.filter((r) => r.kind === "spelling").map((r) => (
+              <span key={r.id} className="chip-item">
+                {r.source_text} &rarr; <strong>{r.target_text}</strong>
+                <button style={{ border: "none", background: "transparent", color: "inherit", cursor: "pointer" }} onClick={() => mondayApi.deleteDictationRule(r.id).then(loadRules)}>
+                  <X size={11} />
+                </button>
+              </span>
+            ))}
+          </div>
+        </div>
+
+        <div className="card" style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+          <div style={{ fontSize: 14, fontWeight: 600 }}>Spoken Shortcuts (Phrase Replacements)</div>
+          <div style={{ display: "flex", gap: 6 }}>
+            <input className="input" placeholder='Say ("my link")' value={phraseSrc} onChange={(e) => setPhraseSrc(e.target.value)} />
+            <input className="input" placeholder="Inserts full text..." value={phraseDst} onChange={(e) => setPhraseDst(e.target.value)} />
+            <button
+              className="btn btn-primary"
+              onClick={async () => {
+                if (!phraseSrc || !phraseDst) return;
+                await mondayApi.addDictationRule("phrase", phraseSrc, phraseDst);
+                setPhraseSrc("");
+                setPhraseDst("");
+                await loadRules();
+              }}
+            >
+              Add
+            </button>
+          </div>
+          <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+            {rules.filter((r) => r.kind === "phrase").map((r) => (
+              <span key={r.id} className="chip-item">
+                &ldquo;{r.source_text}&rdquo; &rarr; {r.target_text}
+                <button style={{ border: "none", background: "transparent", color: "inherit", cursor: "pointer" }} onClick={() => mondayApi.deleteDictationRule(r.id).then(loadRules)}>
+                  <X size={11} />
+                </button>
+              </span>
+            ))}
+          </div>
+        </div>
+      </div>
+
+      {/* Bulk Import */}
+      <div className="card" style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+        <div style={{ fontSize: 14, fontWeight: 600 }}>Bulk Import Spellings or Shortcuts (one per line: wrong -&gt; right)</div>
+        <textarea className="input" rows={2} value={bulkText} onChange={(e) => setBulkText(e.target.value)} placeholder={"jim -> gym\nmy calendly -> https://cal.com/anand"} />
+        <button
+          className="btn"
+          style={{ alignSelf: "flex-start" }}
+          onClick={async () => {
+            const lines = bulkText.split("\n").map((s) => s.trim()).filter(Boolean);
+            if (!lines.length) return;
+            await mondayApi.bulkImportDictationRules("spelling", lines);
+            setBulkText("");
+            await loadRules();
+          }}
+        >
+          <Upload size={13} /> Import Lines
+        </button>
+      </div>
+    </div>
+  );
+};
+
+export const AgentSettingsView: React.FC<{
+  prefs: any;
+  voices: any[];
+  memories: any[];
+  onPatchPrefs: (p: Record<string, any>) => Promise<void>;
+  onRefresh: () => Promise<void>;
+}> = ({ prefs, voices, memories, onPatchPrefs, onRefresh }) => {
+  const [memKey, setMemKey] = useState("");
+  const [memVal, setMemVal] = useState("");
+  const [showMem, setShowMem] = useState(true);
+  const [idea, setIdea] = useState("");
+  const [ideaOut, setIdeaOut] = useState("");
+  const [firstName, setFirstName] = useState(String(prefs?.first_name || prefs?.display_name || "Anand"));
+  const [lastName, setLastName] = useState(String(prefs?.last_name || ""));
+
+  return (
+    <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
+      <AnimatedHeading title="Agent" subtitle="Voice personality, speaking speed, saved memories, and independent action controls." />
+
+      <div className="card" style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+        <ToggleSwitch
+          label="Spoken Replies & Custom Voices"
+          hint="Choose one of 5 voices and speaking pace."
+          checked={Boolean(prefs?.spoken_replies_enabled ?? 1)}
+          onChange={(v) => onPatchPrefs({ spoken_replies_enabled: v })}
+        />
+
+        <div className="grid-3">
+          {voices.map((v) => {
+            const active = String(prefs?.voice_name || "sol").toLowerCase() === v.id;
+            return (
+              <div
+                key={v.id}
+                className="sub-tile"
+                onClick={() => onPatchPrefs({ voice_name: v.id })}
+                style={{ cursor: "pointer", borderColor: active ? "var(--accent)" : undefined }}
+              >
+                <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+                  <div
+                    className="amber-ring-icon"
+                    style={{ width: 32, height: 32, display: "flex", alignItems: "center", justifyContent: "center", fontSize: 12, fontWeight: 700 }}
+                  >
+                    {v.avatar_initials}
+                  </div>
+                  <div>
+                    <div style={{ fontSize: 13, fontWeight: 600 }}>{v.name}</div>
+                    <div style={{ fontSize: 11, color: "var(--accent)" }}>{v.tone}</div>
+                  </div>
+                </div>
+                <div style={{ fontSize: 11.5, color: "var(--text-secondary)", marginTop: 6 }}>{v.description}</div>
+              </div>
+            );
+          })}
+        </div>
+
+        <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+          <span style={{ fontSize: 12.5, color: "var(--text-secondary)" }}>Speaking Speed:</span>
+          {(["slow", "normal", "fast"] as const).map((sp) => (
+            <button
+              key={sp}
+              className={(prefs?.voice_speed || "normal") === sp ? "btn btn-primary" : "btn"}
+              style={{ padding: "5px 12px", fontSize: 12 }}
+              onClick={() => onPatchPrefs({ voice_speed: sp })}
+            >
+              {sp.charAt(0).toUpperCase() + sp.slice(1)}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {/* About You + Memories */}
+      <div className="card" style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+        <div style={{ fontSize: 14, fontWeight: 600 }}>About You & Memories ({memories.length})</div>
+        <div className="grid-2">
+          <div style={{ display: "flex", gap: 8 }}>
+            <input className="input" placeholder="First name" value={firstName} onChange={(e) => setFirstName(e.target.value)} />
+            <input className="input" placeholder="Last name" value={lastName} onChange={(e) => setLastName(e.target.value)} />
+            <button className="btn" onClick={() => onPatchPrefs({ first_name: firstName, last_name: lastName, display_name: firstName })}>
+              Save
+            </button>
+          </div>
+          <div style={{ display: "flex", gap: 8 }}>
+            <input className="input" placeholder="Memory key (e.g. Role)" value={memKey} onChange={(e) => setMemKey(e.target.value)} />
+            <input className="input" placeholder="Value" value={memVal} onChange={(e) => setMemVal(e.target.value)} />
+            <button
+              className="btn btn-primary"
+              onClick={async () => {
+                if (!memKey || !memVal) return;
+                await mondayApi.saveMemory(memKey, memVal, "about_you");
+                setMemKey("");
+                setMemVal("");
+                await onRefresh();
+              }}
+            >
+              Add
+            </button>
+          </div>
+        </div>
+        <button className="btn" style={{ alignSelf: "flex-start", fontSize: 12 }} onClick={() => setShowMem((s) => !s)}>
+          {showMem ? "Hide" : "Show"} saved memories ({memories.length})
+        </button>
+        {showMem && (
+          <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+            {memories.map((m) => (
+              <div key={m.id} className="sub-tile" style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                <span style={{ fontSize: 12.5 }}><strong>{m.key}:</strong> {m.value}</span>
+                <button className="btn btn-danger" style={{ padding: "3px 7px" }} onClick={() => mondayApi.deleteMemory(m.id).then(onRefresh)}>
+                  <Trash2 size={11} />
+                </button>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+
+      {/* Independent Action Switches + Prompt Builder */}
+      <div className="card" style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+        <div style={{ fontSize: 14, fontWeight: 600 }}>Agent Actions (Each Indepedently Switchable)</div>
+        {[
+          { key: "action_screen_ask", label: "Ask about what's on screen", desc: "Inspect active window & answer context questions" },
+          { key: "action_circle_prompt", label: "Turn spoken idea into clean prompt", desc: "Build structured prompts from spoken sketches" },
+          { key: "action_rewrite_selection", label: "Rewrite selected text in place", desc: "Polish highlighted text cleanly via Ctrl+C / SendInput" },
+          { key: "action_reminders", label: "Reminders & Google Calendar actions", desc: "Create and sync reminders on voice command" },
+          { key: "action_media_volume", label: "Media & system volume actions", desc: "Duck media during voice and adjust volume" },
+          { key: "action_app_launch", label: "Open & control installed Windows apps", desc: "Discover and focus/launch desktop apps" },
+        ].map((ac) => (
+          <div key={ac.key} style={{ borderBottom: "1px solid var(--border)" }}>
+            <ToggleSwitch label={ac.label} hint={ac.desc} checked={Boolean(prefs?.[ac.key] ?? 1)} onChange={(v) => onPatchPrefs({ [ac.key]: v })} />
+          </div>
+        ))}
+        <div style={{ display: "flex", gap: 8, marginTop: 8 }}>
+          <input className="input" placeholder="Test Prompt Builder: speak or type an idea..." value={idea} onChange={(e) => setIdea(e.target.value)} />
+          <button
+            className="btn btn-primary"
+            onClick={async () => {
+              if (!idea.trim()) return;
+              const res = await mondayApi.agentPromptFromIdea(idea);
+              setIdeaOut(res.prompt || res.reason || "");
+            }}
+          >
+            <Sparkles size={13} /> Build Prompt
+          </button>
+        </div>
+        {ideaOut && <textarea className="input" rows={3} value={ideaOut} readOnly />}
+      </div>
+    </div>
+  );
+};
+
+export const AppsHubView: React.FC = () => {
+  const [apps, setApps] = useState<any[]>([]);
+  const [tab, setTab] = useState<"official" | "custom">("official");
+  const [onlyConnected, setOnlyConnected] = useState(false);
+  const [cName, setCName] = useState("");
+  const [cDesc, setCDesc] = useState("");
+
+  const load = async () => {
+    const res = await mondayApi.listAppsHub(tab, onlyConnected);
+    setApps(res);
+  };
+
+  useEffect(() => {
+    load();
+  }, [tab, onlyConnected]);
+
+  return (
+    <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
+      <AnimatedHeading
+        title="Apps"
+        subtitle="Connect external services and workflows so MONDAY can draft, sync, and assist."
+        right={
+          <div style={{ display: "flex", gap: 6 }}>
+            <button className={tab === "official" ? "btn btn-primary" : "btn"} onClick={() => setTab("official")}>Official (21)</button>
+            <button className={tab === "custom" ? "btn btn-primary" : "btn"} onClick={() => setTab("custom")}>Custom</button>
+            <button className="btn" onClick={() => (window as any).mondayDesktop?.openExternal?.("https://monday.app/docs")}>Docs</button>
+            <button className="btn" onClick={() => (window as any).mondayDesktop?.openExternal?.("https://monday.app/feedback")}>Feedback</button>
+          </div>
+        }
+      />
+
+      <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
+        <button className={!onlyConnected ? "btn btn-primary" : "btn"} style={{ padding: "5px 12px", fontSize: 12 }} onClick={() => setOnlyConnected(false)}>Available</button>
+        <button className={onlyConnected ? "btn btn-primary" : "btn"} style={{ padding: "5px 12px", fontSize: 12 }} onClick={() => setOnlyConnected(true)}>Connected</button>
+      </div>
+
+      {tab === "custom" && (
+        <div className="card" style={{ display: "flex", gap: 8 }}>
+          <input className="input" placeholder="Custom app or webhook name" value={cName} onChange={(e) => setCName(e.target.value)} />
+          <input className="input" placeholder="What should MONDAY do with it?" value={cDesc} onChange={(e) => setCDesc(e.target.value)} />
+          <button
+            className="btn btn-primary"
+            onClick={async () => {
+              if (!cName.trim()) return;
+              await mondayApi.addCustomAppHub({ name: cName, description: cDesc });
+              setCName("");
+              setCDesc("");
+              await load();
+            }}
+          >
+            <Plus size={13} /> Add Custom
+          </button>
+        </div>
+      )}
+
+      <div className="grid-3">
+        {apps.map((a) => (
+          <div key={a.id} className="card" style={{ display: "flex", flexDirection: "column", justifyContent: "space-between", gap: 10 }}>
+            <div>
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 6 }}>
+                <span style={{ fontSize: 14, fontWeight: 600 }}>{a.name}</span>
+                <div style={{ display: "flex", gap: 4 }}>
+                  {a.beta && <span className="badge badge-warn">Beta</span>}
+                  {a.coming_soon && <span className="badge">Coming Soon</span>}
+                </div>
+              </div>
+              <p style={{ fontSize: 12, color: "var(--text-secondary)", margin: "6px 0 0", lineHeight: 1.4 }}>{a.description}</p>
+            </div>
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+              <button
+                className={a.is_connected ? "btn" : "btn btn-primary"}
+                style={{ padding: "5px 11px", fontSize: 12 }}
+                disabled={a.coming_soon && !a.is_connected}
+                onClick={async () => {
+                  await mondayApi.toggleAppHub(a.id, { is_connected: !a.is_connected });
+                  await load();
+                }}
+              >
+                {a.is_connected ? "Connected" : a.coming_soon ? "Coming Soon" : "Connect"}
+              </button>
+              <ToggleSwitch label="Enabled" checked={Boolean(a.enabled)} onChange={(v) => mondayApi.toggleAppHub(a.id, { enabled: v }).then(load)} />
+            </div>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+};
+
+export const HelpPopupModal: React.FC<{ onClose: () => void; prefs: any }> = ({ onClose, prefs }) => (
+  <div
+    style={{
+      position: "fixed",
+      inset: 0,
+      background: "rgba(10, 11, 14, 0.72)",
+      backdropFilter: "blur(8px)",
+      display: "flex",
+      alignItems: "center",
+      justifyContent: "center",
+      zIndex: 1100,
+      padding: 20,
+    }}
+  >
+    <div className="card dialog-enter" style={{ width: "100%", maxWidth: 460, padding: 22, display: "flex", flexDirection: "column", gap: 12 }}>
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+          <HelpCircle size={17} color="var(--accent)" />
+          <span style={{ fontSize: 15, fontWeight: 600 }}>Help & Shortcuts</span>
+        </div>
+        <button className="btn" style={{ padding: "4px 8px" }} onClick={onClose}><X size={13} /></button>
+      </div>
+      <div className="sub-tile" style={{ fontSize: 12.5 }}>
+        <div><strong>Hold Dictation:</strong> <span className="mono">{prefs?.shortcut_dictation || "LeftCtrl+LeftShift"}</span> (or double-tap / Ctrl+Shift+Space)</div>
+        <div style={{ marginTop: 4 }}><strong>Hold Agent:</strong> <span className="mono">{prefs?.shortcut_agent || "LeftCtrl+LeftAlt"}</span> (or say &ldquo;Monday&rdquo;)</div>
+        <div style={{ marginTop: 4 }}><strong>Paste Last Dictation:</strong> <span className="mono">Alt+Shift+Z</span></div>
+        <div style={{ marginTop: 4 }}><strong>Cycle Side Panel:</strong> <span className="mono">Alt+`</span> (release Alt to open)</div>
+      </div>
+      <div style={{ fontSize: 12, color: "var(--text-secondary)" }}>
+        All local tokens are stored inside Windows Credential Manager. Speech transcription runs locally via faster-whisper base (CPU int8).
+      </div>
+      <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
+        <button className="btn" onClick={() => (window as any).mondayDesktop?.openExternal?.("https://monday.app/support")}>Docs & Support</button>
+        <button className="btn btn-primary" onClick={onClose}>Close</button>
+      </div>
+    </div>
+  </div>
+);
