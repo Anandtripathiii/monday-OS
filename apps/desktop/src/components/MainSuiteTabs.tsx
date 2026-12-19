@@ -598,13 +598,19 @@ export const AgentSettingsView: React.FC<{
   );
 };
 
+interface AppCatalogEntry {
+  id: string;
+  name: string;
+  description: string;
+  is_connected: boolean;
+}
+
 export const AppsHubView: React.FC<{ onOpenCalendar: () => void; onSupport: (section: "docs" | "feedback") => void }> = ({ onOpenCalendar, onSupport }) => {
-  const [apps, setApps] = useState<any[]>([]);
+  const [apps, setApps] = useState<AppCatalogEntry[]>([]);
   const [loadState, setLoadState] = useState<"loading" | "ready" | "error">("loading");
   const [loadError, setLoadError] = useState("");
   const [retry, setRetry] = useState(0);
   const [tab, setTab] = useState<"official" | "custom">("official");
-  const [onlyConnected, setOnlyConnected] = useState(false);
   const [cName, setCName] = useState("");
   const [cDesc, setCDesc] = useState("");
   const [setupApp, setSetupApp] = useState<{ id: string; name: string } | null>(null);
@@ -614,7 +620,7 @@ export const AppsHubView: React.FC<{ onOpenCalendar: () => void; onSupport: (sec
   useEffect(() => {
     let current = true;
     setLoadState("loading");
-    mondayApi.listAppsHub(tab, onlyConnected).then((result) => {
+    mondayApi.listAppsHub(tab).then((result) => {
       if (!current) return;
       if (!Array.isArray(result)) throw new Error("Invalid app catalog response");
       setApps(result);
@@ -627,7 +633,7 @@ export const AppsHubView: React.FC<{ onOpenCalendar: () => void; onSupport: (sec
       logRendererError("Apps", message);
     });
     return () => { current = false; };
-  }, [tab, onlyConnected, retry]);
+  }, [tab, retry]);
 
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
@@ -636,18 +642,13 @@ export const AppsHubView: React.FC<{ onOpenCalendar: () => void; onSupport: (sec
         subtitle="Connect apps to use with Agent Mode"
         right={
           <div style={{ display: "flex", gap: 6 }}>
-            <button className={tab === "official" ? "btn btn-primary" : "btn"} onClick={() => setTab("official")}>Official</button>
-            <button className={tab === "custom" ? "btn btn-primary" : "btn"} onClick={() => setTab("custom")}>Custom</button>
+            <button className="btn app-store-segment" aria-pressed={tab === "official"} onClick={() => setTab("official")}>Official</button>
+            <button className="btn app-store-segment" aria-pressed={tab === "custom"} onClick={() => setTab("custom")}>Custom</button>
             <button className="btn" onClick={() => onSupport("docs")}>Documentation</button>
             <button className="btn" onClick={() => onSupport("feedback")}>Feedback</button>
           </div>
         }
       />
-
-      <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
-        <button className={!onlyConnected ? "btn btn-primary" : "btn"} style={{ padding: "5px 12px", fontSize: 12 }} onClick={() => setOnlyConnected(false)}>Available</button>
-        <button className={onlyConnected ? "btn btn-primary" : "btn"} style={{ padding: "5px 12px", fontSize: 12 }} onClick={() => setOnlyConnected(true)}>Connected</button>
-      </div>
 
       {tab === "custom" && (
         <div className="card" style={{ display: "flex", gap: 8 }}>
@@ -676,39 +677,36 @@ export const AppsHubView: React.FC<{ onOpenCalendar: () => void; onSupport: (sec
           <button className="btn" onClick={reload}>Reload apps</button>
         </div>
       )}
-      {loadState === "ready" && apps.length === 0 && (
-        <p className="card">{onlyConnected ? "No connected apps." : "No apps in this list."}</p>
+      {loadState === "ready" && (
+        <>
+          {([["Connection saved", true], ["Available", false]] as const).map(([label, saved]) => {
+            const entries = apps.filter((app) => app.is_connected === saved);
+            return (
+              <section key={label} className="app-store-section" aria-label={label}>
+                <h2>{label}</h2>
+                {entries.length === 0 ? <p>{saved ? "No saved connections." : "No apps in this list."}</p> : (
+                  <div className="app-store-grid">
+                    {entries.map((app) => (
+                      <div key={app.id} data-app-id={app.id} className="card app-store-row">
+                        <span className="app-store-mark" aria-hidden="true">{app.name.slice(0, 1).toUpperCase()}</span>
+                        <div className="app-store-copy">
+                          <strong>{app.name}</strong>
+                          <span className="app-store-description" title={app.description}>{app.description}</span>
+                          <small>{saved ? "Saved authorization · live check required" : app.id === "calendar" ? "Not connected" : "Needs setup"}</small>
+                        </div>
+                        <button className="btn" aria-label={`${saved ? "Manage" : "Set up"} ${app.name}`} onClick={() => {
+                          if (app.id === "calendar") onOpenCalendar();
+                          else setSetupApp({ id: app.id, name: app.name });
+                        }}>{saved ? "Manage" : "Set up"}</button>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </section>
+            );
+          })}
+        </>
       )}
-      <div className="grid-2">
-        {loadState === "ready" && apps.map((a) => (
-          <div key={a.id} className="card" style={{ display: "flex", flexDirection: "column", justifyContent: "space-between", gap: 10 }}>
-            <div>
-              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 6 }}>
-                <span style={{ fontSize: 14, fontWeight: 600 }}>{a.name}</span>
-                <div style={{ display: "flex", gap: 4 }}>
-                </div>
-              </div>
-              <p style={{ fontSize: 12, color: "var(--text-secondary)", margin: "6px 0 0", lineHeight: 1.4 }}>{a.description}</p>
-            </div>
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-              <button
-                className={a.is_connected ? "btn" : "btn btn-primary"}
-                style={{ padding: "5px 11px", fontSize: 12 }}
-                onClick={() => {
-                  if (a.id === "calendar") {
-                    onOpenCalendar();
-                    return;
-                  }
-                  setSetupApp({ id: a.id, name: a.name });
-                }}
-              >
-                {a.is_connected ? "Manage connection" : "Connect"}
-              </button>
-              <ToggleSwitch label="Enabled" checked={Boolean(a.enabled)} onChange={(v) => mondayApi.toggleAppHub(a.id, { enabled: v }).then(reload)} />
-            </div>
-          </div>
-        ))}
-      </div>
     </div>
   );
 };
