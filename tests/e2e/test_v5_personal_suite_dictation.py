@@ -113,7 +113,7 @@ def test_apps_hub_voices_credentials_and_account_wipe(tmp_path: Path):
     # 4. Credentials saved securely without leaking tokens + wiped cleanly on sign-out / delete
     saved = client.post(
         "/api/v1/account/credentials",
-        json={"provider": "gmail_oauth", "email": "anand@gmail.com", "access_token": "top-secret-token-123"},
+        json={"provider": "gmail_oauth", "email": "fixture-user@example.test", "access_token": "top-secret-token-123"},
     ).json()
     assert saved["gmail_connected"] is True
     assert "top-secret-token-123" not in str(saved)

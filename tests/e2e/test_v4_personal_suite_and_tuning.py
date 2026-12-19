@@ -35,7 +35,7 @@ def test_google_calendar_tasks_dashboard_expenses_and_ai_tuning(tmp_path: Path):
 
     client.post(
         "/api/v1/calendar/google/credentials",
-        json={"access_token": "mock-token", "email": "anand@example.com"},
+        json={"access_token": "mock-token", "email": "fixture-user@example.test"},
     )
     assert client.get("/api/v1/calendar/google/status").json()["connected"] is True
 
