@@ -2,6 +2,7 @@ const { contextBridge, ipcRenderer } = require("electron");
 
 contextBridge.exposeInMainWorld("mondayDesktop", {
   isDesktop: true,
+  checkCodingCli: (id) => ipcRenderer.invoke("monday:check-coding-cli", id),
   saveFeedback: (details) => ipcRenderer.invoke("monday:save-feedback", details),
   backendPort: Number(process.env.MONDAY_PORT || 8765),
   logRendererError: (details) => ipcRenderer.invoke("monday:log-renderer-error", details),

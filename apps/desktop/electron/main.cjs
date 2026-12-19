@@ -1,6 +1,6 @@
 const { app, BrowserWindow, Tray, Menu, globalShortcut, ipcMain, Notification, shell, screen } = require("electron");
 const path = require("path");
-const { spawn } = require("child_process");
+const { execFile, spawn } = require("child_process");
 const fs = require("fs");
 const { randomUUID } = require("node:crypto");
 
@@ -597,6 +597,17 @@ app.whenReady().then(() => {
 
   globalShortcut.register("CommandOrControl+Shift+M", () => triggerPushToTalk());
   globalShortcut.register("CommandOrControl+Shift+X", () => triggerEmergencyStop());
+
+  ipcMain.handle("monday:check-coding-cli", (_event, id) => {
+    const name = id === "codex" ? "codex" : id === "claude_code" ? "claude" : null;
+    if (!name || process.platform !== "win32" || !process.env.SystemRoot) return "unavailable";
+    const locator = path.join(process.env.SystemRoot, "System32", "where.exe");
+    return new Promise((resolve) => {
+      execFile(locator, [name], { windowsHide: true, timeout: 3000 }, (error) => {
+        resolve(!error ? "found" : error.code === 1 ? "missing" : "unavailable");
+      });
+    });
+  });
 
   ipcMain.handle("monday:save-feedback", async (_event, details) => {
     const kind = details?.kind;

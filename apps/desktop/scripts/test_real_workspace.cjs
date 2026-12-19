@@ -146,6 +146,12 @@ async function run() {
   await visit("Apps");
   assert.equal(await evaluate('document.querySelectorAll("[data-page=apps] [role=switch]").length'), 0);
   console.log("PASS App Store rows show setup instead of an unverified Enabled toggle");
+  await evaluate(`document.querySelector('[data-app-id="codex"] button').click()`);
+  await evaluate(`[...document.querySelectorAll("dialog[open] button")].find(button => button.textContent === "Check installation").click()`);
+  await until(() => evaluate(`Boolean(document.querySelector('[data-cli-status="found"], [data-cli-status="missing"]'))`),
+    "The real Windows CLI lookup did not return a result");
+  console.log("PASS Codex setup checked Windows PATH without launching the CLI");
+  await evaluate(`document.querySelector('button[aria-label="Close Codex setup"]').click()`);
   await appButton("Documentation");
   await until(() => evaluate('document.querySelector("dialog[open]")?.innerText.includes("Troubleshooting")'), "Documentation did not open in MONDAY");
   await evaluate(`document.querySelector('button[aria-label="Close MONDAY Help"]').click()`);

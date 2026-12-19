@@ -1,3 +1,5 @@
+import { useState } from "react";
+import { getRendererBridge } from "../../services/ipc";
 import { Dialog } from "../../components/ui/Dialog";
 
 const setup: Record<string, string> = {
@@ -24,10 +26,29 @@ const setup: Record<string, string> = {
 };
 
 export function ConnectorSetup({ id, name, onClose }: { id: string; name: string; onClose: () => void }) {
+  const [check, setCheck] = useState<"idle" | "checking" | "found" | "missing" | "unavailable">("idle");
+  const cli = id === "codex" || id === "claude_code" ? id : null;
+  async function checkInstallation() {
+    if (!cli) return;
+    setCheck("checking");
+    try {
+      setCheck(await getRendererBridge()?.checkCodingCli?.(cli) ?? "unavailable");
+    } catch {
+      setCheck("unavailable");
+    }
+  }
+
   return (
     <Dialog title={`${name} setup`} onClose={onClose}>
       <div className="support-stack">
         <p>{setup[id] ?? "This saved entry needs an MCP or API adapter before MONDAY can connect to it."}</p>
+        {cli && <button className="btn" disabled={check === "checking"} onClick={checkInstallation}>Check installation</button>}
+        {check !== "idle" && <p role="status" data-cli-status={check}>{{
+          checking: "Checking the Windows PATH…",
+          found: "Executable found on PATH. Sign-in status has not been checked.",
+          missing: "Executable missing from PATH. Install it and restart MONDAY.",
+          unavailable: "Windows PATH could not be checked.",
+        }[check]}</p>}
         <button className="btn" onClick={onClose}>Done</button>
       </div>
     </Dialog>
