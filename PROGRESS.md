@@ -143,3 +143,14 @@ Stage 8 evidence: `31 passed, 108 warnings in 62.95s (0:01:02)`; TypeScript pass
 - [x] Phase G — real-app walkthrough and warm native resize. PASS captured 11 real-page walkthrough frames targeting a 500 ms page cadence. PASS native capsule expanded and resized in 33 ms from scripted Space (already running).
 - [x] Phase G — TypeScript, production renderer build, backend regression and NSIS packaging. Backend: 31 passed, 108 warnings in 90.29s (0:01:30). Installer: apps/desktop/release/ui-rebuild-stable-20261218-191530/MONDAY Setup 0.1.0.exe.
 - [!] Phase G remaining — two-minute checks during live voice states, full per-page and popup acceptance, 20 real spoken commands, and a clean-machine installer test are pending. The old UI remains in legacy/desktop-ui-9bc4436.
+
+## MONDAY everything brief
+
+- [x] Part 1 generated desktop cleanup. Free on C: before 56,423,706,624 bytes; after 57,604,231,168 bytes. Removed two older release directories, the old unpacked build, the older loose installer and its metadata, dist and pytest cache. The latest installer was retained and dist rebuilt for testing. The reusable cleaner defaults to a dry run.
+- [!] Part 1 legacy and model cleanup. Automatic approval review blocked removal of the tracked legacy archive. Training models and checkpoints were not removed. Final-adapter verification for training cleanup is pending.
+- [x] Part 2 grid and profile fixes. PASS real Apps layout at 900, 1100, 1400 and 1920 CSS pixels. Profile names truncate with their full text in a tooltip.
+- [!] Part 2 remaining. Native Windows DPI checks at 100%, 125% and 150%, sticky page headers and final scrollbar acceptance are pending.
+- [x] Part 3 rail and reflow. Ctrl+B expands the 64 px rail into a 240 px overlay without moving the content in the four-width Electron test. Hover and pin controls are implemented; pin preference lives in local renderer storage.
+- [!] Part 3 remaining. Native hover timing, persistence across restart, spring/frame times and broader interaction polish are not verified.
+- [ ] Parts 4–9. App Store redesign, live connectors, fading capsule, shortcut-only history panel, full licence audit and final acceptance.
+- [x] Regression evidence. npm run check and the production build passed. PASS 33 page visits in real Electron with the Python sidecar. Backend: 31 passed, 108 warnings in 71.43s (0:01:11). Backend code was unchanged.
