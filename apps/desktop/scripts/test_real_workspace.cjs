@@ -180,7 +180,10 @@ async function run() {
     "New chat did not persist to SQLite");
   assert(side.getBounds().width > 250);
   fs.writeFileSync(path.join(proof, "sidepanel-rebuild-dark.png"), (await side.webContents.capturePage()).toPNG());
-  await side.webContents.executeJavaScript(`document.querySelector('[title="Minimize Side Panel"]').click()`);
+  await until(() => side.webContents.executeJavaScript('document.activeElement?.getAttribute("aria-label") === "Search conversations"'),
+    "Native opening did not focus History search");
+  side.webContents.sendInputEvent({ type: "keyDown", keyCode: "Escape" });
+  side.webContents.sendInputEvent({ type: "keyUp", keyCode: "Escape" });
   await until(() => !side.isVisible(), "The real side panel did not hide");
   const capsule = await until(() => BrowserWindow.getAllWindows().find((item) =>
     item.webContents.getURL().includes("mode=island")), "Native capsule was not created");
@@ -188,7 +191,7 @@ async function run() {
     "The real capsule did not render its orb");
   assert.equal(await capsule.webContents.executeJavaScript('document.querySelectorAll(".voice-capsule button").length'), 0);
   console.log("PASS real idle capsule renders only the orb with no interactive controls");
-  console.log("PASS native side-panel expansion, backend chat creation, and hides on close");
+  console.log("PASS native side-panel expansion, backend chat creation, focused search and Escape dismissal");
   async function snapshot(theme, step) {
     const folder = path.join(proof, "stability", theme, step);
     fs.mkdirSync(folder, { recursive: true });

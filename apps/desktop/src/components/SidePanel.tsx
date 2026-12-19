@@ -1,5 +1,5 @@
 import { getRendererBridge, logRendererError } from "../services/ipc";
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { ChevronRight, ExternalLink, MessageSquarePlus, Search, Send, X } from "lucide-react";
 import { mondayApi } from "../services/api";
 
@@ -34,6 +34,7 @@ export const SidePanel: React.FC<Props> = ({ activeConversationId, onSelectConve
     };
   }, []);
   const [conversations, setConversations] = useState<any[]>([]);
+  const searchRef = useRef<HTMLInputElement>(null);
   const [search, setSearch] = useState("");
   const [selectedIdx, setSelectedIdx] = useState(0);
   const [activeConv, setActiveConv] = useState<any | null>(null);
@@ -57,6 +58,7 @@ export const SidePanel: React.FC<Props> = ({ activeConversationId, onSelectConve
 
   useEffect(() => {
     if (expanded) {
+      searchRef.current?.focus();
       loadConversations();
     }
   }, [expanded, activeConversationId]);
@@ -84,22 +86,22 @@ export const SidePanel: React.FC<Props> = ({ activeConversationId, onSelectConve
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.target instanceof HTMLElement && e.target.closest("input, textarea, [contenteditable]") && e.key !== "Escape") return;
-      if (e.altKey && (e.key === "`" || e.code === "Backquote")) {
+      if (!expanded) return;
+      const inSearch = e.target === searchRef.current;
+      const editing = e.target instanceof HTMLElement && e.target.closest("input, textarea, [contenteditable]");
+      if (editing && !inSearch && e.key !== "Escape") return;
+      if (e.key === "Enter" && inSearch) {
+        const picked = filtered[selectedIdx];
+        if (!picked) return;
         e.preventDefault();
-        if (!expanded) {
-          setExpanded(true);
-          (window as any).mondayDesktop?.toggleSidePanel?.(true);
-          setSelectedIdx(0);
-        } else if (filtered.length > 0) {
-          setSelectedIdx((i) => (i + 1) % filtered.length);
-        }
-      } else if (expanded && (e.key === "ArrowDown" || e.key === "ArrowRight")) {
+        setActiveConv(picked);
+        onSelectConversation(picked.id);
+      } else if (e.key === "ArrowDown") {
         if (filtered.length > 0) {
           e.preventDefault();
           setSelectedIdx((i) => (i + 1) % filtered.length);
         }
-      } else if (expanded && (e.key === "ArrowUp" || e.key === "ArrowLeft")) {
+      } else if (e.key === "ArrowUp") {
         if (filtered.length > 0) {
           e.preventDefault();
           setSelectedIdx((i) => (i - 1 + filtered.length) % filtered.length);
@@ -241,6 +243,8 @@ export const SidePanel: React.FC<Props> = ({ activeConversationId, onSelectConve
         <div style={{ position: "relative" }}>
           <Search size={13} style={{ position: "absolute", left: 10, top: 10, color: "#707582" }} />
           <input
+            ref={searchRef}
+            aria-label="Search conversations"
             className="input"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
