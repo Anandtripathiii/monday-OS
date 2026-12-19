@@ -247,7 +247,7 @@ export const SidePanel: React.FC<Props> = ({ activeConversationId, onSelectConve
             aria-label="Search conversations"
             className="input"
             value={search}
-            onChange={(e) => setSearch(e.target.value)}
+            onChange={(e) => { setSearch(e.target.value); setSelectedIdx(0); }}
             placeholder="Search tasks & chats..."
             style={{ paddingLeft: 30, fontSize: 12.5, background: "rgba(255,255,255,0.05)" }}
           />
@@ -314,6 +314,7 @@ export const SidePanel: React.FC<Props> = ({ activeConversationId, onSelectConve
                       return (
                         <button
                           key={c.id}
+                          aria-current={isSel ? "true" : undefined}
                           onClick={async () => {
                             const full = await mondayApi.getConversation(c.id);
                             setActiveConv(full);

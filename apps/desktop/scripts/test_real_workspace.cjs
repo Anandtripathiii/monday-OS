@@ -198,11 +198,20 @@ async function run() {
   await evaluate(`document.querySelector('button[aria-label="Close MONDAY Help"]').click()`);
   console.log("PASS real in-app documentation and feedback persisted to an isolated local file");
   await visit("Dashboard");
+  const seed = await fetch(base + "/conversations/new", {
+    method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ title: "Keyboard test conversation" }),
+  });
+  assert.equal(seed.status, 200);
+  const panelStarted = performance.now();
   await evaluate(`[...document.querySelectorAll('[data-page=home] button')].find(e => e.innerText.startsWith('Open Side Panel')).click()`);
   const side = await until(() => BrowserWindow.getAllWindows().find((item) =>
     item.webContents.getURL().includes("mode=sidepanel")), "Native history panel was not created");
   await until(() => side.webContents.executeJavaScript('document.body.innerText.includes("New chat")'),
     "Side panel renderer did not expand with its window");
+  await until(() => side.webContents.executeJavaScript('document.activeElement?.getAttribute("aria-label") === "Search conversations"'),
+    "The opened History window did not focus search");
+  console.log(`PASS History opened and focused search in ${Math.round(performance.now() - panelStarted)} ms from the workspace control`);
   await side.webContents.executeJavaScript(`[...document.querySelectorAll("button")].find(e => e.innerText === "New chat").click()`);
   await until(async () => (await (await fetch(base + "/conversations")).json()).some(c => c.title === "New Chat"),
     "New chat did not persist to SQLite");
@@ -213,11 +222,21 @@ async function run() {
   assert(globalShortcut.isRegistered("Alt+`"), "Windows did not register the History shortcut");
   await side.webContents.executeJavaScript(`[...document.querySelectorAll("button")].find(e => e.innerText === "All chats").click()`);
   await side.webContents.executeJavaScript(`document.querySelector('[aria-label="Search conversations"]').focus()`);
-  for (const keyCode of ["Down", "Up", "Enter"]) {
+  const highlighted = () => side.webContents.executeJavaScript('document.querySelector("button[aria-current=true]")?.textContent || ""');
+  const press = (keyCode) => {
     side.webContents.sendInputEvent({ type: "keyDown", keyCode });
     side.webContents.sendInputEvent({ type: "keyUp", keyCode });
-  }
-  await until(() => side.webContents.executeJavaScript(`Boolean(document.querySelector('input[placeholder="Continue chat..."]'))`),
+  };
+  await until(highlighted, "History did not mark a highlighted conversation");
+  const initial = await highlighted();
+  press("Down");
+  await until(async () => (await highlighted()) !== initial, "ArrowDown did not move the highlighted chat");
+  press("Up");
+  await until(async () => (await highlighted()) === initial, "ArrowUp did not restore the initial chat");
+  press("Down");
+  await until(async () => (await highlighted()).includes("Keyboard test conversation"), "The seed chat was not highlighted");
+  press("Enter");
+  await until(() => side.webContents.executeJavaScript(`document.body.innerText.includes("Keyboard test conversation") && Boolean(document.querySelector('input[placeholder="Continue chat..."]'))`),
     "Keyboard navigation did not open the saved chat");
   console.log("PASS Windows registered the History shortcut and Electron Arrow keys and Enter opened a saved chat");
   side.webContents.sendInputEvent({ type: "keyDown", keyCode: "Escape" });
