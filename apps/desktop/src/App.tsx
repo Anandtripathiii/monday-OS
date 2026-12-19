@@ -79,7 +79,6 @@ export default function App() {
   );
 
   const [tab, setTab] = useHashNavigation();
-  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [connected, setConnected] = useState(false);
   const [voice, setVoice] = useState<VoiceSnapshot>({
     voice_state: "disabled",
@@ -712,7 +711,7 @@ export default function App() {
     <div className="app-frame ambient-backdrop">
       <WindowFrame onDrag={startMainWindowDrag} />
 
-      <div className={`layout ${sidebarCollapsed ? "sidebar-collapsed" : ""}`}>
+      <div className="layout">
         {showOnboarding && (
           <OnboardingModal
             shortcutTestKeys={shortcutTestKeys}
@@ -730,7 +729,6 @@ export default function App() {
           name={userName}
           unread={unreadNotifications}
           onNavigate={setTab}
-          onCollapse={() => setSidebarCollapsed((value) => !value)}
           onSettings={(section) => {
             settingsReturn.current = tab === "settings" ? "home" : tab;
             setSettingsSubTab(section);

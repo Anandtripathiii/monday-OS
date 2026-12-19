@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Activity, AlertOctagon, Bell, Bot, Boxes, Calendar, CheckSquare, ChevronDown,
   History, Home, Menu, Settings, StickyNote, Wallet, Wand2 } from "lucide-react";
 import type { NavTab } from "../app/navigation";
@@ -17,24 +17,54 @@ interface SidebarProps {
   name: string;
   unread: number;
   onNavigate: (route: NavTab) => void;
-  onCollapse: () => void;
   onSettings: (section: "general" | "account") => void;
   onHelp: () => void;
   onStop: () => void;
 }
 
-export function Sidebar({ tab, name, unread, onNavigate, onCollapse, onSettings, onHelp, onStop }: SidebarProps) {
+export function Sidebar({ tab, name, unread, onNavigate, onSettings, onHelp, onStop }: SidebarProps) {
   const [profileOpen, setProfileOpen] = useState(false);
+  const [hovered, setHovered] = useState(false);
+  const [keyboardOpen, setKeyboardOpen] = useState(false);
+  const [pinned, setPinned] = useState(() => localStorage.getItem("monday.sidebar.pinned") === "true");
+  const hoverTimer = useRef<number>();
+  const expanded = pinned || hovered || keyboardOpen || profileOpen;
+
+  function scheduleHover(open: boolean) {
+    window.clearTimeout(hoverTimer.current);
+    hoverTimer.current = window.setTimeout(() => setHovered(open), open ? 150 : 700);
+  }
+
+  useEffect(() => {
+    function toggle(event: KeyboardEvent) {
+      if (!event.ctrlKey || event.altKey || event.shiftKey || event.key.toLowerCase() !== "b" || event.repeat) return;
+      if (event.target instanceof HTMLElement && event.target.closest("input, textarea, [contenteditable]")) return;
+      event.preventDefault();
+      setKeyboardOpen((open) => !open);
+    }
+    window.addEventListener("keydown", toggle);
+    return () => {
+      window.removeEventListener("keydown", toggle);
+      window.clearTimeout(hoverTimer.current);
+    };
+  }, []);
   const initials = name.trim().split(/\s+/).slice(0, 2).map((word) => word[0]).join("").toUpperCase();
   function select(action: () => void) {
     setProfileOpen(false);
     action();
   }
   return (
-    <aside className="sidebar">
+    <aside className="sidebar" data-expanded={expanded}
+      onPointerEnter={() => scheduleHover(true)} onPointerLeave={() => scheduleHover(false)}>
+      <button className="rail-toggle nav-btn" title="Expand sidebar (Ctrl+B)" aria-label="Expand sidebar"
+        aria-expanded={expanded} onClick={() => setKeyboardOpen((value) => !value)}><Menu size={17} /></button>
       <div className="brand-header">
         <span className="brand-text brand-title"><span className="brand-mark" aria-hidden /> MONDAY</span>
-        <button className="btn sidebar-collapse" aria-label="Toggle Sidebar" title="Toggle Sidebar" onClick={onCollapse}>
+        <button className="btn sidebar-collapse" aria-label={pinned ? "Unpin sidebar" : "Pin sidebar"} title={pinned ? "Unpin sidebar" : "Pin sidebar"}
+          aria-pressed={pinned} onClick={() => {
+            localStorage.setItem("monday.sidebar.pinned", String(!pinned));
+            setPinned(!pinned);
+          }}>
           <Menu size={16} />
         </button>
       </div>
