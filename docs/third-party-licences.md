@@ -1,6 +1,6 @@
 # Third-party review
 
-No third-party product code, logo, screenshot, or dependency was incorporated in this pass.
+MONDAY keeps its own interface and original application code. The catalog icon sources are listed below.
 
 - The commercial VoiceOS product is a behavioral reference. MONDAY retains its own interface and assets.
 - The VoiceOS repository lists MIT. Its separate host and worker architecture offers an architectural comparison for isolation. Replacing MONDAY's existing speech or router stack without a measured improvement would widen the migration. [VoiceOS repository](https://github.com/AjayRajan05/VoiceOS)
