@@ -716,3 +716,11 @@ select.input option {
   100% { opacity: 1; transform: none; filter: none; color: #9a9ca3; }
 }
 @media (prefers-reduced-motion: reduce) { .voice-capsule-orb { animation: none; } }
+
+/* Keep the current page title visible inside the workspace scroll area. */
+.content [data-page] .page-header-anim {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background: var(--bg-primary, var(--bg));
+}

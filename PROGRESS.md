@@ -199,3 +199,4 @@ Stage 8 evidence: `31 passed, 108 warnings in 62.95s (0:01:02)`; TypeScript pass
 - [!] Mic-to-paste timing still needs a spoken phrase through the microphone and a receiving editor. The existing offline decoder benchmark bypasses those steps.
 - [!] Remaining marks. Google product-icon approval and Codex logo usage terms still apply. The catalog retains a letter tile where an appropriate brand asset has not been verified.
 - [!] Implemented Composio retry for provider-confirmed failed or expired accounts. TypeScript, production build, and 33 real Electron page visits passed. Verifying actual retry still requires a test project credential and account.
+- [x] Part 2 sticky workspace heading. PASS App Store heading stays visible while the workspace scrolls. PASS real Apps layout at 900, 1100, 1400 and 1920 CSS pixels. Native 125% and 150% checks remain open.

@@ -66,6 +66,18 @@ async function run() {
   }
   console.log("PASS 33 page visits in real Electron with the Python sidecar");
   console.log("PASS Apps loaded the real backend catalog on all visits");
+  await visit("Apps");
+  const sticky = await evaluate(`(() => {
+    const content = document.querySelector("main.content");
+    const header = document.querySelector('[data-page="apps"] .page-header-anim');
+    const top = content.getBoundingClientRect().top;
+    content.scrollTop = content.scrollHeight;
+    const result = { scroll: content.scrollTop, offset: header.getBoundingClientRect().top - top, height: content.clientHeight, full: content.scrollHeight };
+    content.scrollTop = 0;
+    return result;
+  })()`);
+  assert(sticky.scroll > 0 && sticky.offset >= -2 && sticky.offset < 34, "App Store heading position " + JSON.stringify(sticky));
+  console.log("PASS App Store heading stays visible while the workspace scrolls");
   if (process.env.MONDAY_TEST_WIDTHS === "1") {
     const initial = workspace.getBounds();
     try {
