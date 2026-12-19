@@ -194,3 +194,7 @@ Stage 8 evidence: `31 passed, 108 warnings in 62.95s (0:01:02)`; TypeScript pass
 - [x] Part 8 provenance for the code references and the eight bundled marks documented. The live renderer decoded all logo assets in its catalog check.
 - [x] Part 9 report records the before/after audit and remaining acceptance gaps in docs/MONDAY_PART_9_REPORT.md. Final backend regression: 31 passed, 108 warnings in 59.49s.
 - [x] Part 9 privacy check. Two account-shaped fixtures now use a reserved address. Targeted tests: 7 passed, 32 warnings in 15.77s. Both screenshot folders are ignored and empty in the Git index.
+- [x] Alt+Backquote from another app. `PASS Alt+Backquote from a separate Windows Forms process focused History`. Escape hid History. The regression only sends the chord while its own test window has focus. Focus return is still unmeasured.
+- [!] Live Composio and Manus acceptance. Both Windows Credential Manager entries are still absent. Composio also needs the provider auth configurations and test accounts.
+- [!] Mic-to-paste timing still needs a spoken phrase through the microphone and a receiving editor. The existing offline decoder benchmark bypasses those steps.
+- [!] Remaining marks. Google product-icon approval and Codex logo usage terms still apply. The catalog retains a letter tile where an appropriate brand asset has not been verified.

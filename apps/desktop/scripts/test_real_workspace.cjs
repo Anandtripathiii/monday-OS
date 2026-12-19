@@ -1,7 +1,7 @@
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
-const { spawnSync } = require("node:child_process");
+const { spawn, spawnSync } = require("node:child_process");
 const { app, BrowserWindow, globalShortcut } = require("electron");
 
 const root = process.env.MONDAY_DESKTOP_TEST_ROOT;
@@ -242,6 +242,36 @@ async function run() {
   side.webContents.sendInputEvent({ type: "keyDown", keyCode: "Escape" });
   side.webContents.sendInputEvent({ type: "keyUp", keyCode: "Escape" });
   await until(() => !side.isVisible(), "The real side panel did not hide");
+  if (process.env.MONDAY_VERIFY_EXTERNAL_SHORTCUT === "1") {
+    const command = [
+      "Add-Type -AssemblyName System.Windows.Forms",
+      "$form = New-Object Windows.Forms.Form",
+      "$form.Text = 'MONDAY shortcut test window'",
+      "$timer = New-Object Windows.Forms.Timer",
+      "$timer.Interval = 200",
+      "$timer.Add_Tick({",
+      "  $timer.Stop()",
+      "  if (!$form.ContainsFocus) { $form.Close(); return }",
+      "  [Windows.Forms.SendKeys]::SendWait('%[KEY]')",
+      "  [Console]::WriteLine('shortcut sent')",
+      "})",
+      "$form.Add_Shown({ $form.Activate(); $timer.Start() })",
+      "[void]$form.ShowDialog()",
+    ].join("\n").replace("[KEY]", String.fromCharCode(96));
+    const external = spawn("powershell.exe", ["-NoProfile", "-EncodedCommand",
+      Buffer.from(command, "utf16le").toString("base64")], { windowsHide: true });
+    try {
+      let sent = false;
+      external.stdout.on("data", (data) => { if (String(data).includes("shortcut sent")) sent = true; });
+      await until(() => sent && side.isVisible() && side.isFocused(), "Alt+Backquote from the external test window did not focus History");
+      console.log("PASS Alt+Backquote from a separate Windows Forms process focused History");
+      side.webContents.sendInputEvent({ type: "keyDown", keyCode: "Escape" });
+      side.webContents.sendInputEvent({ type: "keyUp", keyCode: "Escape" });
+      await until(() => !side.isVisible(), "Escape did not dismiss externally opened History");
+    } finally {
+      external.kill();
+    }
+  }
   const capsule = await until(() => BrowserWindow.getAllWindows().find((item) =>
     item.webContents.getURL().includes("mode=island")), "Native capsule was not created");
   await until(() => capsule.webContents.executeJavaScript('Boolean(document.querySelector(".voice-capsule-orb"))'),
