@@ -154,3 +154,14 @@ Stage 8 evidence: `31 passed, 108 warnings in 62.95s (0:01:02)`; TypeScript pass
 - [!] Part 3 remaining. Native hover timing, persistence across restart, spring/frame times and broader interaction polish are not verified.
 - [ ] Parts 4–9. App Store redesign, live connectors, fading capsule, shortcut-only history panel, full licence audit and final acceptance.
 - [x] Regression evidence. npm run check and the production build passed. PASS 33 page visits in real Electron with the Python sidecar. Backend: 31 passed, 108 warnings in 71.43s (0:01:11). Backend code was unchanged.
+
+### Part 4 onward
+
+- [x] Removed tracked legacy/ on main after explicit approval. Archive remains in Git history. Deletion commit: 1bca01f.
+- [x] Part 4 compact App Store rows, neutral tabs, separate saved and available sections, and no misleading Enabled toggle. Real Electron: PASS App Store rows show setup instead of an unverified Enabled toggle. Commit: ce3987d.
+- [!] Part 4 remaining: rows use letter tiles and setup buttons. Official logos, verified live switches, connected account and row actions depend on connection work.
+- [x] Part 5 read-only Windows PATH check in Codex and Claude Code setup. Real Electron: PASS Codex setup checked Windows PATH without launching the CLI. Commit: d5da52d.
+- [!] Part 5 remaining: CLI sign-in and task execution, managed OAuth, provider API calls, and credential migration are pending.
+- [ ] Parts 6 and 7: fading capsule and shortcut-only history window.
+- [ ] Parts 8 and 9: full licence review and final acceptance.
+- [x] TypeScript and production build passed. PASS 33 page visits in real Electron with the Python sidecar. Backend: 31 passed, 108 warnings in 69.17s.
