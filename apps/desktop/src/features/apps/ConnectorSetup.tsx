@@ -19,7 +19,7 @@ const setup: Record<string, string> = {
   claude_code: "Install and sign in to the official Claude Code CLI. MONDAY's task and progress adapter still needs to be connected.",
   codex: "Install and sign in to the official Codex CLI. MONDAY's task and progress adapter still needs to be connected.",
   manus: "Create a key in Manus Developers and save it as a generic credential named MONDAY/manus/api-key in Windows Credential Manager.",
-  cue: "Cue documents no public third-party API, SDK, CLI or MCP server. There is no supported sign-in flow in MONDAY.",
+  cue: "The Cue provider for this catalog entry still needs to be identified before MONDAY can offer a supported sign-in flow.",
   grok: "A Grok Bot integration needs a service-specific configuration and an adapter.",
   circleback: "A Circleback integration with account authorization is required before meetings can synchronize.",
   ara: "The Ara companion integration and its authorization need to be configured.",

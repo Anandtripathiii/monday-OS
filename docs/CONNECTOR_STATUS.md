@@ -49,4 +49,4 @@ For Codex and Claude Code, Check sign-in runs the installed CLI's status command
 
 For Manus, create a test key under Manus Developers and add a Windows generic credential named `MONDAY/manus/api-key`, with the key as the password. Verify Manus API key calls the read-only `user.me` endpoint and returns connection status only. No key was configured for the product verification run. Manus keys have broad account access, so use a dedicated test account. [Manus authentication](https://open.manus.im/docs/v2/authentication) · [Manus user.me](https://open.manus.im/docs/v2/user.me)
 
-Cue states it has no documented public third-party API, SDK, CLI or MCP server. MONDAY preserves its catalog row and shows that limitation. [Cue integrations](https://heycue.io/integrations)
+The Cue voice product documents no public third-party API, SDK, CLI or MCP server. Its domain differs from the URL in the MONDAY catalog, so the catalog provider identity still needs verification. [Cue voice product integrations](https://heycue.io/integrations)
