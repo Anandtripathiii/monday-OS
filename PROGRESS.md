@@ -192,3 +192,5 @@ Stage 8 evidence: `31 passed, 108 warnings in 62.95s (0:01:02)`; TypeScript pass
 - [x] Part 7 native focus, navigation and Escape. `PASS History opened and focused search in 41 ms from the workspace control`. `PASS Windows registered the History shortcut and Electron Arrow keys and Enter opened a saved chat`. Arrow keys moved between two actual SQLite conversations. Escape hid the native window.
 - [!] Part 7 remaining. External-app Alt+Backquote delivery, focus return to that app, editable shortcut and frame timing remain unverified.
 - [x] Part 8 provenance for the code references and the eight bundled marks documented. The live renderer decoded all logo assets in its catalog check.
+- [x] Part 9 report records the before/after audit and remaining acceptance gaps in docs/MONDAY_PART_9_REPORT.md. Final backend regression: 31 passed, 108 warnings in 59.49s.
+- [x] Part 9 privacy check. Two account-shaped fixtures now use a reserved address. Targeted tests: 7 passed, 32 warnings in 15.77s. Both screenshot folders are ignored and empty in the Git index.
