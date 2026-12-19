@@ -3,6 +3,8 @@ const path = require("path");
 const { execFile, spawn } = require("child_process");
 const fs = require("fs");
 const { randomUUID } = require("node:crypto");
+const connectorChannel = randomUUID();
+let openingConnector = false;
 
 let mainWindow = null;
 let compactWindow = null;
@@ -94,6 +96,7 @@ function startBackendSidecar() {
     ...process.env,
     PYTHONPATH: backendDir,
     MONDAY_PORT: BACKEND_PORT,
+    MONDAY_CONNECTOR_CHANNEL: connectorChannel,
     MONDAY_BRAND_CONFIG: brandPath,
     MONDAY_SANDBOX_ROOT: process.env.MONDAY_SANDBOX_ROOT || dataRoot,
   };
@@ -584,6 +587,58 @@ app.whenReady().then(() => {
     console.warn("[MONDAY] Could not register Alt+Backquote for History.");
   }
 
+  ipcMain.handle("monday:managed-connection", async (event, id, action) => {
+    if (event.sender !== mainWindow?.webContents || event.senderFrame !== event.sender.mainFrame
+        || typeof id !== "string" || !/^[a-z_]+$/.test(id) || !["link", "status"].includes(action)) {
+      return { message: "Managed connection is unavailable here." };
+    }
+    if (action === "link" && openingConnector) return { message: "Another sign-in is starting." };
+    if (action === "link") openingConnector = true;
+    try {
+      if (id === "manus" && action !== "status") return { message: "Manus uses an API key." };
+      const endpoint = id === "manus" ? "key-status" : action;
+      const response = await fetch(`${BACKEND_URL}/api/v1/managed-connections/${id}/${endpoint}`, {
+        method: action === "link" ? "POST" : "GET",
+        headers: { "X-Monday-Connector": connectorChannel },
+        signal: AbortSignal.timeout(10000),
+      });
+      const data = await response.json();
+      if (!response.ok) return { message: typeof data.detail === "string" ? data.detail : "Connection check failed." };
+      if (action === "status") return { status: data.status };
+      const url = new URL(data.redirect_url);
+      if (url.origin !== "https://connect.composio.dev" || url.username || url.password || !url.pathname.startsWith("/link/")) {
+        return { message: "Composio returned an invalid sign-in link." };
+      }
+      await shell.openExternal(url.href);
+      return { status: "pending" };
+    } catch {
+      return { message: "Unable to complete the managed connection request." };
+    } finally {
+      if (action === "link") openingConnector = false;
+    }
+  });
+  ipcMain.handle("monday:check-coding-cli-auth", (event, id) => {
+    if (event.sender !== mainWindow?.webContents || event.senderFrame !== event.sender.mainFrame
+        || process.platform !== "win32" || !process.env.SystemRoot) return "unavailable";
+
+    const cli = id === "codex" ? { executable: "codex.exe", args: ["login", "status"] }
+      : id === "claude_code" ? { executable: "claude.exe", args: ["auth", "status"] } : null;
+    if (!cli) return "unavailable";
+
+    const locator = path.join(process.env.SystemRoot, "System32", "where.exe");
+    const options = { windowsHide: true, timeout: 5000, maxBuffer: 32768 };
+    return new Promise((resolve) => {
+      execFile(locator, ["$PATH:" + cli.executable], options, (lookupError, stdout) => {
+        if (lookupError) return resolve(lookupError.code === 1 ? "missing" : "unavailable");
+        const executable = stdout.split(/\r?\n/).map((line) => line.trim())
+          .find((candidate) => path.isAbsolute(candidate) && path.basename(candidate).toLowerCase() === cli.executable);
+        if (!executable) return resolve("missing");
+        execFile(executable, cli.args, { ...options, cwd: app.getPath("temp") }, (error) => {
+          resolve(!error ? "signed_in" : error.code === 1 ? "unconfirmed" : "unavailable");
+        });
+      });
+    });
+  });
   ipcMain.handle("monday:check-coding-cli", (_event, id) => {
     const name = id === "codex" ? "codex" : id === "claude_code" ? "claude" : null;
     if (!name || process.platform !== "win32" || !process.env.SystemRoot) return "unavailable";

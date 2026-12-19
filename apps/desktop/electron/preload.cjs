@@ -4,6 +4,8 @@ contextBridge.exposeInMainWorld("mondayDesktop", {
   isDesktop: true,
   layoutCapsule: (state) => ipcRenderer.invoke("monday:capsule-layout", state),
   checkCodingCli: (id) => ipcRenderer.invoke("monday:check-coding-cli", id),
+  checkCodingCliAuth: (id) => ipcRenderer.invoke("monday:check-coding-cli-auth", id),
+  managedConnection: (id, action) => ipcRenderer.invoke("monday:managed-connection", id, action),
   saveFeedback: (details) => ipcRenderer.invoke("monday:save-feedback", details),
   backendPort: Number(process.env.MONDAY_PORT || 8765),
   logRendererError: (details) => ipcRenderer.invoke("monday:log-renderer-error", details),

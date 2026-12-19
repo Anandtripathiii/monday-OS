@@ -34,6 +34,7 @@ async function run() {
     PYTHONDONTWRITEBYTECODE: "1",
   };
   delete env.MONDAY_GOOGLE_DESKTOP_CLIENT_ID;
+  delete env.MONDAY_COMPOSIO_GMAIL_AUTH_CONFIG;
   const child = spawn(require("electron"), ["--disable-gpu", entry], { cwd: root, env, stdio: "inherit" });
   child.on("error", (error) => {
     console.error(error);

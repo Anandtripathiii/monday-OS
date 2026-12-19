@@ -699,6 +699,7 @@ export const AppsHubView: React.FC<{ onOpenCalendar: () => void; onSupport: (sec
                           if (app.id === "calendar") onOpenCalendar();
                           else setSetupApp({ id: app.id, name: app.name });
                         }}>{saved ? "Manage" : "Set up"}</button>
+                        {app.id === "calendar" && <button className="btn" onClick={() => setSetupApp({ id: "google_calendar", name: app.name })}>Managed setup</button>}
                       </div>
                     ))}
                   </div>

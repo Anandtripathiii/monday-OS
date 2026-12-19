@@ -17,6 +17,7 @@ from app.ai.orchestrator import Orchestrator
 from app.ai.trainer import LoRAFineTuner
 from app.ai.tuned_router import TunedCommandRouter
 from app.ai.tuner import HumanTuningEngine
+from app.api.managed_connections import router as managed_connections_router
 from app.calendar import GoogleCalendarSyncService
 from app.core.config import Settings, get_settings
 from app.core.cred_store import read_json_secret, store_json_secret, wipe_all_known_secrets
@@ -450,6 +451,7 @@ def create_app(custom_settings: Settings | None = None) -> FastAPI:
         registry.register(ctrl_tool)
 
     app = FastAPI(title="MONDAY Core Backend", version="0.2.0")
+    app.include_router(managed_connections_router)
     app.add_middleware(
         CORSMiddleware,
         allow_origins=["*"],

@@ -183,3 +183,7 @@ Stage 8 evidence: `31 passed, 108 warnings in 62.95s (0:01:02)`; TypeScript pass
 
 - [x] Part 4 local catalog marks for Canvas, Claude Code (Claude brand), Jira, Linear, Notion, Obsidian, Spotify and X. `npm run check` and production build passed. Real Electron: `PASS decoded local Spotify logo and Gmail letter fallback in the real catalog`.
 - [!] Part 4 remaining brand marks. The other rows retain their letter tiles until an appropriate distributable mark is verified.
+- [x] Part 5 Composio setup, native browser dispatch wiring and local access check. `PASS Composio setup reports missing configuration and rejects calls outside the desktop channel`. No provider request was made.
+- [x] Part 5 CLI account checks. `PASS Codex sign-in confirmed by its own CLI without executing any task`. `PASS Claude Code sign-in confirmed by its own CLI without executing any task`.
+- [x] Part 5 Manus missing-key path. `PASS Manus setup reports the missing Windows credential`. No provider request was made.
+- [!] Part 5 live provider acceptance. Composio needs the project credential, auth config IDs and test account authorization. Manus needs a test key. Disconnect, retries after failed authorization, connected switches, provider tool calls, CLI task streaming, additional API and local adapters remain open. See docs/CONNECTOR_STATUS.md.

@@ -2,7 +2,7 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
 const { spawnSync } = require("node:child_process");
-const { app, BrowserWindow } = require("electron");
+const { app, BrowserWindow, globalShortcut } = require("electron");
 
 const root = process.env.MONDAY_DESKTOP_TEST_ROOT;
 const proof = process.env.MONDAY_DESKTOP_TEST_PROOF;
@@ -134,6 +134,12 @@ async function run() {
     .querySelector("button").click()`);
   await until(() => evaluate(`document.querySelector('dialog[open]')?.innerText.includes('Enable Gmail API')`),
     "Gmail did not show its connector setup");
+  await evaluate(`[...document.querySelectorAll("dialog[open] button")].find(button => button.textContent === "Connect with Composio").click()`);
+  await until(() => evaluate(`document.querySelector("[data-managed-status]")?.textContent.includes("Composio auth configuration")`),
+    "The managed sidecar did not report missing setup");
+  const unauthenticated = await fetch(base + "/managed-connections/gmail/link", { method: "POST" });
+  assert.equal(unauthenticated.status, 403);
+  console.log("PASS Composio setup reports missing configuration and rejects calls outside the desktop channel");
   await evaluate(`document.querySelector('button[aria-label="Close Gmail setup"]').click()`);
   await evaluate(`document.querySelector('[data-app-id="calendar"]')
     .querySelector("button").click()`);
@@ -156,6 +162,24 @@ async function run() {
     "The real Windows CLI lookup did not return a result");
   console.log("PASS Codex setup checked Windows PATH without launching the CLI");
   await evaluate(`document.querySelector('button[aria-label="Close Codex setup"]').click()`);
+  if (process.env.MONDAY_VERIFY_CLI_SIGN_IN === "1") {
+    for (const [id, name] of [["codex", "Codex"], ["claude_code", "Claude Code"]]) {
+      await evaluate(`document.querySelector('[data-app-id="${id}"] button').click()`);
+      await evaluate(`[...document.querySelectorAll("dialog[open] button")].find(button => button.textContent === "Check sign-in").click()`);
+      await until(() => evaluate(`Boolean(document.querySelector('[data-cli-auth="signed_in"]'))`),
+        `${name} did not confirm its CLI sign-in`);
+      await evaluate(`document.querySelector('button[aria-label="Close ${name} setup"]').click()`);
+      console.log(`PASS ${name} sign-in confirmed by its own CLI without executing any task`);
+    }
+  }
+  if (process.env.MONDAY_VERIFY_UNCONFIGURED_MANUS === "1") {
+    await evaluate(`document.querySelector('[data-app-id="manus"] button').click()`);
+    await evaluate(`[...document.querySelectorAll("dialog[open] button")].find(button => button.textContent === "Verify Manus API key").click()`);
+    await until(() => evaluate(`document.querySelector("[data-managed-status]")?.textContent.includes("Add a Manus test API key")`),
+      "The real Manus setup did not report a missing credential");
+    await evaluate(`document.querySelector('button[aria-label="Close Manus setup"]').click()`);
+    console.log("PASS Manus setup reports the missing Windows credential");
+  }
   await appButton("Documentation");
   await until(() => evaluate('document.querySelector("dialog[open]")?.innerText.includes("Troubleshooting")'), "Documentation did not open in MONDAY");
   await evaluate(`document.querySelector('button[aria-label="Close MONDAY Help"]').click()`);
@@ -186,6 +210,16 @@ async function run() {
   fs.writeFileSync(path.join(proof, "sidepanel-rebuild-dark.png"), (await side.webContents.capturePage()).toPNG());
   await until(() => side.webContents.executeJavaScript('document.activeElement?.getAttribute("aria-label") === "Search conversations"'),
     "Native opening did not focus History search");
+  assert(globalShortcut.isRegistered("Alt+`"), "Windows did not register the History shortcut");
+  await side.webContents.executeJavaScript(`[...document.querySelectorAll("button")].find(e => e.innerText === "All chats").click()`);
+  await side.webContents.executeJavaScript(`document.querySelector('[aria-label="Search conversations"]').focus()`);
+  for (const keyCode of ["Down", "Up", "Enter"]) {
+    side.webContents.sendInputEvent({ type: "keyDown", keyCode });
+    side.webContents.sendInputEvent({ type: "keyUp", keyCode });
+  }
+  await until(() => side.webContents.executeJavaScript(`Boolean(document.querySelector('input[placeholder="Continue chat..."]'))`),
+    "Keyboard navigation did not open the saved chat");
+  console.log("PASS Windows registered the History shortcut and Electron Arrow keys and Enter opened a saved chat");
   side.webContents.sendInputEvent({ type: "keyDown", keyCode: "Escape" });
   side.webContents.sendInputEvent({ type: "keyUp", keyCode: "Escape" });
   await until(() => !side.isVisible(), "The real side panel did not hide");

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { getRendererBridge } from "../../services/ipc";
 import { Dialog } from "../../components/ui/Dialog";
 
@@ -18,16 +18,90 @@ const setup: Record<string, string> = {
   obsidian: "The connector needs a local vault picker and scoped Markdown file access. No online account is needed.",
   claude_code: "Install and sign in to the official Claude Code CLI. MONDAY's task and progress adapter still needs to be connected.",
   codex: "Install and sign in to the official Codex CLI. MONDAY's task and progress adapter still needs to be connected.",
-  manus: "The developer API and its authentication need to be configured for MONDAY before this service can connect.",
-  cue: "The Cue integration and its authentication need to be configured before this service can connect.",
+  manus: "Create a key in Manus Developers and save it as a generic credential named MONDAY/manus/api-key in Windows Credential Manager.",
+  cue: "Cue documents no public third-party API, SDK, CLI or MCP server. There is no supported sign-in flow in MONDAY.",
   grok: "A Grok Bot integration needs a service-specific configuration and an adapter.",
   circleback: "A Circleback integration with account authorization is required before meetings can synchronize.",
   ara: "The Ara companion integration and its authorization need to be configured.",
 };
 
+const managedApps = new Set([
+  "gmail", "google_calendar", "drive", "docs", "google_tasks", "outlook",
+  "slack", "spotify", "notion", "linear", "jira", "x",
+]);
+
+const managedMessages: Record<string, string> = {
+  active: "Composio reports an active account. MONDAY actions for this integration are still unavailable.",
+  pending: "Waiting for sign-in in your browser.",
+  not_started: "No managed sign-in has started.",
+  key_verified: "Manus verified the API key. MONDAY task execution is still unavailable.",
+  unavailable: "Composio reports that this account is unavailable.",
+};
+
 export function ConnectorSetup({ id, name, onClose }: { id: string; name: string; onClose: () => void }) {
   const [check, setCheck] = useState<"idle" | "checking" | "found" | "missing" | "unavailable">("idle");
+  const [managedMessage, setManagedMessage] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [pollUntil, setPollUntil] = useState(0);
+  const managed = managedApps.has(id);
+
+  async function checkManaged(action: "link" | "status") {
+    setBusy(true);
+    try {
+      const result = await getRendererBridge()?.managedConnection?.(id, action);
+      setManagedMessage(result?.message ?? managedMessages[result?.status ?? ""] ?? "Setup is unavailable.");
+      if (result?.status === "pending") setPollUntil(Date.now() + 120_000);
+    } catch {
+      setManagedMessage("Setup is unavailable.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  useEffect(() => {
+    if (!pollUntil) return;
+    let cancelled = false;
+    let timer: ReturnType<typeof setTimeout>;
+    async function poll() {
+      if (Date.now() >= pollUntil) {
+        setPollUntil(0);
+        setManagedMessage("Sign-in timed out. Use Check status after finishing in your browser.");
+        return;
+      }
+      let result;
+      try {
+        result = await getRendererBridge()?.managedConnection?.(id, "status");
+      } catch {
+        result = undefined;
+      }
+      if (cancelled) return;
+      if (result?.status === "pending") {
+        timer = setTimeout(poll, 2500);
+        return;
+      }
+      setPollUntil(0);
+      setManagedMessage(result?.message ?? managedMessages[result?.status ?? ""] ?? "Setup is unavailable.");
+    }
+    timer = setTimeout(poll, 2500);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [id, pollUntil]);
+
   const cli = id === "codex" || id === "claude_code" ? id : null;
+  const [cliAuth, setCliAuth] = useState<"idle" | "checking" | "signed_in" | "unconfirmed" | "missing" | "unavailable">("idle");
+
+  async function checkAuthentication() {
+    if (!cli) return;
+    setCliAuth("checking");
+    try {
+      setCliAuth(await getRendererBridge()?.checkCodingCliAuth?.(cli) ?? "unavailable");
+    } catch {
+      setCliAuth("unavailable");
+    }
+  }
+
   async function checkInstallation() {
     if (!cli) return;
     setCheck("checking");
@@ -42,7 +116,27 @@ export function ConnectorSetup({ id, name, onClose }: { id: string; name: string
     <Dialog title={`${name} setup`} onClose={onClose}>
       <div className="support-stack">
         <p>{setup[id] ?? "This saved entry needs an MCP or API adapter before MONDAY can connect to it."}</p>
+        {managed && <>
+          <p>Managed sign-in uses the system browser. Composio handles the provider credentials and connection requests.</p>
+          <div className="button-row">
+            <button className="btn" disabled={busy || !!pollUntil} onClick={() => void checkManaged("link")}>Connect with Composio</button>
+            <button className="btn" disabled={busy || !!pollUntil} onClick={() => void checkManaged("status")}>Check status</button>
+          </div>
+          {managedMessage && <p role="status" data-managed-status>{managedMessage}</p>}
+        </>}
+        {id === "manus" && <>
+          <button className="btn" disabled={busy} onClick={() => void checkManaged("status")}>Verify Manus API key</button>
+          {managedMessage && <p role="status" data-managed-status>{managedMessage}</p>}
+        </>}
         {cli && <button className="btn" disabled={check === "checking"} onClick={checkInstallation}>Check installation</button>}
+        {cli && <button className="btn" disabled={cliAuth === "checking"} onClick={() => void checkAuthentication()}>Check sign-in</button>}
+        {cliAuth !== "idle" && <p role="status" data-cli-auth={cliAuth}>{{
+          checking: "Checking sign-in…",
+          signed_in: "The CLI reports an active sign-in.",
+          unconfirmed: "Sign-in was not confirmed. Sign in from the CLI and check again.",
+          missing: "A native CLI executable was not found on the Windows PATH.",
+          unavailable: "The sign-in check could not complete.",
+        }[cliAuth]}</p>}
         {check !== "idle" && <p role="status" data-cli-status={check}>{{
           checking: "Checking the Windows PATH…",
           found: "Executable found on PATH. Sign-in status has not been checked.",
