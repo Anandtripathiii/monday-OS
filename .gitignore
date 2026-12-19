@@ -46,3 +46,9 @@ apps/android/local.properties
 # OS
 .DS_Store
 Thumbs.db
+
+# Local reference material and unreviewed desktop captures
+/docs/references/
+/docs/proof/
+/fine_tuning/my_real_commands.txt
+**/connectors.config.json
