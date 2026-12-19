@@ -178,6 +178,10 @@ async function run() {
   assert.equal(await evaluate(`document.querySelector('[data-app-id="spotify"] img').naturalWidth > 0`), true);
   assert.equal(await evaluate(`document.querySelector('[data-app-id="gmail"] .app-store-mark').textContent`), "G");
   console.log("PASS decoded local Spotify logo and Gmail letter fallback in the real catalog");
+  for (const id of ["circleback", "grok", "manus", "slack"]) {
+    assert(await evaluate(`document.querySelector('[data-app-id="${id}"] img')?.naturalWidth > 0`), `${id} logo did not decode`);
+  }
+  console.log("PASS publisher icons decoded for Circleback, Grok, Manus and Slack");
   await evaluate(`document.querySelector('[data-app-id="drive"] button').click()`);
   await until(() => evaluate(`Boolean(document.querySelector('button[title="Connect to Google Drive"] img'))`), "Google Drive setup logo did not render");
   await evaluate(`document.querySelector('button[title="Connect to Google Drive"] img').decode()`);

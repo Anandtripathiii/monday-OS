@@ -7,14 +7,23 @@ import obsidian from "./marks/obsidian.svg";
 import spotify from "./marks/spotify.svg";
 import x from "./marks/x.svg";
 
+import circleback from "./marks/circleback.png";
+import grok from "./marks/grok.png";
+import manus from "./marks/manus.png";
+import slack from "./marks/slack.png";
+
 const marks = new Map(Object.entries({
   canvas,
+  circleback,
+  grok,
   claude_code: claude,
   jira,
   linear,
+  manus,
   notion,
   obsidian,
   spotify,
+  slack,
   x,
 }));
 
