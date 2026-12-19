@@ -165,3 +165,16 @@ Stage 8 evidence: `31 passed, 108 warnings in 62.95s (0:01:02)`; TypeScript pass
 - [ ] Parts 6 and 7: fading capsule and shortcut-only history window.
 - [ ] Parts 8 and 9: full licence review and final acceptance.
 - [x] TypeScript and production build passed. PASS 33 page visits in real Electron with the Python sidecar. Backend: 31 passed, 108 warnings in 69.17s.
+
+### Privacy-gated follow-up
+
+- [!] Push gate. Automatic approval review rejected the bulk removal of tracked references and proof images from the Git index. The files were preserved and no push was attempted in this run because the existing tracked tree still contains account screenshots. Ignore rules prevent new captures from being staged accidentally; they do not change tracking for existing files. No history rewrite was attempted.
+- [!] Part 4. Existing compact catalog and setup controls passed live navigation and setup checks. Official logos and live connection switches remain open.
+- [!] Part 5. Reviewed managed OAuth custody, pricing and rate limits in docs/CONNECTOR_STATUS.md. Existing local CLI detection passed. Managed adapters, provider sign-in, secure token storage, and tool execution were not implemented or verified in this run.
+- [x] Part 6 idle appearance. PASS real idle capsule renders only the orb with no interactive controls. Added fading and cooling text with existing explicit preview controls. Local commit 264b16b.
+- [!] Part 6 remaining. Stable-word reconciliation, timed per-line exits, preview expiration, live speech proof and compositor or CPU timing need completion.
+- [x] Part 7 hidden window. PASS native side-panel expansion, backend chat creation, and hides on close. Native bounds use the cursor's monitor. Local commit 1982365.
+- [!] Part 7 remaining. Added the Alt+Backquote registration and blur dismissal. External-app shortcut, focus return, transition timing, editable shortcut, and history keyboard actions remain unverified or incomplete.
+- [x] Part 8 reference review recorded in docs/third-party-licences.md. No third-party code or assets were reused.
+- [!] Part 9 partial acceptance. Real Electron: 33 page visits passed, along with Apps, setup, local feedback, orb render, and panel checks. TypeScript and production build passed. Backend: 31 passed, 108 warnings in 63.49s. Voice-state colour proof, full provider tests, native timing and packaging remain open.
+- Cleanup deliberately skipped model caches, the training environment, user data and Git history. No new proof screenshot was staged.
