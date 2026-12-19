@@ -49,7 +49,7 @@ import {
   WS_URL,
 } from "./services/api";
 import { AIVoiceOrb } from "./components/AIVoiceOrb";
-import { DynamicIsland } from "./components/DynamicIsland";
+import { Capsule } from "./features/capsule/Capsule";
 import { OnboardingModal } from "./components/OnboardingModal";
 import { CompactAssistant } from "./components/CompactAssistant";
 import { AnimatedHeading, ToggleSwitch } from "./components/GlassUI";
@@ -566,40 +566,14 @@ export default function App() {
   }
 
   if (mode === "island") {
-    return (
-      <DynamicIsland
-        voice={voice}
-        audioLevel={audioLevel}
-        speakingLevel={speakingLevel}
-        audioBands={speakingState.active ? speakingBands : inputBands}
-        partialTranscript={partialTranscript}
-        thinkingStep={thinkingStep}
-        speakingState={speakingState}
-        activeTask={activeTasks[0]}
-        pendingPerms={pendingPerms}
-        pendingSolutions={pendingSolutions}
-        reminders={reminders}
-        notifications={notifications}
-        unreadCount={unreadNotifications}
-        notifBanner={notifBanner}
-        onDismissBanner={() => setNotifBanner(null)}
-        lastReply={lastAssistantMsg}
-        voicePersona={voicePersona}
-        onChangeVoicePersona={changeVoicePersona}
-        sizePreset={settings.island_size || "medium"}
-        autoHide={Boolean(settings.island_auto_hide)}
-        capsuleStyle={settings.capsule_style || "translucent"}
-        pendingPreview={pendingPreview}
-        onResolvePreview={resolvePreview}
-        onOpenAnswer={async () => {
-          await (window as any).mondayDesktop?.openWorkspace?.();
-        }}
-        onHideCapsule={() => {
-          (window as any).mondayDesktop?.setIslandOptions?.({ visible: false });
-        }}
-        orbConfig={orbConfig}
-      />
-    );
+    const phase = speakingState.active ? "replying" : voice.voice_state === "listening" ? "listening"
+      : voice.voice_state === "understanding" ? "thinking" : voice.voice_state === "error" ? "error" : "idle";
+    const text = phase === "listening" ? partialTranscript
+      : phase === "error" ? micDaemonError || "Voice service unavailable."
+      : speakingState.text || lastAssistantMsg;
+    return <Capsule phase={phase} level={speakingState.active ? speakingLevel : audioLevel}
+      replying={phase !== "listening"} text={text || ""} hidden={Boolean(settings.hide_top_capsule)}
+      preview={pendingPreview} onResolve={resolvePreview} />;
   }
 
   if (mode === "compact") {

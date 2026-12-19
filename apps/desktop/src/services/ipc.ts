@@ -1,5 +1,6 @@
 interface RendererBridge {
   backendPort?: number;
+  layoutCapsule?: (state: { active: boolean; interactive: boolean; hidden: boolean }) => Promise<void>;
   checkCodingCli?: (id: "codex" | "claude_code") => Promise<"found" | "missing" | "unavailable">;
   getSidePanelExpanded?: () => Promise<boolean>;
   onSidePanelExpanded?: (callback: (expanded: boolean) => void) => () => void;

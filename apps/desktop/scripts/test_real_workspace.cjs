@@ -184,18 +184,11 @@ async function run() {
   await until(() => !side.isVisible(), "The real side panel did not hide");
   const capsule = await until(() => BrowserWindow.getAllWindows().find((item) =>
     item.webContents.getURL().includes("mode=island")), "Native capsule was not created");
-  const collapsedHeight = capsule.getBounds().height;
-  const capsuleStart = performance.now();
-  await capsule.webContents.executeJavaScript(`document.querySelector('[title="Click to expand or drag to move anywhere"]')
-    .dispatchEvent(new KeyboardEvent("keydown", { key: " ", bubbles: true }))`);
-  await until(() => capsule.webContents.executeJavaScript(`Boolean(document.querySelector('[title="Close card (Esc)"]'))`),
-    "Space did not expand the real capsule");
-  await until(() => capsule.getBounds().height > collapsedHeight, "Capsule renderer expanded without resizing the native window");
-  const capsuleMs = Math.round(performance.now() - capsuleStart);
-  fs.writeFileSync(path.join(proof, "capsule-rebuild-dark.png"), (await capsule.webContents.capturePage()).toPNG());
-  await capsule.webContents.executeJavaScript(`document.querySelector('[title="Close card (Esc)"]').click()`);
-  console.log(`PASS native capsule expanded and resized in ${capsuleMs} ms from scripted Space (already running)`);
-  console.log("PASS native side-panel expansion, backend chat creation, collapse and capsule keyboard expansion");
+  await until(() => capsule.webContents.executeJavaScript('Boolean(document.querySelector(".voice-capsule-orb"))'),
+    "The real capsule did not render its orb");
+  assert.equal(await capsule.webContents.executeJavaScript('document.querySelectorAll(".voice-capsule button").length'), 0);
+  console.log("PASS real idle capsule renders only the orb with no interactive controls");
+  console.log("PASS native side-panel expansion, backend chat creation, and hides on close");
   async function snapshot(theme, step) {
     const folder = path.join(proof, "stability", theme, step);
     fs.mkdirSync(folder, { recursive: true });

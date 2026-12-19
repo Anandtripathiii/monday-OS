@@ -692,3 +692,26 @@ select.input option {
 .app-store-copy { flex: 1; min-width: 0; display: grid; }
 .app-store-description { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: var(--text-secondary); }
 .app-store-copy small { color: var(--text-secondary); }
+
+.voice-capsule { display: grid; justify-items: center; gap: 8px; padding: 6px; }
+.voice-capsule-orb {
+  width: 40px; aspect-ratio: 1; border: 3px solid var(--accent); border-right-color: transparent;
+  border-radius: 50%; animation: capsule-spin 5s linear infinite;
+  box-shadow: 0 0 calc(4px + 12px * var(--capsule-level)) var(--accent-soft);
+}
+[data-phase="thinking"] .voice-capsule-orb { animation-duration: 1.4s; }
+[data-phase="error"] .voice-capsule-orb { border-color: var(--danger); }
+.voice-capsule-text { max-width: 100%; text-align: center; color: #fff; font-size: 20px;
+  text-shadow: 0 1px 4px #000; background: radial-gradient(ellipse, #0006, transparent 72%); }
+.voice-capsule-text[data-replying="false"] { font-size: 17px; }
+.voice-capsule-text span { display: inline-block; white-space: pre;
+  animation: capsule-word 2.4s ease-out both; color: #9a9ca3; }
+.voice-capsule-actions { display: flex; justify-content: center; gap: 12px; }
+.voice-capsule-actions button { background: transparent; border: 0; color: #fff; cursor: pointer; }
+@keyframes capsule-spin { to { transform: rotate(360deg); } }
+@keyframes capsule-word {
+  0% { opacity: 0; transform: translateY(6px); filter: blur(6px); color: #fff; }
+  12%, 58% { opacity: 1; transform: none; filter: none; color: #fff; }
+  100% { opacity: 1; transform: none; filter: none; color: #9a9ca3; }
+}
+@media (prefers-reduced-motion: reduce) { .voice-capsule-orb { animation: none; } }

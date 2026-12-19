@@ -622,6 +622,24 @@ app.whenReady().then(() => {
   ipcMain.handle("monday:open-path", async (_e, targetPath) => shell.openPath(targetPath));
   ipcMain.handle("monday:toggle-compact", async () => createCompactWindow());
   ipcMain.handle("monday:toggle-island", async () => createIslandWindow());
+  ipcMain.handle("monday:capsule-layout", (event, state) => {
+    if (!islandWindow || islandWindow.isDestroyed() || event.sender !== islandWindow.webContents) return;
+    const { active, interactive, hidden } = state;
+    if (hidden || (!active && mainWindow?.isFocused())) {
+      islandWindow.hide();
+      return;
+    }
+    const area = screen.getPrimaryDisplay().workArea;
+    const width = active ? Math.min(480, area.width) : 196;
+    islandWindow.setBounds({
+      x: area.x + Math.round((area.width - width) / 2), y: area.y + 24,
+      width, height: active ? 256 : 56,
+    }, false);
+    islandWindow.setFocusable(Boolean(interactive));
+    islandWindow.setIgnoreMouseEvents(!interactive, { forward: true });
+    if (!islandWindow.isVisible()) islandWindow.showInactive();
+  });
+
   ipcMain.handle("monday:resize-island", async (_e, arg) => {
     const expanded = typeof arg === "object" && arg !== null ? Boolean(arg.expanded) : Boolean(arg);
     const sizePreset = typeof arg === "object" && arg !== null ? arg.sizePreset : undefined;
