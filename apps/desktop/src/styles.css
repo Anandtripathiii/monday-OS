@@ -664,3 +664,4 @@ select.input option {
 .support-stack label { display: grid; gap: var(--space-1); }
 .support-stack summary { cursor: pointer; font-weight: 600; }
 @media (max-width: 700px) { .settings-layout { grid-template-columns: 1fr; } .settings-nav { flex-direction: row; flex-wrap: wrap; } }
+.profile-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

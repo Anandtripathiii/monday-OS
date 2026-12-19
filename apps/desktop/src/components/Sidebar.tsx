@@ -63,10 +63,10 @@ export function Sidebar({ tab, name, unread, onNavigate, onCollapse, onSettings,
             <button className="nav-btn" onClick={() => select(onStop)}><AlertOctagon size={16} /> Emergency stop</button>
           </div>
         )}
-        <button className="nav-btn profile-trigger" aria-expanded={profileOpen} title="Profile"
+        <button className="nav-btn profile-trigger" aria-expanded={profileOpen} aria-label="Profile" title="Profile"
           onClick={() => setProfileOpen((value) => !value)}>
           <span className="profile-avatar" aria-hidden>{initials || "M"}</span>
-          <span className="nav-label">{name}</span>
+          <span className="nav-label profile-name" title={name}>{name}</span>
           <ChevronDown size={14} className="nav-label profile-chevron" />
         </button>
       </div>
