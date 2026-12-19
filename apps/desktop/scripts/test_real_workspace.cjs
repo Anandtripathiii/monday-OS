@@ -181,7 +181,7 @@ async function run() {
   assert(side.getBounds().width > 250);
   fs.writeFileSync(path.join(proof, "sidepanel-rebuild-dark.png"), (await side.webContents.capturePage()).toPNG());
   await side.webContents.executeJavaScript(`document.querySelector('[title="Minimize Side Panel"]').click()`);
-  await until(() => side.getBounds().width < 250, "The real side panel did not collapse");
+  await until(() => !side.isVisible(), "The real side panel did not hide");
   const capsule = await until(() => BrowserWindow.getAllWindows().find((item) =>
     item.webContents.getURL().includes("mode=island")), "Native capsule was not created");
   const collapsedHeight = capsule.getBounds().height;

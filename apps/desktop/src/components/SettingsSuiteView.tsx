@@ -171,7 +171,6 @@ export const SettingsSuiteView: React.FC<Props> = ({
             <div style={{ fontSize: 14, fontWeight: 600, marginBottom: 4 }}>Capsule & Screen Visibility Switches</div>
             {[
               { key: "pill_only_while_dictating", label: "Show capsule only while listening/speaking", desc: "Hide idle top pill between tasks" },
-              { key: "hide_side_handle_when_minimized", label: "Hide left side handle when minimized", desc: "Click-through left edge while Alt+` still wakes it" },
               { key: "hide_top_capsule", label: "Hide top voice capsule completely", desc: "Use main window or tray shortcuts only" },
               {
                 key: "hide_in_recordings",

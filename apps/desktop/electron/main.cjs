@@ -9,7 +9,6 @@ let compactWindow = null;
 let islandWindow = null;
 let sidePanelWindow = null;
 let sidePanelExpanded = false;
-let sidePanelHiddenWhenMinimized = false;
 let mainWindowCloseToTray = true;
 let mainDragState = null;
 let tray = null;
@@ -435,37 +434,26 @@ function createIslandWindow() {
   islandWindow.loadURL(getAppUrl("island"));
 }
 
-function getSidePanelDims(expanded = false) {
-  return expanded
-    ? { width: snapDip(308), height: snapDip(560) }
-    : { width: snapDip(24), height: snapDip(104) };
-}
-
 function positionSidePanel(expanded = sidePanelExpanded) {
   if (!sidePanelWindow || sidePanelWindow.isDestroyed()) return;
+  const wasExpanded = sidePanelExpanded;
   sidePanelExpanded = Boolean(expanded);
   sidePanelWindow.webContents.send("monday:side-panel-expanded", sidePanelExpanded);
-  const display = screen.getPrimaryDisplay().workArea;
-  const { width, height } = getSidePanelDims(sidePanelExpanded);
-  const x = snapDip(display.x + 2);
-  const y = snapDip(display.y + Math.round((display.height - height) / 2));
-  sidePanelWindow.setResizable(true);
-  sidePanelWindow.setMinimumSize(20, 80);
-  sidePanelWindow.setBounds({ x, y, width, height }, false);
-  sidePanelWindow.setResizable(false);
-  sidePanelWindow.setFocusable(sidePanelExpanded);
-  if (!sidePanelExpanded && sidePanelHiddenWhenMinimized) {
-    sidePanelWindow.setIgnoreMouseEvents(true, { forward: true });
-    sidePanelWindow.setOpacity(0.01);
-  } else {
-    sidePanelWindow.setIgnoreMouseEvents(false);
-    sidePanelWindow.setOpacity(1.0);
+  if (!sidePanelExpanded) {
+    sidePanelWindow.hide();
+    sidePanelWindow.setFocusable(false);
+    return;
   }
-  if (sidePanelExpanded) {
+
+  if (!wasExpanded) {
+    const area = screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).workArea;
+    sidePanelWindow.setBounds({
+      x: area.x + 12, y: area.y + 12,
+      width: 320, height: Math.max(80, area.height - 24),
+    }, false);
+    sidePanelWindow.setFocusable(true);
     sidePanelWindow.show();
     sidePanelWindow.focus();
-  } else {
-    sidePanelWindow.showInactive();
   }
 }
 
@@ -474,15 +462,10 @@ function createSidePanelWindow() {
     positionSidePanel(!sidePanelExpanded);
     return;
   }
-  const display = screen.getPrimaryDisplay().workArea;
-  const { width, height } = getSidePanelDims(false);
-  const x = snapDip(display.x + 2);
-  const y = snapDip(display.y + Math.round((display.height - height) / 2));
   sidePanelWindow = new BrowserWindow({
-    width,
-    height,
-    x,
-    y,
+    width: 320,
+    height: 480,
+    show: false,
     frame: false,
     transparent: true,
     alwaysOnTop: true,
@@ -499,8 +482,8 @@ function createSidePanelWindow() {
   });
   sidePanelWindow.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
   sidePanelWindow.setAlwaysOnTop(true, "screen-saver");
-  sidePanelWindow.setBounds({ x, y, width, height }, false);
   sidePanelWindow.loadURL(getAppUrl("sidepanel"));
+  sidePanelWindow.on("blur", () => positionSidePanel(false));
 }
 
 function createCompactWindow() {
@@ -597,6 +580,9 @@ app.whenReady().then(() => {
 
   globalShortcut.register("CommandOrControl+Shift+M", () => triggerPushToTalk());
   globalShortcut.register("CommandOrControl+Shift+X", () => triggerEmergencyStop());
+  if (!globalShortcut.register("Alt+`", () => positionSidePanel(!sidePanelExpanded))) {
+    console.warn("[MONDAY] Could not register Alt+Backquote for History.");
+  }
 
   ipcMain.handle("monday:check-coding-cli", (_event, id) => {
     const name = id === "codex" ? "codex" : id === "claude_code" ? "claude" : null;
@@ -740,9 +726,6 @@ app.whenReady().then(() => {
     return nextExp;
   });
   ipcMain.handle("monday:side-panel-options", async (_e, opts) => {
-    if (typeof opts?.hiddenWhenMinimized === "boolean") {
-      sidePanelHiddenWhenMinimized = opts.hiddenWhenMinimized;
-    }
     if (typeof opts?.hideInRecordings === "boolean" && sidePanelWindow && !sidePanelWindow.isDestroyed()) {
       sidePanelWindow.setContentProtection(opts.hideInRecordings);
     }
