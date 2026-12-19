@@ -78,13 +78,26 @@ async function run() {
           const sidebar = document.querySelector(".sidebar");
           const main = document.querySelector(".main-area");
           return {
-            separated: sidebar.getBoundingClientRect().right <= main.getBoundingClientRect().left + 1,
+            railOffset: main.getBoundingClientRect().left - sidebar.getBoundingClientRect().left,
             labelsFit: [...sidebar.querySelectorAll(".sidebar-nav .nav-label")].every(
               label => label.getBoundingClientRect().right <= sidebar.getBoundingClientRect().right
             )
           };
         })()`);
-        assert(layout.separated && layout.labelsFit, `Sidebar overlaps or clips at ${width}px`);
+        assert(Math.abs(layout.railOffset - 64) <= 1 && layout.labelsFit, `Invalid sidebar rail at ${width}px`);
+        await evaluate(`window.dispatchEvent(new KeyboardEvent("keydown", { key: "b", ctrlKey: true }))`);
+        await until(() => evaluate('document.querySelector(".sidebar").dataset.expanded === "true"'), "Ctrl+B did not open sidebar");
+        const opened = await evaluate(`(() => {
+          const sidebar = document.querySelector(".sidebar");
+          return {
+            left: document.querySelector(".main-area").getBoundingClientRect().left - sidebar.getBoundingClientRect().left,
+            fits: [...sidebar.querySelectorAll(".sidebar-nav .nav-label")].every(
+              label => label.getBoundingClientRect().width > 0 && label.getBoundingClientRect().right <= sidebar.getBoundingClientRect().right
+            )
+          };
+        })()`);
+        assert(Math.abs(opened.left - 64) <= 1 && opened.fits, `Sidebar clipped or shifted content at ${width}px`);
+        await evaluate(`window.dispatchEvent(new KeyboardEvent("keydown", { key: "b", ctrlKey: true }))`);
       }
       console.log("PASS real Apps layout at 900, 1100, 1400 and 1920 CSS pixels");
     } finally {
