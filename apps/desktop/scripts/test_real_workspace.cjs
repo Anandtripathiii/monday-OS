@@ -119,12 +119,16 @@ async function run() {
       console.log("PASS real Apps layout at 900, 1100, 1400 and 1920 CSS pixels");
     } finally {
       workspace.setBounds(initial);
+      await until(() => evaluate(`Math.abs(innerWidth - ${initial.width}) <= 2`),
+        "Native workspace did not restore its initial width");
     }
   }
 
   if (process.env.MONDAY_TEST_LAYOUT_ONLY === "1") return;
   fs.mkdirSync(proof, { recursive: true });
   await evaluate('document.querySelector("button[title=Profile]").click()');
+  await until(() => evaluate(`Boolean([...document.querySelectorAll('.profile-actions button')].find(e => e.innerText.trim() === 'Settings'))`),
+    "The profile menu did not render its Settings action");
   await evaluate(`[...document.querySelectorAll('.profile-actions button')].find(e => e.innerText.trim() === 'Settings').click()`);
   await until(() => evaluate('Boolean(document.querySelector("dialog[open][aria-label=Settings]"))'), "Settings did not open as a dialog");
   const inputs = await evaluate(`navigator.mediaDevices.enumerateDevices().then(devices => devices.filter(x => x.kind === "audioinput").length)`);

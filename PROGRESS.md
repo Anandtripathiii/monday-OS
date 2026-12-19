@@ -205,3 +205,4 @@ Stage 8 evidence: `31 passed, 108 warnings in 62.95s (0:01:02)`; TypeScript pass
 - [!] Part 9 clean-machine installation. This host has an existing app environment and no Windows Sandbox executable. The isolated build and payload check do not prove a clean-machine install or first run.
 - [!] Part 6 live mic-to-paste still needs a known spoken test phrase and a receiving editor. No end-to-end result is claimed from the earlier offline WAV test.
 - [!] Parts 4 and 5 remaining logos and live service checks. The Slack media kit links to a separate asset collection. An appropriate asset for this catalog use was not verified. Composio has no process auth configuration IDs and the Composio and Manus test credentials remain missing.
+- [x] Full 150% Electron walkthrough passed repeatedly. The regression waits for restored window geometry and the Settings menu action before interacting. The earlier generic renderer error did not recur.
