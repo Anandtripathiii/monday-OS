@@ -1,3 +1,4 @@
+import driveLogo from "./marks/drive.png";
 import { useEffect, useState } from "react";
 import { getRendererBridge } from "../../services/ipc";
 import { Dialog } from "../../components/ui/Dialog";
@@ -120,7 +121,7 @@ export function ConnectorSetup({ id, name, onClose }: { id: string; name: string
         {managed && <>
           <p>Managed sign-in uses the system browser. Composio handles the provider credentials and connection requests.</p>
           <div className="button-row">
-            <button className="btn" disabled={busy || !!pollUntil} onClick={() => void checkManaged("link")}>Connect with Composio</button>
+            <button className="btn" disabled={busy || !!pollUntil} onClick={() => void checkManaged("link")} title={id === "drive" ? "Connect to Google Drive" : undefined}>{id === "drive" ? <><img src={driveLogo} alt="" width={20} height={20} />Connect to Google Drive</> : "Connect with Composio"}</button>
             <button className="btn" disabled={busy || !!pollUntil} onClick={() => void checkManaged("status")}>Check status</button>
           </div>
           {managedMessage && <p role="status" data-managed-status>{managedMessage}</p>}
