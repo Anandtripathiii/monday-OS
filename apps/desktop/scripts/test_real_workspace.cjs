@@ -66,6 +66,31 @@ async function run() {
   }
   console.log("PASS 33 page visits in real Electron with the Python sidecar");
   console.log("PASS Apps loaded the real backend catalog on all visits");
+  if (process.env.MONDAY_TEST_WIDTHS === "1") {
+    const initial = workspace.getBounds();
+    try {
+      await visit("Apps");
+      for (const width of [900, 1100, 1400, 1920]) {
+        workspace.setSize(width, initial.height);
+        await until(() => evaluate(`Math.abs(innerWidth - ${width}) <= 2`),
+          `Native workspace did not resize to ${width} CSS pixels`);
+        const layout = await evaluate(`(() => {
+          const sidebar = document.querySelector(".sidebar");
+          const main = document.querySelector(".main-area");
+          return {
+            separated: sidebar.getBoundingClientRect().right <= main.getBoundingClientRect().left + 1,
+            labelsFit: [...sidebar.querySelectorAll(".sidebar-nav .nav-label")].every(
+              label => label.getBoundingClientRect().right <= sidebar.getBoundingClientRect().right
+            )
+          };
+        })()`);
+        assert(layout.separated && layout.labelsFit, `Sidebar overlaps or clips at ${width}px`);
+      }
+      console.log("PASS real Apps layout at 900, 1100, 1400 and 1920 CSS pixels");
+    } finally {
+      workspace.setBounds(initial);
+    }
+  }
 
   fs.mkdirSync(proof, { recursive: true });
   await evaluate('document.querySelector("button[title=Profile]").click()');
