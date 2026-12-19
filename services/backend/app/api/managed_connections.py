@@ -65,7 +65,7 @@ def create_link(app_id: str, x_monday_connector: str = Header(default="")) -> di
         if not store_secret("composio/user", user_id):
             raise HTTPException(500, "Unable to save the local Composio identity.")
     account_key = f"composio/account/{app_id}"
-    if read_secret(account_key):
+    if read_secret(account_key) and connection_status(app_id, x_monday_connector)["status"] != "retryable":
         raise HTTPException(409, "A connection is already saved. Check its status first.")
     data = request("POST", "/link", key, json={"auth_config_id": config, "user_id": user_id})
     url, account = data.get("redirect_url"), data.get("connected_account_id")
@@ -94,6 +94,8 @@ def connection_status(app_id: str, x_monday_connector: str = Header(default=""))
     if data.get("user_id") != user_id or not isinstance(auth, dict) or auth.get("id") != config:
         raise HTTPException(502, "The saved Composio account does not match this setup.")
     status = data.get("status")
+    if status in {"FAILED", "EXPIRED"}:
+        return {"status": "retryable"}
     if status == "ACTIVE":
         return {"status": "unavailable" if data.get("is_disabled") else "active"}
     if status in {"INITIALIZING", "INITIATED"}:

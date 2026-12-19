@@ -198,3 +198,4 @@ Stage 8 evidence: `31 passed, 108 warnings in 62.95s (0:01:02)`; TypeScript pass
 - [!] Live Composio and Manus acceptance. Both Windows Credential Manager entries are still absent. Composio also needs the provider auth configurations and test accounts.
 - [!] Mic-to-paste timing still needs a spoken phrase through the microphone and a receiving editor. The existing offline decoder benchmark bypasses those steps.
 - [!] Remaining marks. Google product-icon approval and Codex logo usage terms still apply. The catalog retains a letter tile where an appropriate brand asset has not been verified.
+- [!] Implemented Composio retry for provider-confirmed failed or expired accounts. TypeScript, production build, and 33 real Electron page visits passed. Verifying actual retry still requires a test project credential and account.

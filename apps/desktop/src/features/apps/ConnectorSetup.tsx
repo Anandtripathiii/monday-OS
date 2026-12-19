@@ -33,6 +33,7 @@ const managedApps = new Set([
 const managedMessages: Record<string, string> = {
   active: "Composio reports an active account. MONDAY actions for this integration are still unavailable.",
   pending: "Waiting for sign-in in your browser.",
+  retryable: "The previous sign-in failed or expired. Select Connect with Composio to try again.",
   not_started: "No managed sign-in has started.",
   key_verified: "Manus verified the API key. MONDAY task execution is still unavailable.",
   unavailable: "Composio reports that this account is unavailable.",
