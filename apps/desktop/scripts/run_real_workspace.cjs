@@ -35,7 +35,11 @@ async function run() {
   };
   delete env.MONDAY_GOOGLE_DESKTOP_CLIENT_ID;
   delete env.MONDAY_COMPOSIO_GMAIL_AUTH_CONFIG;
-  const child = spawn(require("electron"), ["--disable-gpu", entry], { cwd: root, env, stdio: "inherit" });
+  const scale = process.env.MONDAY_TEST_DEVICE_SCALE;
+  if (scale && !["1", "1.25", "1.5"].includes(scale)) throw new Error("Unsupported test display scale");
+  const flags = ["--disable-gpu"];
+  if (scale) flags.push(`--force-device-scale-factor=${scale}`);
+  const child = spawn(require("electron"), [...flags, entry], { cwd: root, env, stdio: "inherit" });
   child.on("error", (error) => {
     console.error(error);
     process.exitCode = 1;

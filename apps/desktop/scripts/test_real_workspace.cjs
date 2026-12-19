@@ -78,6 +78,11 @@ async function run() {
   })()`);
   assert(sticky.scroll > 0 && sticky.offset >= -2 && sticky.offset < 34, "App Store heading position " + JSON.stringify(sticky));
   console.log("PASS App Store heading stays visible while the workspace scrolls");
+  if (process.env.MONDAY_TEST_DEVICE_SCALE) {
+    const expected = Number(process.env.MONDAY_TEST_DEVICE_SCALE);
+    assert.equal(await evaluate("window.devicePixelRatio"), expected);
+    console.log(`PASS Electron reports ${expected * 100}% device scale`);
+  }
   if (process.env.MONDAY_TEST_WIDTHS === "1") {
     const initial = workspace.getBounds();
     try {
@@ -117,6 +122,7 @@ async function run() {
     }
   }
 
+  if (process.env.MONDAY_TEST_LAYOUT_ONLY === "1") return;
   fs.mkdirSync(proof, { recursive: true });
   await evaluate('document.querySelector("button[title=Profile]").click()');
   await evaluate(`[...document.querySelectorAll('.profile-actions button')].find(e => e.innerText.trim() === 'Settings').click()`);
