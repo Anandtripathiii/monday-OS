@@ -146,6 +146,10 @@ async function run() {
   await visit("Apps");
   assert.equal(await evaluate('document.querySelectorAll("[data-page=apps] [role=switch]").length'), 0);
   console.log("PASS App Store rows show setup instead of an unverified Enabled toggle");
+  await evaluate(`Promise.all(Array.from(document.querySelectorAll(".app-store-mark img"), image => image.decode()))`);
+  assert.equal(await evaluate(`document.querySelector('[data-app-id="spotify"] img').naturalWidth > 0`), true);
+  assert.equal(await evaluate(`document.querySelector('[data-app-id="gmail"] .app-store-mark').textContent`), "G");
+  console.log("PASS decoded local Spotify logo and Gmail letter fallback in the real catalog");
   await evaluate(`document.querySelector('[data-app-id="codex"] button').click()`);
   await evaluate(`[...document.querySelectorAll("dialog[open] button")].find(button => button.textContent === "Check installation").click()`);
   await until(() => evaluate(`Boolean(document.querySelector('[data-cli-status="found"], [data-cli-status="missing"]'))`),

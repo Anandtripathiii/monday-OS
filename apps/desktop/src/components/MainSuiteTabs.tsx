@@ -1,3 +1,4 @@
+import { AppStoreMark } from "../features/apps/AppStoreMark";
 import { ConnectorSetup } from "../features/apps/ConnectorSetup";
 import { logRendererError } from "../services/ipc";
 import React, { useEffect, useMemo, useState } from "react";
@@ -688,7 +689,7 @@ export const AppsHubView: React.FC<{ onOpenCalendar: () => void; onSupport: (sec
                   <div className="app-store-grid">
                     {entries.map((app) => (
                       <div key={app.id} data-app-id={app.id} className="card app-store-row">
-                        <span className="app-store-mark" aria-hidden="true">{app.name.slice(0, 1).toUpperCase()}</span>
+                        <AppStoreMark id={app.id} name={app.name} />
                         <div className="app-store-copy">
                           <strong>{app.name}</strong>
                           <span className="app-store-description" title={app.description}>{app.description}</span>

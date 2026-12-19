@@ -178,3 +178,8 @@ Stage 8 evidence: `31 passed, 108 warnings in 62.95s (0:01:02)`; TypeScript pass
 - [x] Part 8 reference review recorded in docs/third-party-licences.md. No third-party code or assets were reused.
 - [!] Part 9 partial acceptance. Real Electron: 33 page visits passed, along with Apps, setup, local feedback, orb render, and panel checks. TypeScript and production build passed. Backend: 31 passed, 108 warnings in 63.49s. Voice-state colour proof, full provider tests, native timing and packaging remain open.
 - Cleanup deliberately skipped model caches, the training environment, user data and Git history. No new proof screenshot was staged.
+
+### Current completion pass
+
+- [x] Part 4 local catalog marks for Canvas, Claude Code (Claude brand), Jira, Linear, Notion, Obsidian, Spotify and X. `npm run check` and production build passed. Real Electron: `PASS decoded local Spotify logo and Gmail letter fallback in the real catalog`.
+- [!] Part 4 remaining brand marks. The other rows retain their letter tiles until an appropriate distributable mark is verified.
