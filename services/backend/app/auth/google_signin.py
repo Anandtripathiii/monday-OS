@@ -626,7 +626,7 @@ class GoogleSignInService:
 
             def _serve() -> None:
                 try:
-                    server.serve_forever()
+                    server.serve_forever(poll_interval=0.05)
                 finally:
                     try:
                         server.server_close()

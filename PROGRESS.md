@@ -227,10 +227,10 @@ Stage 8 evidence: `31 passed, 108 warnings in 62.95s (0:01:02)`; TypeScript pass
 - [x] Background Electron proof captures (`docs/proof/notch/`), frame timing (`avgFrameMs: 7.29 ms`, `p95: 7.1 ms`, `~120 fps`), idle CPU/GPU (`Browser 0.01%`, `GPU 0.1%`, `Tab 0.01–0.02%`), 100%/125%/150% DPI & fullscreen hide/restore (single primary monitor host).
 
 ### Task 2 — Real "Sign in with Google" for MONDAY Account
-- [ ] Backend OAuth 2.0 Authorization Code + PKCE (`S256`) + `nonce` + `state` + loopback `/callback` + JWKS ID token validation (`google-auth`) & local profile storage.
-- [ ] Client ID (`connectors/connectors.config.json`, gitignored) & secret (`Windows Credential Manager`) config, `docs/google-signin-setup.md`, and secret pre-commit check.
-- [ ] Official Google "Sign in with Google" button (light/dark, states, plain errors) in Onboarding & Settings > Account + Advanced Setup/Test log.
-- [ ] Per-account profile separation (`sub` as stable user id, connector migration, `login_hint`, sign-out disconnect prompt, confirmed delete).
-- [ ] Backend unit tests (PKCE, state, nonce, local RSA ID token verification cases, timeout, server shutdown) & masked Electron screenshots.
-- [!] Waiting for the user to complete one real sign-in.
+- [x] Backend OAuth 2.0 Authorization Code + PKCE (`S256`) + `nonce` + `state` + loopback `/callback` + JWKS ID token validation (`google-auth`) & local profile storage — Implemented in `services/backend/app/auth/google_signin.py`, wired via `/api/v1/account/google/*`.
+- [x] Client ID (`connectors/connectors.config.json`, gitignored) & secret (`Windows Credential Manager`) config, `docs/google-signin-setup.md`, and secret pre-commit check — `scripts/pre_commit_secret_check.py` + `.git/hooks/pre-commit` verified blocking secret patterns.
+- [x] Official Google "Sign in with Google" button (light/dark, states, plain errors) in Onboarding & Settings > Account + Advanced Setup/Test log — `GoogleSignInButton.tsx`, `GoogleSignInSetup.tsx`, `OnboardingModal.tsx`, `SettingsSuiteView.tsx`.
+- [x] Per-account profile separation (`sub` as stable user id, connector migration, `login_hint`, sign-out disconnect prompt, confirmed delete) — Verified in `database.py`, `managed_connections.py`, `google_calendar.py`.
+- [x] Backend unit tests (PKCE, state, nonce, local RSA ID token verification cases, timeout, server shutdown) & masked Electron screenshots — `19 passed` in `pytest` (`test_google_signin_pkce.py` + Notch/e2e suites) & `docs/proof/google-signin/01..07.png` (signed-in Account/Sidebar live screenshot awaits first real sign-in).
+- [!] Waiting for the user to complete one real sign-in (user needs to create a Google Cloud Desktop OAuth Client ID/Secret in `docs/google-signin-setup.md` and approve sign-in in browser once).
 

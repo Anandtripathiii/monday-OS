@@ -54,3 +54,4 @@ Thumbs.db
 **/connectors.config.json
 client_secret*.json
 *.pem
+/workspace/*-test-profile/

@@ -101,7 +101,7 @@ export const GoogleSignInButton: React.FC<{
         letterSpacing: "0.25px",
         cursor: disabled ? "wait" : "pointer",
         opacity: disabled ? 0.65 : 1,
-        transition: "background-color 120ms ease, border-color 120ms ease",
+        transition: "border-color 120ms ease",
       }}
     >
       <GoogleGLogo size={18} />
