@@ -166,31 +166,35 @@ export const SettingsSuiteView: React.FC<Props> = ({
             ))}
           </div>
 
-          {/* 4 Visibility Switches */}
+          {/* Top Notch & Screen Visibility Switches */}
           <div className="card" style={{ display: "flex", flexDirection: "column", gap: 4 }}>
-            <div style={{ fontSize: 14, fontWeight: 600, marginBottom: 4 }}>Capsule & Screen Visibility Switches</div>
+            <div style={{ fontSize: 14, fontWeight: 600, marginBottom: 4 }}>Top Notch &amp; Screen Visibility</div>
             {[
-              { key: "pill_only_while_dictating", label: "Show capsule only while listening/speaking", desc: "Hide idle top pill between tasks" },
-              { key: "hide_top_capsule", label: "Hide top voice capsule completely", desc: "Use main window or tray shortcuts only" },
+              { key: "hide_top_notch", label: "Hide top notch", desc: "Hide the top notch overlay completely (tray and shortcuts remain active)" },
               {
                 key: "hide_in_recordings",
                 label: "Hide MONDAY overlays during screen recordings & shares",
                 desc: "Uses Windows content protection (WDA_EXCLUDEFROMCAPTURE)",
                 extra: (v: boolean) => (window as any).mondayDesktop?.setWindowPreferences?.({ hideInRecordings: v }),
               },
-            ].map((row) => (
-              <div key={row.key} style={{ borderBottom: "1px solid var(--border)" }}>
-                <ToggleSwitch
-                  label={row.label}
-                  hint={row.desc}
-                  checked={Boolean(prefs?.[row.key])}
-                  onChange={async (v) => {
-                    await onPatchPrefs({ [row.key]: v });
-                    row.extra?.(v);
-                  }}
-                />
-              </div>
-            ))}
+            ].map((row) => {
+              const isChecked = row.key === "hide_top_notch"
+                ? Boolean(prefs?.hide_top_notch ?? prefs?.hide_top_capsule)
+                : Boolean(prefs?.[row.key]);
+              return (
+                <div key={row.key} style={{ borderBottom: "1px solid var(--border)" }}>
+                  <ToggleSwitch
+                    label={row.label}
+                    hint={row.desc}
+                    checked={isChecked}
+                    onChange={async (v) => {
+                      await onPatchPrefs({ [row.key]: v });
+                      row.extra?.(v);
+                    }}
+                  />
+                </div>
+              );
+            })}
           </div>
 
           {/* Fine-Tuned Local AI Router (4B vs 2B QLoRA) */}
@@ -270,44 +274,16 @@ export const SettingsSuiteView: React.FC<Props> = ({
           </div>
 
           <div className="card" style={{ display: "flex", flexDirection: "column", gap: 12 }}>
-            <div style={{ fontSize: 14, fontWeight: 600 }}>Voice Capsule & Left Side Handle Surface</div>
-            <div className="grid-2">
-              <div className="sub-tile" style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-                <span>Top Voice Capsule Surface</span>
-                <div style={{ display: "flex", gap: 6 }}>
-                  {(["translucent", "solid"] as const).map((s) => (
-                    <button key={s} className={(prefs?.capsule_style || "translucent") === s ? "btn btn-primary" : "btn"} style={{ padding: "4px 10px", fontSize: 12 }} onClick={() => onPatchPrefs({ capsule_style: s })}>
-                      {s.charAt(0).toUpperCase() + s.slice(1)}
-                    </button>
-                  ))}
-                </div>
+            <div style={{ fontSize: 14, fontWeight: 600 }}>Left Side Handle Surface</div>
+            <div className="sub-tile" style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+              <span>Left Side Handle Surface</span>
+              <div style={{ display: "flex", gap: 6 }}>
+                {(["translucent", "solid"] as const).map((s) => (
+                  <button key={s} className={(prefs?.handle_style || "translucent") === s ? "btn btn-primary" : "btn"} style={{ padding: "4px 10px", fontSize: 12 }} onClick={() => onPatchPrefs({ handle_style: s })}>
+                    {s.charAt(0).toUpperCase() + s.slice(1)}
+                  </button>
+                ))}
               </div>
-              <div className="sub-tile" style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-                <span>Left Side Handle Surface</span>
-                <div style={{ display: "flex", gap: 6 }}>
-                  {(["translucent", "solid"] as const).map((s) => (
-                    <button key={s} className={(prefs?.handle_style || "translucent") === s ? "btn btn-primary" : "btn"} style={{ padding: "4px 10px", fontSize: 12 }} onClick={() => onPatchPrefs({ handle_style: s })}>
-                      {s.charAt(0).toUpperCase() + s.slice(1)}
-                    </button>
-                  ))}
-                </div>
-              </div>
-            </div>
-            <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
-              <span style={{ fontSize: 12.5, color: "var(--text-secondary)" }}>Capsule Dock Preset:</span>
-              {["top", "bottom", "left", "right"].map((pos) => (
-                <button
-                  key={pos}
-                  className={(prefs?.island_position || "top") === pos ? "btn btn-primary" : "btn"}
-                  style={{ padding: "4px 10px", fontSize: 12 }}
-                  onClick={() => {
-                    onPatchPrefs({ island_position: pos });
-                    (window as any).mondayDesktop?.setIslandPositionPreset?.(pos, prefs?.island_size || "medium");
-                  }}
-                >
-                  {pos.toUpperCase()}
-                </button>
-              ))}
             </div>
           </div>
         </div>
@@ -360,7 +336,7 @@ export const SettingsSuiteView: React.FC<Props> = ({
             )}
             {showWhatsNew && (
               <div className="sub-tile" style={{ fontSize: 12.5 }}>
-                <strong>What&apos;s New in v0.1.0:</strong> Top Voice Capsule, Left-Edge Alt+` Side Panel, Self-Correction Clean-up, and Fine-Tuned 4B/2B QLoRA Routing.
+                <strong>What&apos;s New in v0.1.0:</strong> Physical Top Notch, Left-Edge Alt+` Side Panel, Self-Correction Clean-up, and Fine-Tuned 4B/2B QLoRA Routing.
               </div>
             )}
             {accountMsg && <div className="badge badge-accent">{accountMsg}</div>}

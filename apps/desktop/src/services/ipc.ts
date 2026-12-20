@@ -1,6 +1,12 @@
 interface RendererBridge {
   backendPort?: number;
-  layoutCapsule?: (state: { active: boolean; interactive: boolean; hidden: boolean }) => Promise<void>;
+  isHeadlessTest?: boolean;
+  setNotchInteractive?: (inside: boolean) => Promise<void>;
+  setNotchFocusable?: (focusable: boolean) => Promise<void>;
+  setNotchHidden?: (hidden: boolean) => Promise<void>;
+  updateNotchContext?: (ctx: { fullscreen?: boolean; monitor?: { x: number; y: number; width: number; height: number } | null }) => Promise<void>;
+  toggleNotch?: () => Promise<void>;
+  onShortcutAction?: (cb: (payload: { action: string; [key: string]: unknown }) => void) => () => void;
   managedConnection?: (id: string, action: "link" | "status") => Promise<{ status?: string; message?: string }>;
   checkCodingCliAuth?: (id: "codex" | "claude_code") => Promise<"signed_in" | "unconfirmed" | "missing" | "unavailable">;
   checkCodingCli?: (id: "codex" | "claude_code") => Promise<"found" | "missing" | "unavailable">;

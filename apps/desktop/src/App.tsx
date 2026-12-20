@@ -49,7 +49,7 @@ import {
   WS_URL,
 } from "./services/api";
 import { AIVoiceOrb } from "./components/AIVoiceOrb";
-import { Capsule } from "./features/capsule/Capsule";
+import { TopNotch } from "./features/notch/TopNotch";
 import { OnboardingModal } from "./components/OnboardingModal";
 import { CompactAssistant } from "./components/CompactAssistant";
 import { AnimatedHeading, ToggleSwitch } from "./components/GlassUI";
@@ -137,6 +137,9 @@ export default function App() {
   const [pairCodeData, setPairCodeData] = useState<any>(null);
   const partialSeqRef = useRef<{ id: string; seq: number }>({ id: "", seq: 0 });
   const seenVoiceFinalsRef = useRef<Set<string>>(new Set());
+  const notchSeqRef = useRef(0);
+  const [notchReply, setNotchReply] = useState<{ text: string; seq: number }>({ text: "", seq: 0 });
+  const [notchError, setNotchError] = useState<{ text: string; seq: number }>({ text: "", seq: 0 });
   const [noteTitle, setNoteTitle] = useState("");
   const [noteBody, setNoteBody] = useState("");
   const [autoLaunch, setAutoLaunch] = useState(false);
@@ -311,6 +314,10 @@ export default function App() {
             if (msg.payload?.voice_state === "standby" || msg.payload?.voice_state === "disabled") {
               setPartialTranscript("");
             }
+            if (msg.payload?.voice_state === "error") {
+              notchSeqRef.current += 1;
+              setNotchError({ text: micDaemonError || "Voice service unavailable.", seq: notchSeqRef.current });
+            }
           } else if (msg.type === "audio_level") {
             setAudioLevel(msg.payload.level || 0);
             const b = msg.payload.bands;
@@ -353,6 +360,10 @@ export default function App() {
           } else if (msg.type === "speaking_state") {
             setSpeakingState(msg.payload);
             if (!msg.payload.active) setSpeakingLevel(0);
+            if (msg.payload.active && msg.payload.text) {
+              notchSeqRef.current += 1;
+              setNotchReply({ text: String(msg.payload.text), seq: notchSeqRef.current });
+            }
             if (msg.payload.gender === "male" || msg.payload.gender === "female") {
               setVoicePersona(msg.payload.gender);
             }
@@ -368,23 +379,17 @@ export default function App() {
             setMicDaemonError(msg.payload.error || null);
           } else if (msg.type === "settings_updated") {
             applyPrefsLocally(msg.payload);
+          } else if (msg.type === "hotkey_event") {
+            window.dispatchEvent(new CustomEvent("monday:notch-hotkey", { detail: msg.payload || {} }));
+          } else if (msg.type === "notch_context") {
+            (window as any).mondayDesktop?.updateNotchContext?.(msg.payload);
           } else if (msg.type === "island_control") {
             const p = msg.payload || {};
-            if (p.position) {
-              (window as any).mondayDesktop?.setIslandPositionPreset?.(p.position, p.size);
-            } else if (p.size) {
-              (window as any).mondayDesktop?.resizeIsland?.(Boolean(p.expanded), p.size);
+            if (typeof p.hide_top_notch === "boolean" || typeof p.hide_top_capsule === "boolean") {
+              (window as any).mondayDesktop?.setNotchHidden?.(Boolean(p.hide_top_notch ?? p.hide_top_capsule));
             }
-            if (p.dx || p.dy) {
-              (window as any).mondayDesktop?.moveIslandBy?.(p.dx || 0, p.dy || 0);
-            }
-            if (typeof p.always_on_top === "boolean" || typeof p.click_through === "boolean" || typeof p.visible === "boolean" || typeof p.hide_in_recordings === "boolean") {
-              (window as any).mondayDesktop?.setIslandOptions?.({
-                alwaysOnTop: p.always_on_top,
-                clickThrough: p.click_through,
-                visible: p.hide_top_capsule ? false : p.visible,
-                hideInRecordings: p.hide_in_recordings,
-              });
+            if (typeof p.hide_in_recordings === "boolean") {
+              (window as any).mondayDesktop?.setWindowPreferences?.({ hideInRecordings: p.hide_in_recordings });
             }
             if (typeof p.hide_side_handle_when_minimized === "boolean" || typeof p.hide_in_recordings === "boolean") {
               (window as any).mondayDesktop?.setSidePanelOptions?.({
@@ -408,6 +413,10 @@ export default function App() {
               }
               return [msg.payload, ...prev];
             });
+            if (msg.payload.state === "failed" && msg.payload.error_message) {
+              notchSeqRef.current += 1;
+              setNotchError({ text: String(msg.payload.error_message), seq: notchSeqRef.current });
+            }
             if (msg.payload.state === "completed") {
               mondayApi.listWorkspaceFiles().then(setFilesData).catch(() => {});
               if (mode === "workspace" && settings.proactive_enabled !== 0) {
@@ -427,6 +436,15 @@ export default function App() {
             setPartialTranscript("");
             setThinkingStep(null);
             setMessages((prev) => [...prev, msg.payload]);
+            if (msg.payload?.content) {
+              const txt = String(msg.payload.content);
+              notchSeqRef.current += 1;
+              if (/\b(couldn['’]t|could not|unable to|failed to)\b/i.test(txt)) {
+                setNotchError({ text: txt, seq: notchSeqRef.current });
+              } else {
+                setNotchReply({ text: txt, seq: notchSeqRef.current });
+              }
+            }
             if (!msg.payload?.speak) {
               mondayApi.state().then((s) => s?.voice && setVoice(s.voice)).catch(() => {});
             }
@@ -565,15 +583,28 @@ export default function App() {
     );
   }
 
-  if (mode === "island") {
-    const phase = speakingState.active ? "replying" : voice.voice_state === "listening" ? "listening"
-      : voice.voice_state === "understanding" ? "thinking" : voice.voice_state === "error" ? "error" : "idle";
-    const text = phase === "listening" ? partialTranscript
-      : phase === "error" ? micDaemonError || "Voice service unavailable."
-      : speakingState.text || lastAssistantMsg;
-    return <Capsule phase={phase} level={speakingState.active ? speakingLevel : audioLevel}
-      replying={phase !== "listening"} text={text || ""} hidden={Boolean(settings.hide_top_capsule)}
-      preview={pendingPreview} onResolve={resolvePreview} />;
+  if (mode === "island" || mode === "notch") {
+    const isErrState = voice.voice_state === "error";
+    return (
+      <TopNotch
+        voiceState={voice.voice_state}
+        audioLevel={audioLevel}
+        speakingLevel={speakingLevel}
+        partialTranscript={partialTranscript}
+        thinkingText={thinkingStep?.title || ""}
+        replyText={speakingState.active && speakingState.text ? speakingState.text : notchReply.text}
+        replySeq={notchReply.seq}
+        isSpeaking={speakingState.active}
+        errorText={isErrState ? (micDaemonError || "Voice service unavailable.") : notchError.text}
+        errorSeq={isErrState ? Math.max(1, notchError.seq) : notchError.seq}
+        shortcutAgent={String(settings.shortcut_agent || "LeftCtrl+LeftAlt")}
+        hidden={Boolean(settings.hide_top_notch ?? settings.hide_top_capsule)}
+        reducedMotion={prefersReducedMotion(settings)}
+        preview={pendingPreview}
+        onSendCommand={(cmd) => sendCommand(cmd, "island")}
+        onResolvePreview={resolvePreview}
+      />
+    );
   }
 
   if (mode === "compact") {
@@ -1444,31 +1475,7 @@ export default function App() {
                     </div>
                   )}
 
-                  {showSettingGroup("island position size top bottom left right auto hide always on top click through") && (
-                    <div className="card" style={{ display: "flex", flexDirection: "column", gap: 12 }}>
-                      <h3 style={{ marginTop: 0, fontSize: 15, fontWeight: 600 }}>Floating Island Customization</h3>
-                      <label style={{ fontSize: 12.5, color: "var(--text-secondary)" }}>
-                        Island Dock Position
-                        <select className="input" value={settings.island_position || "top"} onChange={(e) => patchAndApply({ island_position: e.target.value })} style={{ marginTop: 4 }}>
-                          <option value="top">Top Center</option>
-                          <option value="bottom">Bottom Center</option>
-                          <option value="left">Top Left</option>
-                          <option value="right">Top Right</option>
-                        </select>
-                      </label>
-                      <label style={{ fontSize: 12.5, color: "var(--text-secondary)" }}>
-                        Island Size
-                        <select className="input" value={settings.island_size || "medium"} onChange={(e) => patchAndApply({ island_size: e.target.value })} style={{ marginTop: 4 }}>
-                          <option value="compact">Compact</option>
-                          <option value="medium">Medium</option>
-                          <option value="large">Large</option>
-                        </select>
-                      </label>
-                      <ToggleSwitch checked={Boolean(settings.island_always_on_top ?? 1)} onChange={(v) => patchAndApply({ island_always_on_top: v })} label="Always on top of windows" />
-                      <ToggleSwitch checked={Boolean(settings.island_auto_hide)} onChange={(v) => patchAndApply({ island_auto_hide: v })} label="Auto-collapse after completion" />
-                      <ToggleSwitch checked={Boolean(settings.island_click_through)} onChange={(v) => patchAndApply({ island_click_through: v })} label="Click-through overlay mode" />
-                    </div>
-                  )}
+                  {/* Legacy Floating Island positioning/sizing replaced by Top Notch at top edge (y=0) */}
 
                   {showSettingGroup("personalization name style proactive notifications startup onboarding") && (
                     <div className="card" style={{ display: "flex", flexDirection: "column", gap: 12 }}>

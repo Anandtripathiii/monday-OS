@@ -3,12 +3,17 @@ const path = require("path");
 const { execFile, spawn } = require("child_process");
 const fs = require("fs");
 const { randomUUID } = require("node:crypto");
+
 const connectorChannel = randomUUID();
 let openingConnector = false;
+const HEADLESS_TEST = process.env.MONDAY_HEADLESS_TEST === "1";
+
+const NOTCH_CANVAS_WIDTH = 680;
+const NOTCH_CANVAS_HEIGHT = 236;
 
 let mainWindow = null;
 let compactWindow = null;
-let islandWindow = null;
+let notchWindow = null;
 let sidePanelWindow = null;
 let sidePanelExpanded = false;
 let mainWindowCloseToTray = true;
@@ -16,41 +21,11 @@ let mainDragState = null;
 let tray = null;
 let backendProc = null;
 let isQuitting = false;
-let islandAnchorCenterX = null;
-let islandTopY = null;
 
-function getIslandPosFile() {
-  return path.join(app.getPath("userData"), "island-pos.json");
-}
-
-function loadSavedIslandPos() {
-  try {
-    const f = getIslandPosFile();
-    if (fs.existsSync(f)) {
-      const data = JSON.parse(fs.readFileSync(f, "utf-8"));
-      if (typeof data.centerX === "number" && typeof data.topY === "number") {
-        islandAnchorCenterX = data.centerX;
-        islandTopY = data.topY;
-      }
-    }
-  } catch {
-    // ignore
-  }
-}
-
-function saveIslandPos() {
-  try {
-    if (islandAnchorCenterX !== null && islandTopY !== null) {
-      fs.writeFileSync(
-        getIslandPosFile(),
-        JSON.stringify({ centerX: islandAnchorCenterX, topY: islandTopY }),
-        "utf-8"
-      );
-    }
-  } catch {
-    // ignore
-  }
-}
+let notchPrefHidden = false;
+let notchFullscreenHidden = false;
+let notchManualHidden = false;
+let notchActiveMonitor = null;
 
 const BACKEND_PORT = process.env.MONDAY_PORT || "8765";
 const BACKEND_URL = `http://127.0.0.1:${BACKEND_PORT}`;
@@ -123,10 +98,35 @@ function getAppUrl(mode = "workspace") {
   return `file://${indexFile}?mode=${mode}`;
 }
 
+function snapDip(val) {
+  return Math.max(44, Math.round(val / 4) * 4);
+}
+
+function clampWindowToScreen(x, y, width, height) {
+  const probePoint = {
+    x: Math.round(x + width / 2),
+    y: Math.round(y + height / 2),
+  };
+  const targetDisplay = screen.getDisplayNearestPoint(probePoint).workArea;
+  const minX = Math.ceil((targetDisplay.x + 4) / 4) * 4;
+  const minY = Math.ceil((targetDisplay.y + 4) / 4) * 4;
+  const maxX = Math.max(minX, Math.floor((targetDisplay.x + targetDisplay.width - width - 4) / 4) * 4);
+  const maxY = Math.max(minY, Math.floor((targetDisplay.y + targetDisplay.height - height - 4) / 4) * 4);
+  const snappedX = Math.round(x / 4) * 4;
+  const snappedY = Math.round(y / 4) * 4;
+  return {
+    x: Math.max(minX, Math.min(snappedX, maxX)),
+    y: Math.max(minY, Math.min(snappedY, maxY)),
+    display: targetDisplay,
+  };
+}
+
 function createWorkspaceWindow() {
   if (mainWindow && !mainWindow.isDestroyed()) {
-    mainWindow.show();
-    mainWindow.focus();
+    if (!HEADLESS_TEST) {
+      mainWindow.show();
+      mainWindow.focus();
+    }
     return;
   }
 
@@ -138,6 +138,7 @@ function createWorkspaceWindow() {
     height: initH,
     minWidth: 740,
     minHeight: 500,
+    show: !HEADLESS_TEST,
     frame: false,
     titleBarStyle: "hidden",
     title: "MONDAY",
@@ -148,20 +149,20 @@ function createWorkspaceWindow() {
       preload: path.join(__dirname, "preload.cjs"),
       contextIsolation: true,
       nodeIntegration: false,
+      backgroundThrottling: false,
     },
   });
 
   mainWindow.loadURL(getAppUrl("workspace"));
 
-  // Respect Close-to-Tray preference (or quit cleanly when turned off)
   mainWindow.on("close", (e) => {
     if (!isQuitting && mainWindowCloseToTray) {
       e.preventDefault();
       mainWindow.hide();
-      if (Notification.isSupported()) {
+      if (!HEADLESS_TEST && Notification.isSupported()) {
         new Notification({
           title: "MONDAY is still running in the background",
-          body: "Use the top Voice Bar or press Ctrl+Shift+M anytime.",
+          body: "Use the top Notch or press Ctrl+Shift+M anytime.",
         }).show();
       }
     } else if (!isQuitting && !mainWindowCloseToTray) {
@@ -195,7 +196,7 @@ function moveMainWindowDrag(totalDx, totalDy) {
     if (!startMainWindowDrag()) return;
   }
   const { width, height, startX, startY } = mainDragState;
-  const clamped = clampIslandToScreen(startX + Math.round(totalDx), startY + Math.round(totalDy), width, height);
+  const clamped = clampWindowToScreen(startX + Math.round(totalDx), startY + Math.round(totalDy), width, height);
   mainWindow.setBounds({ x: clamped.x, y: clamped.y, width, height }, false);
 }
 
@@ -205,221 +206,78 @@ function endMainWindowDrag() {
   mainDragState = null;
 }
 
-let islandSizePreset = "medium";
-let lastIslandMode = "compact";
-let islandLogicalBounds = { width: 244, height: 46 };
-let islandDragState = null;
-let pendingResizeDuringDrag = null;
-
-function clampIslandToScreen(x, y, width, height) {
-  const probePoint = {
-    x: Math.round(x + width / 2),
-    y: Math.round(y + height / 2),
-  };
-  const targetDisplay = screen.getDisplayNearestPoint(probePoint).workArea;
-  const minX = Math.ceil((targetDisplay.x + 4) / 4) * 4;
-  const minY = Math.ceil((targetDisplay.y + 4) / 4) * 4;
-  const maxX = Math.max(minX, Math.floor((targetDisplay.x + targetDisplay.width - width - 4) / 4) * 4);
-  const maxY = Math.max(minY, Math.floor((targetDisplay.y + targetDisplay.height - height - 4) / 4) * 4);
-  // Align x/y to 4-DIP boundaries so 125% and 150% Windows DPI scaling never introduce subpixel rounding growth
-  const snappedX = Math.round(x / 4) * 4;
-  const snappedY = Math.round(y / 4) * 4;
-  return {
-    x: Math.max(minX, Math.min(snappedX, maxX)),
-    y: Math.max(minY, Math.min(snappedY, maxY)),
-    display: targetDisplay,
-  };
-}
-
-function snapDip(val) {
-  return Math.max(44, Math.round(val / 4) * 4);
-}
-
-function getIslandDims(expanded = false, sizePreset = islandSizePreset, islandMode = undefined) {
-  const scale = sizePreset === "compact" ? 0.88 : sizePreset === "large" ? 1.12 : 1.0;
-  const mode = islandMode || (expanded ? "expanded" : "compact");
-  if (mode === "notification") {
-    return {
-      width: snapDip(376 * scale),
-      height: snapDip(84 * scale),
-    };
-  }
-  if (mode === "activity") {
-    return {
-      width: snapDip(380 * scale),
-      height: snapDip(104 * scale),
-    };
-  }
-  return {
-    width: snapDip((mode === "expanded" ? 468 : 244) * scale),
-    height: snapDip((mode === "expanded" ? 336 : 48) * scale),
-  };
-}
-
-function positionIsland(expanded = false, sizePreset = islandSizePreset, islandMode = undefined) {
-  if (!islandWindow || islandWindow.isDestroyed()) return;
-  if (sizePreset) islandSizePreset = sizePreset;
-  const mode = islandMode || (expanded ? "expanded" : "compact");
-  if (islandDragState && islandDragState.active) {
-    pendingResizeDuringDrag = { expanded, sizePreset: islandSizePreset, islandMode: mode };
-    return;
-  }
-  lastIslandMode = mode;
-  const display = screen.getPrimaryDisplay().workArea;
-  const { width, height } = getIslandDims(expanded, islandSizePreset, mode);
-  islandLogicalBounds = { width, height };
-  const centerX = islandAnchorCenterX ?? Math.round(display.x + display.width / 2);
-  const rawX = Math.round(centerX - width / 2);
-  const rawY = islandTopY ?? (display.y + 8);
-  const clamped = clampIslandToScreen(rawX, rawY, width, height);
-
-  islandWindow.setResizable(true);
-  islandWindow.setMinimumSize(188, 44);
-  islandWindow.setMaximumSize(1200, 900);
-  islandWindow.setBounds({ x: clamped.x, y: clamped.y, width, height }, false);
-  islandWindow.setResizable(false);
-}
-
-function setIslandPreset(position = "top", sizePreset = islandSizePreset) {
-  if (!islandWindow || islandWindow.isDestroyed()) return;
-  if (sizePreset) islandSizePreset = sizePreset;
-  const b = islandWindow.getBounds();
-  const targetDisplay = screen.getDisplayNearestPoint({ x: b.x + b.width / 2, y: b.y + b.height / 2 }).workArea;
-  const mode = lastIslandMode || (b.height > 150 ? "expanded" : b.height > 70 ? "activity" : "compact");
-  const { width, height } = getIslandDims(mode === "expanded", islandSizePreset, mode);
-  if (position === "bottom") {
-    islandAnchorCenterX = Math.round(targetDisplay.x + targetDisplay.width / 2);
-    islandTopY = Math.round(targetDisplay.y + targetDisplay.height - height - 10);
-  } else if (position === "left") {
-    islandAnchorCenterX = Math.round(targetDisplay.x + width / 2 + 12);
-    islandTopY = Math.round(targetDisplay.y + 12);
-  } else if (position === "right") {
-    islandAnchorCenterX = Math.round(targetDisplay.x + targetDisplay.width - width / 2 - 12);
-    islandTopY = Math.round(targetDisplay.y + 12);
-  } else if (position === "top" || position === "center") {
-    islandAnchorCenterX = Math.round(targetDisplay.x + targetDisplay.width / 2);
-    islandTopY = targetDisplay.y + 8;
-  }
-  saveIslandPos();
-  positionIsland(mode === "expanded", islandSizePreset, mode);
-}
-
-function startIslandDrag() {
-  if (!islandWindow || islandWindow.isDestroyed()) return null;
-  // Re-apply authoritative dimensions once before reading start coordinates so DPI alignment is settled.
-  const b0 = islandWindow.getBounds();
-  const fixedWidth = islandLogicalBounds.width || snapDip(b0.width);
-  const fixedHeight = islandLogicalBounds.height || snapDip(b0.height);
-  islandLogicalBounds = { width: fixedWidth, height: fixedHeight };
-  islandWindow.setResizable(true);
-  islandWindow.setMinimumSize(fixedWidth, fixedHeight);
-  islandWindow.setMaximumSize(fixedWidth, fixedHeight);
-  islandWindow.setBounds({ x: Math.round(b0.x), y: Math.round(b0.y), width: fixedWidth, height: fixedHeight }, false);
-  islandWindow.setResizable(false);
-  const settled = islandWindow.getBounds();
-  islandDragState = {
-    active: true,
-    startX: Math.round(settled.x),
-    startY: Math.round(settled.y),
-    accDx: 0,
-    accDy: 0,
-    width: fixedWidth,
-    height: fixedHeight,
-  };
-  return { x: islandDragState.startX, y: islandDragState.startY, width: fixedWidth, height: fixedHeight };
-}
-
-function applyDragCoordinates(targetX, targetY) {
-  if (!islandWindow || islandWindow.isDestroyed() || !islandDragState) return;
-  const { width, height } = islandDragState;
-  const clamped = clampIslandToScreen(targetX, targetY, width, height);
-  islandAnchorCenterX = Math.round(clamped.x + width / 2);
-  islandTopY = clamped.y;
-  islandWindow.setBounds({ x: clamped.x, y: clamped.y, width, height }, false);
-}
-
-function moveIslandDrag(totalDx, totalDy) {
-  if (!islandWindow || islandWindow.isDestroyed()) return;
-  if (!islandDragState || !islandDragState.active) {
-    startIslandDrag();
-  }
-  applyDragCoordinates(
-    islandDragState.startX + Math.round(totalDx),
-    islandDragState.startY + Math.round(totalDy)
-  );
-}
-
-function endIslandDrag() {
-  if (!islandDragState) return;
-  islandDragState.active = false;
-  islandDragState = null;
-  if (islandWindow && !islandWindow.isDestroyed()) {
-    islandWindow.setResizable(true);
-    islandWindow.setMinimumSize(190, 44);
-    islandWindow.setMaximumSize(1200, 900);
-    islandWindow.setResizable(false);
-  }
-  saveIslandPos();
-  if (pendingResizeDuringDrag) {
-    const p = pendingResizeDuringDrag;
-    pendingResizeDuringDrag = null;
-    positionIsland(p.expanded, p.sizePreset, p.islandMode);
-  }
-}
-
-function moveIslandBy(dx, dy) {
-  if (!islandWindow || islandWindow.isDestroyed()) return;
-  if (islandDragState && islandDragState.active) {
-    islandDragState.accDx += dx;
-    islandDragState.accDy += dy;
-    applyDragCoordinates(
-      islandDragState.startX + Math.round(islandDragState.accDx),
-      islandDragState.startY + Math.round(islandDragState.accDy)
-    );
-    return;
-  }
-  const b = islandWindow.getBounds();
-  const width = islandLogicalBounds.width || b.width;
-  const height = islandLogicalBounds.height || b.height;
-  const clamped = clampIslandToScreen(b.x + dx, b.y + dy, width, height);
-  islandAnchorCenterX = Math.round(clamped.x + width / 2);
-  islandTopY = clamped.y;
-  islandWindow.setBounds({ x: clamped.x, y: clamped.y, width, height }, false);
-  saveIslandPos();
-}
-
-function createIslandWindow() {
-  if (islandWindow && !islandWindow.isDestroyed()) {
-    if (islandWindow.isVisible()) {
-      islandWindow.hide();
-    } else {
-      islandWindow.showInactive();
+function resolveNotchDisplay() {
+  if (notchActiveMonitor && typeof notchActiveMonitor.width === "number" && notchActiveMonitor.width > 0) {
+    try {
+      const center = {
+        x: Math.round(notchActiveMonitor.x + notchActiveMonitor.width / 2),
+        y: Math.round(notchActiveMonitor.y + notchActiveMonitor.height / 2),
+      };
+      return screen.getDisplayNearestPoint(center);
+    } catch {
+      // fall back to cursor/primary below
     }
+  }
+  try {
+    return screen.getDisplayNearestPoint(screen.getCursorScreenPoint());
+  } catch {
+    return screen.getPrimaryDisplay();
+  }
+}
+
+function positionNotchWindow() {
+  if (!notchWindow || notchWindow.isDestroyed()) return;
+  const display = resolveNotchDisplay();
+  const bounds = display.bounds;
+  const width = Math.min(NOTCH_CANVAS_WIDTH, bounds.width);
+  const height = NOTCH_CANVAS_HEIGHT;
+  const x = Math.round(bounds.x + (bounds.width - width) / 2);
+  const y = bounds.y;
+  notchWindow.setBounds({ x, y, width, height }, false);
+}
+
+function syncNotchVisibility() {
+  if (!notchWindow || notchWindow.isDestroyed()) return;
+  const shouldHide = notchPrefHidden || notchFullscreenHidden || notchManualHidden;
+  if (shouldHide) {
+    if (notchWindow.isVisible()) notchWindow.hide();
+    return;
+  }
+  positionNotchWindow();
+  if (!HEADLESS_TEST && !notchWindow.isVisible()) {
+    notchWindow.showInactive();
+  }
+}
+
+function createNotchWindow() {
+  if (notchWindow && !notchWindow.isDestroyed()) {
+    notchManualHidden = notchWindow.isVisible();
+    syncNotchVisibility();
     return;
   }
 
-  loadSavedIslandPos();
-  const display = screen.getPrimaryDisplay().workArea;
-  const { width, height } = getIslandDims(false, islandSizePreset, "compact");
-  islandLogicalBounds = { width, height };
-  const centerX = islandAnchorCenterX ?? Math.round(display.x + display.width / 2);
-  const clamped = clampIslandToScreen(
-    Math.round(centerX - width / 2),
-    islandTopY ?? (display.y + 8),
-    width,
-    height
-  );
-  islandWindow = new BrowserWindow({
+  const display = resolveNotchDisplay();
+  const bounds = display.bounds;
+  const width = Math.min(NOTCH_CANVAS_WIDTH, bounds.width);
+  const height = NOTCH_CANVAS_HEIGHT;
+  const x = Math.round(bounds.x + (bounds.width - width) / 2);
+  const y = bounds.y;
+
+  notchWindow = new BrowserWindow({
     width,
     height,
-    minWidth: 190,
-    minHeight: 44,
-    x: clamped.x,
-    y: clamped.y,
+    minWidth: width,
+    minHeight: height,
+    maxWidth: width,
+    maxHeight: height,
+    x,
+    y,
+    show: !HEADLESS_TEST,
     frame: false,
     transparent: true,
     alwaysOnTop: true,
     resizable: false,
+    movable: false,
     skipTaskbar: true,
     hasShadow: false,
     focusable: false,
@@ -428,13 +286,20 @@ function createIslandWindow() {
       preload: path.join(__dirname, "preload.cjs"),
       contextIsolation: true,
       nodeIntegration: false,
+      backgroundThrottling: false,
     },
   });
 
-  islandWindow.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
-  islandWindow.setAlwaysOnTop(true, "screen-saver");
-  islandWindow.setBounds({ x: clamped.x, y: clamped.y, width, height }, false);
-  islandWindow.loadURL(getAppUrl("island"));
+  notchWindow.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
+  notchWindow.setAlwaysOnTop(true, "screen-saver");
+  notchWindow.setIgnoreMouseEvents(true, { forward: true });
+  notchWindow.setBounds({ x, y, width, height }, false);
+  notchWindow.loadURL(getAppUrl("island"));
+  if (!HEADLESS_TEST) {
+    notchWindow.once("ready-to-show", () => {
+      syncNotchVisibility();
+    });
+  }
 }
 
 function positionSidePanel(expanded = sidePanelExpanded) {
@@ -451,8 +316,10 @@ function positionSidePanel(expanded = sidePanelExpanded) {
   if (!wasExpanded) {
     const area = screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).workArea;
     sidePanelWindow.setBounds({
-      x: area.x + 12, y: area.y + 12,
-      width: 320, height: Math.max(80, area.height - 24),
+      x: area.x + 12,
+      y: area.y + 12,
+      width: 320,
+      height: Math.max(80, area.height - 24),
     }, false);
     sidePanelWindow.setFocusable(true);
     sidePanelWindow.show();
@@ -481,6 +348,7 @@ function createSidePanelWindow() {
       preload: path.join(__dirname, "preload.cjs"),
       contextIsolation: true,
       nodeIntegration: false,
+      backgroundThrottling: false,
     },
   });
   sidePanelWindow.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
@@ -506,6 +374,7 @@ function createCompactWindow() {
     height: 220,
     x: display.width - 420,
     y: display.height - 240,
+    show: !HEADLESS_TEST,
     frame: false,
     alwaysOnTop: true,
     resizable: false,
@@ -515,6 +384,7 @@ function createCompactWindow() {
       preload: path.join(__dirname, "preload.cjs"),
       contextIsolation: true,
       nodeIntegration: false,
+      backgroundThrottling: false,
     },
   });
 
@@ -522,13 +392,13 @@ function createCompactWindow() {
 }
 
 function triggerPushToTalk() {
-  if (!islandWindow || islandWindow.isDestroyed()) {
-    createIslandWindow();
+  notchManualHidden = false;
+  if (!notchWindow || notchWindow.isDestroyed()) {
+    createNotchWindow();
   } else {
-    islandWindow.show();
+    syncNotchVisibility();
   }
-  positionIsland(true);
-  islandWindow.webContents.send("monday:shortcut", { action: "ptt_activate" });
+  notchWindow?.webContents.send("monday:shortcut", { action: "ptt_activate" });
   if (mainWindow && !mainWindow.isDestroyed()) {
     mainWindow.webContents.send("monday:shortcut", { action: "ptt_activate" });
   }
@@ -548,7 +418,7 @@ function setupTray() {
   tray.setToolTip("MONDAY — Running in background (Ctrl+Shift+M)");
   const menu = Menu.buildFromTemplate([
     { label: "Open MONDAY Workspace", click: () => createWorkspaceWindow() },
-    { label: "Show / Hide Dynamic Island", click: () => createIslandWindow() },
+    { label: "Show / Hide Top Notch", click: () => createNotchWindow() },
     { label: "Toggle Compact Card", click: () => createCompactWindow() },
     { label: "Activate Voice (Ctrl+Shift+M)", click: () => triggerPushToTalk() },
     { type: "separator" },
@@ -577,15 +447,56 @@ function setupTray() {
 app.whenReady().then(() => {
   startBackendSidecar();
   createWorkspaceWindow();
-  createIslandWindow();
+  createNotchWindow();
   createSidePanelWindow();
-  setupTray();
+  if (!HEADLESS_TEST) {
+    setupTray();
+  }
+
+  for (const evt of ["display-metrics-changed", "display-added", "display-removed"]) {
+    screen.on(evt, () => positionNotchWindow());
+  }
 
   globalShortcut.register("CommandOrControl+Shift+M", () => triggerPushToTalk());
   globalShortcut.register("CommandOrControl+Shift+X", () => triggerEmergencyStop());
   if (!globalShortcut.register("Alt+`", () => positionSidePanel(!sidePanelExpanded))) {
     console.warn("[MONDAY] Could not register Alt+Backquote for History.");
   }
+
+  ipcMain.handle("monday:notch-interactive", (event, inside) => {
+    if (!notchWindow || notchWindow.isDestroyed() || event.sender !== notchWindow.webContents) return;
+    notchWindow.setIgnoreMouseEvents(!inside, { forward: true });
+  });
+
+  ipcMain.handle("monday:notch-focusable", (event, focusable) => {
+    if (!notchWindow || notchWindow.isDestroyed() || event.sender !== notchWindow.webContents) return;
+    const enable = Boolean(focusable);
+    notchWindow.setFocusable(enable);
+    if (enable) {
+      if (!HEADLESS_TEST) notchWindow.show();
+      notchWindow.focus();
+    } else if (notchWindow.isFocused()) {
+      notchWindow.blur();
+    }
+  });
+
+  ipcMain.handle("monday:notch-hidden", (_event, hidden) => {
+    notchPrefHidden = Boolean(hidden);
+    syncNotchVisibility();
+  });
+
+  ipcMain.handle("monday:notch-context", (_event, ctx) => {
+    if (!ctx || typeof ctx !== "object") return;
+    if (typeof ctx.fullscreen === "boolean") {
+      notchFullscreenHidden = ctx.fullscreen;
+    }
+    if (ctx.monitor && typeof ctx.monitor === "object") {
+      notchActiveMonitor = ctx.monitor;
+    }
+    syncNotchVisibility();
+  });
+
+  ipcMain.handle("monday:toggle-notch", async () => createNotchWindow());
 
   ipcMain.handle("monday:managed-connection", async (event, id, action) => {
     if (event.sender !== mainWindow?.webContents || event.senderFrame !== event.sender.mainFrame
@@ -617,6 +528,7 @@ app.whenReady().then(() => {
       if (action === "link") openingConnector = false;
     }
   });
+
   ipcMain.handle("monday:check-coding-cli-auth", (event, id) => {
     if (event.sender !== mainWindow?.webContents || event.senderFrame !== event.sender.mainFrame
         || process.platform !== "win32" || !process.env.SystemRoot) return "unavailable";
@@ -639,6 +551,7 @@ app.whenReady().then(() => {
       });
     });
   });
+
   ipcMain.handle("monday:check-coding-cli", (_event, id) => {
     const name = id === "codex" ? "codex" : id === "claude_code" ? "claude" : null;
     if (!name || process.platform !== "win32" || !process.env.SystemRoot) return "unavailable";
@@ -676,81 +589,6 @@ app.whenReady().then(() => {
 
   ipcMain.handle("monday:open-path", async (_e, targetPath) => shell.openPath(targetPath));
   ipcMain.handle("monday:toggle-compact", async () => createCompactWindow());
-  ipcMain.handle("monday:toggle-island", async () => createIslandWindow());
-  ipcMain.handle("monday:capsule-layout", (event, state) => {
-    if (!islandWindow || islandWindow.isDestroyed() || event.sender !== islandWindow.webContents) return;
-    const { active, interactive, hidden } = state;
-    if (hidden || (!active && mainWindow?.isFocused())) {
-      islandWindow.hide();
-      return;
-    }
-    const area = screen.getPrimaryDisplay().workArea;
-    const width = active ? Math.min(480, area.width) : 196;
-    islandWindow.setBounds({
-      x: area.x + Math.round((area.width - width) / 2), y: area.y + 24,
-      width, height: active ? 256 : 56,
-    }, false);
-    islandWindow.setFocusable(Boolean(interactive));
-    islandWindow.setIgnoreMouseEvents(!interactive, { forward: true });
-    if (!islandWindow.isVisible()) islandWindow.showInactive();
-  });
-
-  ipcMain.handle("monday:resize-island", async (_e, arg) => {
-    const expanded = typeof arg === "object" && arg !== null ? Boolean(arg.expanded) : Boolean(arg);
-    const sizePreset = typeof arg === "object" && arg !== null ? arg.sizePreset : undefined;
-    const islandMode = typeof arg === "object" && arg !== null ? arg.islandMode : undefined;
-    positionIsland(expanded, sizePreset, islandMode);
-    if (islandWindow && !islandWindow.isDestroyed()) {
-      islandWindow.setFocusable(Boolean(expanded));
-    }
-    return true;
-  });
-  ipcMain.handle("monday:island-preset", async (_e, { position, sizePreset }) => {
-    setIslandPreset(position || "top", sizePreset);
-    return true;
-  });
-  ipcMain.handle("monday:island-focusable", async (_e, focusable) => {
-    if (!islandWindow || islandWindow.isDestroyed()) return false;
-    islandWindow.setFocusable(Boolean(focusable));
-    if (focusable) {
-      islandWindow.focus();
-    }
-    return true;
-  });
-  ipcMain.handle("monday:island-options", async (_e, opts) => {
-    if (!islandWindow || islandWindow.isDestroyed()) return false;
-    if (typeof opts?.alwaysOnTop === "boolean") {
-      islandWindow.setAlwaysOnTop(opts.alwaysOnTop, opts.alwaysOnTop ? "screen-saver" : "normal");
-    }
-    if (typeof opts?.clickThrough === "boolean") {
-      islandWindow.setIgnoreMouseEvents(opts.clickThrough, { forward: true });
-    }
-    if (typeof opts?.hideInRecordings === "boolean") {
-      islandWindow.setContentProtection(opts.hideInRecordings);
-      if (sidePanelWindow && !sidePanelWindow.isDestroyed()) {
-        sidePanelWindow.setContentProtection(opts.hideInRecordings);
-      }
-    }
-    if (typeof opts?.visible === "boolean") {
-      opts.visible ? islandWindow.showInactive() : islandWindow.hide();
-    }
-    return true;
-  });
-  ipcMain.handle("monday:island-drag-start", async () => {
-    return startIslandDrag();
-  });
-  ipcMain.handle("monday:island-drag-move", async (_e, { totalDx, totalDy }) => {
-    moveIslandDrag(Number(totalDx) || 0, Number(totalDy) || 0);
-    return true;
-  });
-  ipcMain.handle("monday:island-drag-end", async () => {
-    endIslandDrag();
-    return true;
-  });
-  ipcMain.handle("monday:move-island-by", async (_e, { dx, dy }) => {
-    moveIslandBy(Number(dx) || 0, Number(dy) || 0);
-    return true;
-  });
   ipcMain.handle("monday:open-workspace", async () => createWorkspaceWindow());
   ipcMain.handle("monday:window-minimize", async () => {
     if (mainWindow && !mainWindow.isDestroyed()) mainWindow.minimize();
@@ -783,7 +621,7 @@ app.whenReady().then(() => {
       mainWindowCloseToTray = opts.closeToTray;
     }
     if (typeof opts?.hideInRecordings === "boolean") {
-      if (islandWindow && !islandWindow.isDestroyed()) islandWindow.setContentProtection(opts.hideInRecordings);
+      if (notchWindow && !notchWindow.isDestroyed()) notchWindow.setContentProtection(opts.hideInRecordings);
       if (sidePanelWindow && !sidePanelWindow.isDestroyed()) sidePanelWindow.setContentProtection(opts.hideInRecordings);
       if (mainWindow && !mainWindow.isDestroyed()) mainWindow.setContentProtection(opts.hideInRecordings);
     }
@@ -813,7 +651,7 @@ app.whenReady().then(() => {
   });
   ipcMain.handle("monday:get-auto-launch", async () => app.getLoginItemSettings().openAtLogin);
   ipcMain.handle("monday:notify", async (_e, { title, body }) => {
-    if (Notification.isSupported()) {
+    if (!HEADLESS_TEST && Notification.isSupported()) {
       new Notification({ title: title || "MONDAY", body: body || "" }).show();
     }
     return true;
@@ -821,7 +659,6 @@ app.whenReady().then(() => {
 });
 
 app.on("window-all-closed", (e) => {
-  // Keep running in system tray on Windows even if all windows are hidden
   if (!isQuitting) {
     e.preventDefault();
   }

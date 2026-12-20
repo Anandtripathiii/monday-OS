@@ -90,7 +90,7 @@ export const TopNotch: React.FC<TopNotchProps> = ({
 
   // Listen for single-tap Agent shortcut opening the notch typing box without expansion
   useEffect(() => {
-    const offShortcut = getRendererBridge()?.onShortcutAction?.((payload) => {
+    const handleAction = (payload: any) => {
       if (payload?.action === "agent_tap" || payload?.action === "notch_type") {
         clearShrinkTimers();
         setShowingReply(false);
@@ -101,8 +101,14 @@ export const TopNotch: React.FC<TopNotchProps> = ({
         setTypingOpen(false);
         setTypingText("");
       }
-    });
-    return () => offShortcut?.();
+    };
+    const offShortcut = getRendererBridge()?.onShortcutAction?.(handleAction);
+    const onWinEvt = (ev: Event) => handleAction((ev as CustomEvent).detail);
+    window.addEventListener("monday:notch-hotkey", onWinEvt);
+    return () => {
+      offShortcut?.();
+      window.removeEventListener("monday:notch-hotkey", onWinEvt);
+    };
   }, [clearShrinkTimers]);
 
   // Reply trigger: expands ONLY for spoken or text replies
