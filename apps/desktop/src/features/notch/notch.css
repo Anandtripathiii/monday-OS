@@ -18,14 +18,26 @@
   100% { opacity: 1; transform: translateY(0); filter: blur(0); color: #9A9CA3; }
 }
 
+.notch-row-1 .notch-orb {
+  translate: var(--notch-inset-x, 0px) 0;
+}
+
 .notch-orb-svg {
   transform-origin: center;
   will-change: transform;
 }
-.notch-orb[data-state="idle"][data-reduced="false"] .notch-orb-svg {
+.notch-orb[data-state="idle"][data-reduced="false"] .notch-row-1 .notch-orb {
+  translate: var(--notch-inset-x, 0px) 0;
+}
+
+.notch-orb-svg {
   animation: notchOrbSpinSlow 14s linear infinite, notchOrbBreathe 3.6s ease-in-out infinite;
 }
-.notch-orb[data-state="thinking"][data-reduced="false"] .notch-orb-svg {
+.notch-orb[data-state="thinking"][data-reduced="false"] .notch-row-1 .notch-orb {
+  translate: var(--notch-inset-x, 0px) 0;
+}
+
+.notch-orb-svg {
   animation: notchOrbSpinFast 1.1s linear infinite;
 }
 .notch-orb[data-state="error"][data-reduced="false"] {

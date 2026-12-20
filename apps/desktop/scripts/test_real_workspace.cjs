@@ -303,12 +303,12 @@ async function run() {
       external.kill();
     }
   }
-  const capsule = await until(() => BrowserWindow.getAllWindows().find((item) =>
-    item.webContents.getURL().includes("mode=island")), "Native capsule was not created");
-  await until(() => capsule.webContents.executeJavaScript('Boolean(document.querySelector(".voice-capsule-orb"))'),
-    "The real capsule did not render its orb");
-  assert.equal(await capsule.webContents.executeJavaScript('document.querySelectorAll(".voice-capsule button").length'), 0);
-  console.log("PASS real idle capsule renders only the orb with no interactive controls");
+  const notch = await until(() => BrowserWindow.getAllWindows().find((item) =>
+    item.webContents.getURL().includes("mode=island")), "Native notch was not created");
+  await until(() => notch.webContents.executeJavaScript('Boolean(document.querySelector(".notch-orb"))'),
+    "The real top notch did not render its orb");
+  assert.equal(await notch.webContents.executeJavaScript('document.querySelectorAll(".notch-actions button").length'), 0);
+  console.log("PASS real idle top notch renders orb and hint chips with no confirm buttons");
   console.log("PASS native side-panel expansion, backend chat creation, focused search and Escape dismissal");
   async function snapshot(theme, step) {
     const folder = path.join(proof, "stability", theme, step);

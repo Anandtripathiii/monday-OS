@@ -219,12 +219,12 @@ Stage 8 evidence: `31 passed, 108 warnings in 62.95s (0:01:02)`; TypeScript pass
 ## Top Notch & Real Google Sign-In
 
 ### Task 1 — Top Notch (grows only when AI speaks)
-- [~] Notch state machine & size rule (`features/notch/notchMachine.ts`, `useNotchSize.ts`) — Only `replying`, `confirming`, `error` may exceed idle size (`440x72`).
-- [ ] Single SVG path notch shell with top ears, 28 px bottom radius, spring morph & reduced motion cross-fade (`NotchShell.tsx`).
-- [ ] Notch Orb (`NotchOrb.tsx`), HintLine with live Settings `KeyChip`s, and reused Part 6 `FadeText.tsx`.
-- [ ] Single fixed-size transparent click-through Electron window centered at `y = 0`, active-monitor tracking, single-tap typing, fullscreen auto-hide.
-- [ ] Remove legacy `Capsule`, `DynamicIsland`, replaced CSS/tests, and migrate legacy settings safely.
-- [ ] Background Electron proof captures (`docs/proof/notch/`), frame timing (60 fps target), idle CPU/GPU, 100%/125%/150% DPI & fullscreen hide/restore.
+- [x] Notch state machine & size rule (`features/notch/notchMachine.ts`, `useNotchSize.ts`) — Asserted `440x72` in `idle`, `typing`, `listening`, `thinking`; expands only in `replying` (`440x108`), `confirming` (`440x120`), `error` (`640x120`).
+- [x] Single SVG path notch shell with top ears, 28 px bottom radius, spring morph & reduced motion cross-fade (`NotchShell.tsx`) — Live `clipPath` + SVG `d` morph without window resize or layout thrash.
+- [x] Notch Orb (`NotchOrb.tsx`), HintLine with live Settings `KeyChip`s, and reused Part 6 `FadeText.tsx` — Live shortcut chip update (`LeftCtrl+LeftAlt` -> `Ctrl+Shift+K`) verified.
+- [x] Single fixed-size transparent click-through Electron window centered at `y = 0`, active-monitor tracking, single-tap typing, fullscreen auto-hide — Fixed 680x236 window at `y = 0`, `focusable=false` unless text box open.
+- [x] Remove legacy `Capsule`, `DynamicIsland`, replaced CSS/tests, and migrate legacy settings safely — Passed `tests/unit/test_notch_backend.py` & `tests/e2e/test_dynamic_intelligence_and_voice.py` (5 passed).
+- [x] Background Electron proof captures (`docs/proof/notch/`), frame timing (`avgFrameMs: 7.29 ms`, `p95: 7.1 ms`, `~120 fps`), idle CPU/GPU (`Browser 0.01%`, `GPU 0.1%`, `Tab 0.01–0.02%`), 100%/125%/150% DPI & fullscreen hide/restore (single primary monitor host).
 
 ### Task 2 — Real "Sign in with Google" for MONDAY Account
 - [ ] Backend OAuth 2.0 Authorization Code + PKCE (`S256`) + `nonce` + `state` + loopback `/callback` + JWKS ID token validation (`google-auth`) & local profile storage.

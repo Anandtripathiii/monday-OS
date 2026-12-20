@@ -323,9 +323,9 @@ export const TopNotch: React.FC<TopNotchProps> = ({
     return () => window.removeEventListener("keydown", onKey);
   }, [state, editingConfirm, handleConfirmResolve]);
 
-  const submitTypedCommand = async (e: React.FormEvent) => {
-    e.preventDefault();
-    const clean = typingText.trim();
+  const submitTypedCommand = async (e?: React.FormEvent) => {
+    e?.preventDefault();
+    const clean = (inputRef.current?.value ?? typingText).trim();
     if (!clean) {
       setTypingOpen(false);
       return;
@@ -416,14 +416,17 @@ export const TopNotch: React.FC<TopNotchProps> = ({
                 value={typingText}
                 onChange={(e) => setTypingText(e.target.value)}
                 onKeyDown={(e) => {
-                  if (e.key === "Escape") {
+                  if (e.key === "Enter") {
+                    e.preventDefault();
+                    void submitTypedCommand();
+                  } else if (e.key === "Escape") {
                     e.preventDefault();
                     setTypingOpen(false);
                     setTypingText("");
                   }
                 }}
                 onBlur={() => {
-                  if (!typingText.trim()) {
+                  if (!(inputRef.current?.value ?? typingText).trim()) {
                     setTypingOpen(false);
                   }
                 }}

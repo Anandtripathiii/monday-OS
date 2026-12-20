@@ -35,18 +35,32 @@ export const NotchShell: React.FC<NotchShellProps> = ({
   children,
 }) => {
   const pathRef = useRef<SVGPathElement | null>(null);
+  const clipLayerRef = useRef<HTMLDivElement | null>(null);
   const contentBoxRef = useRef<HTMLDivElement | null>(null);
   const liveDimsRef = useRef({ width: NOTCH_IDLE_WIDTH, height: NOTCH_IDLE_HEIGHT });
+  const targetWidthRef = useRef(targetWidth);
+  targetWidthRef.current = targetWidth;
   const interactiveRef = useRef<boolean | null>(null);
 
   useEffect(() => {
+    const initD = buildNotchPath(NOTCH_IDLE_WIDTH, NOTCH_IDLE_HEIGHT);
     if (pathRef.current && !pathRef.current.getAttribute("d")) {
-      pathRef.current.setAttribute("d", buildNotchPath(NOTCH_IDLE_WIDTH, NOTCH_IDLE_HEIGHT));
+      pathRef.current.setAttribute("d", initD);
+    }
+    if (clipLayerRef.current && !clipLayerRef.current.style.clipPath) {
+      clipLayerRef.current.style.clipPath = `path("${initD}")`;
     }
     onFrameSize((w, h, pathD) => {
       liveDimsRef.current = { width: w, height: h };
       if (pathRef.current) {
         pathRef.current.setAttribute("d", pathD);
+      }
+      if (clipLayerRef.current) {
+        clipLayerRef.current.style.clipPath = `path("${pathD}")`;
+      }
+      if (contentBoxRef.current) {
+        const inset = Math.max(0, (targetWidthRef.current - w) / 2);
+        contentBoxRef.current.style.setProperty("--notch-inset-x", `${inset.toFixed(1)}px`);
       }
     });
   }, [onFrameSize]);
@@ -120,28 +134,38 @@ export const NotchShell: React.FC<NotchShellProps> = ({
       </svg>
 
       <div
-        ref={contentBoxRef}
-        className={`notch-content-layer ${reducedMotion ? "is-reduced" : ""}`}
-        data-notch-box="true"
+        ref={clipLayerRef}
         style={{
           position: "absolute",
-          top: 0,
-          left: "50%",
-          width: targetWidth,
-          height: targetHeight,
-          transform: "translateX(-50%)",
-          padding: "10px 18px 12px 14px",
-          display: "flex",
-          flexDirection: "column",
-          justifyContent: "space-between",
-          pointerEvents: "auto",
-          cursor: state === "idle" ? "pointer" : "default",
-          overflow: "hidden",
-          transition: reducedMotion ? "opacity 150ms ease" : undefined,
+          inset: 0,
+          pointerEvents: "none",
         }}
-        onClick={onNotchClick}
       >
-        {children}
+        <div
+          ref={contentBoxRef}
+          className={`notch-content-layer ${reducedMotion ? "is-reduced" : ""}`}
+          data-notch-box="true"
+          style={{
+            position: "absolute",
+            top: 0,
+            left: "50%",
+            width: targetWidth,
+            height: targetHeight,
+            transform: "translateX(-50%)",
+            padding: "10px 18px 12px 14px",
+            display: "flex",
+            flexDirection: "column",
+            justifyContent: "flex-start",
+            gap: 6,
+            pointerEvents: "auto",
+            cursor: state === "idle" ? "pointer" : "default",
+            overflow: "hidden",
+            transition: reducedMotion ? "opacity 150ms ease" : undefined,
+          }}
+          onClick={onNotchClick}
+        >
+          {children}
+        </div>
       </div>
     </div>
   );
