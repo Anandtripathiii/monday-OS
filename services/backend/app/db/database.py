@@ -329,6 +329,28 @@ CREATE TABLE IF NOT EXISTS usage_counters (
     agent_weekly_limit INTEGER NOT NULL DEFAULT 50,
     updated_at TEXT NOT NULL
 );
+
+CREATE TABLE IF NOT EXISTS account_profiles (
+    sub TEXT PRIMARY KEY,
+    name TEXT NOT NULL DEFAULT '',
+    email TEXT NOT NULL DEFAULT '',
+    picture_url TEXT NOT NULL DEFAULT '',
+    avatar_path TEXT NOT NULL DEFAULT '',
+    signed_in_at TEXT NOT NULL,
+    last_active_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS account_archives (
+    account_id TEXT PRIMARY KEY,
+    snapshot_json TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS connector_identity_map (
+    old_user_id TEXT PRIMARY KEY,
+    new_sub TEXT NOT NULL,
+    migrated_at TEXT NOT NULL
+);
 """
 
 
@@ -393,6 +415,8 @@ _PREF_MIGRATIONS = [
     ("first_name", "TEXT DEFAULT 'Anand'"),
     ("last_name", "TEXT DEFAULT ''"),
     ("account_email", "TEXT DEFAULT ''"),
+    ("active_account_sub", "TEXT DEFAULT ''"),
+    ("account_avatar_path", "TEXT DEFAULT ''"),
     ("typing_wpm", "INTEGER DEFAULT 42"),
     ("referral_code", "TEXT DEFAULT 'MONDAY-ANAND'"),
     ("selected_languages_json", "TEXT DEFAULT '[\"en\",\"hi\",\"hinglish\"]'"),
@@ -591,3 +615,225 @@ class Database:
             """,
             (utc_now_iso(), actor, action, resource, decision, json.dumps(details or {})),
         )
+
+    _ACCOUNT_TABLES = (
+        "conversations",
+        "messages",
+        "dictation_history",
+        "dictation_rules",
+        "memory_items",
+        "notes",
+        "reminders",
+        "user_tasks",
+        "calendar_events",
+        "expenses",
+        "notifications",
+        "tasks",
+    )
+
+    _GLOBAL_PREF_KEYS = {
+        "id",
+        "google_cal_client_id",
+        "google_cal_client_secret",
+        "active_account_sub",
+        "account_avatar_path",
+    }
+
+    def get_active_account(self) -> dict[str, Any] | None:
+        prefs = self.fetch_one("SELECT active_account_sub FROM users_preferences WHERE id = 'default'") or {}
+        sub = str(prefs.get("active_account_sub") or "").strip()
+        if not sub:
+            return None
+        return self.fetch_one("SELECT * FROM account_profiles WHERE sub = ?", (sub,))
+
+    def _export_snapshot(self, conn: sqlite3.Connection) -> dict[str, Any]:
+        pref_row = conn.execute("SELECT * FROM users_preferences WHERE id = 'default'").fetchone()
+        prefs = {
+            k: pref_row[k]
+            for k in (pref_row.keys() if pref_row else ())
+            if k not in self._GLOBAL_PREF_KEYS
+        }
+        tables: dict[str, list[dict[str, Any]]] = {}
+        for tbl in self._ACCOUNT_TABLES:
+            rows = conn.execute(f"SELECT * FROM {tbl}").fetchall()
+            tables[tbl] = [dict(r) for r in rows]
+        usage = conn.execute("SELECT * FROM usage_counters WHERE id = 'weekly'").fetchone()
+        return {"prefs": prefs, "tables": tables, "usage": dict(usage) if usage else None}
+
+    def _clear_workspace_tables(self, conn: sqlite3.Connection, *, reset_prefs: bool = True, keep_cal_connected: bool = False) -> None:
+        for tbl in ("messages", "conversations", "dictation_history", "dictation_rules", "memory_items", "notes", "reminders", "user_tasks", "calendar_events", "expenses", "notifications", "tasks"):
+            conn.execute(f"DELETE FROM {tbl}")
+        now = utc_now_iso()
+        conn.execute(
+            "UPDATE usage_counters SET dictation_words = 0, dictation_sessions = 0, agent_runs = 0, updated_at = ? WHERE id = 'weekly'",
+            (now,),
+        )
+        if reset_prefs:
+            existing_cal_cid = ""
+            existing_cal_sec = ""
+            existing_cal_email = ""
+            existing_cal_conn = 0
+            if keep_cal_connected:
+                row = conn.execute("SELECT google_cal_client_id, google_cal_client_secret, google_cal_email, google_cal_connected FROM users_preferences WHERE id = 'default'").fetchone()
+                if row:
+                    existing_cal_cid = row["google_cal_client_id"] or ""
+                    existing_cal_sec = row["google_cal_client_secret"] or ""
+                    existing_cal_email = row["google_cal_email"] or ""
+                    existing_cal_conn = row["google_cal_connected"] or 0
+            conn.execute("DELETE FROM users_preferences WHERE id = 'default'")
+            conn.execute("INSERT INTO users_preferences (id, updated_at) VALUES ('default', ?)", (now,))
+            conn.execute(
+                "UPDATE users_preferences SET google_cal_client_id = ?, google_cal_client_secret = ?, google_cal_email = ?, google_cal_connected = ? WHERE id = 'default'",
+                (existing_cal_cid, existing_cal_sec, existing_cal_email, existing_cal_conn),
+            )
+
+    def _restore_snapshot(self, conn: sqlite3.Connection, snap: dict[str, Any]) -> None:
+        self._clear_workspace_tables(conn, reset_prefs=True)
+        prefs = snap.get("prefs") or {}
+        if prefs:
+            cols = {r["name"] for r in conn.execute("PRAGMA table_info(users_preferences)").fetchall()}
+            valid = {k: v for k, v in prefs.items() if k in cols and k not in self._GLOBAL_PREF_KEYS}
+            if valid:
+                assigns = ", ".join(f"{k} = ?" for k in valid)
+                conn.execute(f"UPDATE users_preferences SET {assigns} WHERE id = 'default'", tuple(valid.values()))
+        tables = snap.get("tables") or {}
+        # Restore conversations before messages due to foreign keys
+        ordered = [t for t in self._ACCOUNT_TABLES]
+        for tbl in ordered:
+            rows = tables.get(tbl) or []
+            for row in rows:
+                if not row:
+                    continue
+                keys = list(row.keys())
+                placeholders = ", ".join("?" for _ in keys)
+                conn.execute(f"INSERT OR REPLACE INTO {tbl} ({', '.join(keys)}) VALUES ({placeholders})", tuple(row[k] for k in keys))
+        usage = snap.get("usage")
+        if usage:
+            conn.execute(
+                "UPDATE usage_counters SET dictation_words = ?, dictation_sessions = ?, agent_runs = ?, updated_at = ? WHERE id = 'weekly'",
+                (usage.get("dictation_words", 0), usage.get("dictation_sessions", 0), usage.get("agent_runs", 0), utc_now_iso()),
+            )
+
+    def switch_to_google_profile(
+        self,
+        *,
+        sub: str,
+        name: str,
+        email: str,
+        picture_url: str = "",
+        avatar_path: str = "",
+    ) -> dict[str, Any]:
+        """Activate a Google account profile while isolating chats, history, and settings per account."""
+        now = utc_now_iso()
+        parts = [p for p in (name or "").strip().split() if p]
+        first_name = parts[0] if parts else (email.split("@")[0] if email else "User")
+        last_name = " ".join(parts[1:]) if len(parts) > 1 else ""
+        display_name = (name or "").strip() or first_name
+
+        with self.connection() as conn:
+            cur_row = conn.execute("SELECT active_account_sub, onboarding_completed, onboarding_step FROM users_preferences WHERE id = 'default'").fetchone()
+            cur_sub = str(cur_row["active_account_sub"] if cur_row else "" or "").strip()
+
+            if cur_sub and cur_sub != sub:
+                # Save outgoing Google account state, then load or initialize target sub state cleanly
+                snap_out = self._export_snapshot(conn)
+                conn.execute(
+                    "INSERT OR REPLACE INTO account_archives (account_id, snapshot_json, updated_at) VALUES (?, ?, ?)",
+                    (cur_sub, json.dumps(snap_out), now),
+                )
+                target_arc = conn.execute("SELECT snapshot_json FROM account_archives WHERE account_id = ?", (sub,)).fetchone()
+                if target_arc:
+                    self._restore_snapshot(conn, json.loads(target_arc["snapshot_json"]))
+                else:
+                    self._clear_workspace_tables(conn, reset_prefs=True)
+            elif not cur_sub:
+                # Coming from signed-out state: save 'local' snapshot, then restore sub's archive if returning user
+                target_arc = conn.execute("SELECT snapshot_json FROM account_archives WHERE account_id = ?", (sub,)).fetchone()
+                other_profiles = conn.execute("SELECT COUNT(*) AS cnt FROM account_profiles WHERE sub != ?", (sub,)).fetchone()["cnt"]
+                if target_arc:
+                    local_snap = self._export_snapshot(conn)
+                    conn.execute(
+                        "INSERT OR REPLACE INTO account_archives (account_id, snapshot_json, updated_at) VALUES ('local', ?, ?)",
+                        (json.dumps(local_snap), now),
+                    )
+                    self._restore_snapshot(conn, json.loads(target_arc["snapshot_json"]))
+                elif other_profiles > 0:
+                    # Another Google account used this PC previously -> keep new account completely isolated
+                    self._clear_workspace_tables(conn, reset_prefs=True)
+
+            existing_prof = conn.execute("SELECT signed_in_at FROM account_profiles WHERE sub = ?", (sub,)).fetchone()
+            signed_in_at = existing_prof["signed_in_at"] if existing_prof else now
+            conn.execute(
+                """
+                INSERT OR REPLACE INTO account_profiles (sub, name, email, picture_url, avatar_path, signed_in_at, last_active_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?)
+                """,
+                (sub, display_name, email, picture_url, avatar_path, signed_in_at, now),
+            )
+            conn.execute(
+                """
+                UPDATE users_preferences
+                SET active_account_sub = ?, first_name = ?, last_name = ?, display_name = ?, account_email = ?, account_avatar_path = ?, updated_at = ?
+                WHERE id = 'default'
+                """,
+                (sub, first_name, last_name, display_name, email, avatar_path, now),
+            )
+            prof = conn.execute("SELECT * FROM account_profiles WHERE sub = ?", (sub,)).fetchone()
+            return dict(prof) if prof else {}
+
+    def sign_out_profile(self, *, disconnect_apps: bool = True) -> None:
+        now = utc_now_iso()
+        with self.connection() as conn:
+            cur_row = conn.execute("SELECT active_account_sub FROM users_preferences WHERE id = 'default'").fetchone()
+            cur_sub = str(cur_row["active_account_sub"] if cur_row else "" or "").strip()
+            if cur_sub:
+                snap = self._export_snapshot(conn)
+                conn.execute(
+                    "INSERT OR REPLACE INTO account_archives (account_id, snapshot_json, updated_at) VALUES (?, ?, ?)",
+                    (cur_sub, json.dumps(snap), now),
+                )
+            self._clear_workspace_tables(conn, reset_prefs=True, keep_cal_connected=not disconnect_apps)
+            if disconnect_apps:
+                conn.execute("UPDATE app_integrations SET connected = 0, updated_at = ?", (now,))
+            conn.execute(
+                "UPDATE users_preferences SET active_account_sub = '', account_email = '', account_avatar_path = '', updated_at = ? WHERE id = 'default'",
+                (now,),
+            )
+
+    def delete_active_account_data(self) -> str | None:
+        now = utc_now_iso()
+        avatar_to_remove: str | None = None
+        with self.connection() as conn:
+            cur_row = conn.execute("SELECT active_account_sub, account_avatar_path FROM users_preferences WHERE id = 'default'").fetchone()
+            cur_sub = str(cur_row["active_account_sub"] if cur_row else "" or "").strip()
+            if cur_row and cur_row["account_avatar_path"]:
+                avatar_to_remove = str(cur_row["account_avatar_path"])
+            if cur_sub:
+                conn.execute("DELETE FROM account_archives WHERE account_id = ?", (cur_sub,))
+                conn.execute("DELETE FROM account_profiles WHERE sub = ?", (cur_sub,))
+                conn.execute("DELETE FROM connector_identity_map WHERE new_sub = ?", (cur_sub,))
+            self._clear_workspace_tables(conn, reset_prefs=True, keep_cal_connected=False)
+            conn.execute("UPDATE app_integrations SET connected = 0, updated_at = ?", (now,))
+            conn.execute(
+                "UPDATE users_preferences SET onboarding_completed = 0, onboarding_step = 1, active_account_sub = '', account_email = '', account_avatar_path = '', google_cal_connected = 0, updated_at = ? WHERE id = 'default'",
+                (now,),
+            )
+        return avatar_to_remove
+
+    def record_connector_identity_migration(self, old_user_id: str, new_sub: str) -> None:
+        if not old_user_id or not new_sub or old_user_id == new_sub:
+            return
+        with self.connection() as conn:
+            conn.execute(
+                "INSERT OR IGNORE INTO connector_identity_map (old_user_id, new_sub, migrated_at) VALUES (?, ?, ?)",
+                (old_user_id, new_sub, utc_now_iso()),
+            )
+
+    def resolve_connector_user_ids(self, current_sub: str) -> list[str]:
+        if not current_sub:
+            return []
+        rows = self.fetch_all(
+            "SELECT old_user_id FROM connector_identity_map WHERE new_sub = ?",
+            (current_sub,),
+        )
+        return [current_sub] + [str(r["old_user_id"]) for r in rows]
