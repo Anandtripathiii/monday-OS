@@ -215,3 +215,22 @@ Stage 8 evidence: `31 passed, 108 warnings in 62.95s (0:01:02)`; TypeScript pass
 - [!] Clean Windows verification needs a disposable Windows instance. No Windows Sandbox executable or VM management CLI was available on this machine. The unsigned installer archive integrity check remains the latest package evidence.
 - [!] Live component mic-to-paste measurement did not complete. Automatic review rejected an immediate microphone-start command because it could capture ambient audio before a ready cue. A safer editor opened with the microphone off and required a personal Start click for a bounded 15-second capture. It closed or timed out without observing the agreed phrase pasted. No latency was reported. This attempted test exercised the intended capture/Whisper/native-paste components directly and did not validate the normal dictation shortcut.
 - [!] Normal hotkey mic-to-paste also needs an implementation fix. The current backend starts listening on the Dictation hotkey but sends recognized text to the command orchestrator. The native paste routine is reached through the separate dictation commit or paste-last APIs.
+
+## Top Notch & Real Google Sign-In
+
+### Task 1 — Top Notch (grows only when AI speaks)
+- [~] Notch state machine & size rule (`features/notch/notchMachine.ts`, `useNotchSize.ts`) — Only `replying`, `confirming`, `error` may exceed idle size (`440x72`).
+- [ ] Single SVG path notch shell with top ears, 28 px bottom radius, spring morph & reduced motion cross-fade (`NotchShell.tsx`).
+- [ ] Notch Orb (`NotchOrb.tsx`), HintLine with live Settings `KeyChip`s, and reused Part 6 `FadeText.tsx`.
+- [ ] Single fixed-size transparent click-through Electron window centered at `y = 0`, active-monitor tracking, single-tap typing, fullscreen auto-hide.
+- [ ] Remove legacy `Capsule`, `DynamicIsland`, replaced CSS/tests, and migrate legacy settings safely.
+- [ ] Background Electron proof captures (`docs/proof/notch/`), frame timing (60 fps target), idle CPU/GPU, 100%/125%/150% DPI & fullscreen hide/restore.
+
+### Task 2 — Real "Sign in with Google" for MONDAY Account
+- [ ] Backend OAuth 2.0 Authorization Code + PKCE (`S256`) + `nonce` + `state` + loopback `/callback` + JWKS ID token validation (`google-auth`) & local profile storage.
+- [ ] Client ID (`connectors/connectors.config.json`, gitignored) & secret (`Windows Credential Manager`) config, `docs/google-signin-setup.md`, and secret pre-commit check.
+- [ ] Official Google "Sign in with Google" button (light/dark, states, plain errors) in Onboarding & Settings > Account + Advanced Setup/Test log.
+- [ ] Per-account profile separation (`sub` as stable user id, connector migration, `login_hint`, sign-out disconnect prompt, confirmed delete).
+- [ ] Backend unit tests (PKCE, state, nonce, local RSA ID token verification cases, timeout, server shutdown) & masked Electron screenshots.
+- [!] Waiting for the user to complete one real sign-in.
+

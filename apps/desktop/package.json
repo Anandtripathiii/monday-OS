@@ -15,6 +15,7 @@
   },
   "dependencies": {
     "lucide-react": "^0.468.0",
+    "motion": "^15.0.3",
     "react": "^18.3.1",
     "react-dom": "^18.3.1"
   },
@@ -42,7 +43,13 @@
       {
         "from": "../../services/backend",
         "to": "backend",
-        "filter": ["**/*", "!**/__pycache__/**", "!data/**", "!**/.env", "!**/.env.*"]
+        "filter": [
+          "**/*",
+          "!**/__pycache__/**",
+          "!data/**",
+          "!**/.env",
+          "!**/.env.*"
+        ]
       },
       {
         "from": "../../packages/design-system",
@@ -54,7 +61,9 @@
       "target": [
         {
           "target": "nsis",
-          "arch": ["x64"]
+          "arch": [
+            "x64"
+          ]
         }
       ],
       "icon": "assets/icon.ico"
