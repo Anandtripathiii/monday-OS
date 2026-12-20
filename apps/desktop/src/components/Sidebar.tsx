@@ -15,6 +15,7 @@ const groups = [
 interface SidebarProps {
   tab: NavTab;
   name: string;
+  avatarUrl?: string;
   unread: number;
   onNavigate: (route: NavTab) => void;
   onSettings: (section: "general" | "account") => void;
@@ -22,7 +23,7 @@ interface SidebarProps {
   onStop: () => void;
 }
 
-export function Sidebar({ tab, name, unread, onNavigate, onSettings, onHelp, onStop }: SidebarProps) {
+export function Sidebar({ tab, name, avatarUrl, unread, onNavigate, onSettings, onHelp, onStop }: SidebarProps) {
   const [profileOpen, setProfileOpen] = useState(false);
   const [hovered, setHovered] = useState(false);
   const [keyboardOpen, setKeyboardOpen] = useState(false);
@@ -48,6 +49,8 @@ export function Sidebar({ tab, name, unread, onNavigate, onSettings, onHelp, onS
       window.clearTimeout(hoverTimer.current);
     };
   }, []);
+  const [avatarFailed, setAvatarFailed] = useState(false);
+  useEffect(() => { setAvatarFailed(false); }, [avatarUrl]);
   const initials = name.trim().split(/\s+/).slice(0, 2).map((word) => word[0]).join("").toUpperCase();
   function select(action: () => void) {
     setProfileOpen(false);
@@ -95,7 +98,19 @@ export function Sidebar({ tab, name, unread, onNavigate, onSettings, onHelp, onS
         )}
         <button className="nav-btn profile-trigger" aria-expanded={profileOpen} aria-label="Profile" title="Profile"
           onClick={() => setProfileOpen((value) => !value)}>
-          <span className="profile-avatar" aria-hidden>{initials || "M"}</span>
+          {avatarUrl && !avatarFailed ? (
+            <img
+              src={avatarUrl}
+              alt=""
+              width={26}
+              height={26}
+              className="profile-avatar"
+              style={{ objectFit: "cover" }}
+              onError={() => setAvatarFailed(true)}
+            />
+          ) : (
+            <span className="profile-avatar" aria-hidden>{initials || "M"}</span>
+          )}
           <span className="nav-label profile-name" title={name}>{name}</span>
           <ChevronDown size={14} className="nav-label profile-chevron" />
         </button>

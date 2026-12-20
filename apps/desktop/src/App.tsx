@@ -163,6 +163,7 @@ export default function App() {
   const [shortcutTestKeys, setShortcutTestKeys] = useState<Record<string, boolean>>({});
   const [insights, setInsights] = useState<any>(null);
   const [voices, setVoices] = useState<any[]>([]);
+  const [googleProfile, setGoogleProfile] = useState<any>(null);
   const [support, setSupport] = useState<"docs" | "feedback" | null>(null);
   const settingsReturn = useRef<NavTab>("home");
   const [settingsSubTab, setSettingsSubTab] = useState<"general" | "appearance" | "account">("general");
@@ -221,6 +222,7 @@ export default function App() {
       mondayApi.voiceDiagnostics().then(setDiagnostics).catch(() => {});
       mondayApi.getInsights().then(setInsights).catch(() => {});
       mondayApi.listVoices().then(setVoices).catch(() => {});
+      mondayApi.googleSignInStatus().then(setGoogleProfile).catch(() => {});
       setTasks(tks);
       setPermissions(perms);
       setPendingPerms(pend);
@@ -379,6 +381,9 @@ export default function App() {
             setMicDaemonError(msg.payload.error || null);
           } else if (msg.type === "settings_updated") {
             applyPrefsLocally(msg.payload);
+          } else if (msg.type === "google_signin_updated") {
+            setGoogleProfile(msg.payload);
+            void refreshAll();
           } else if (msg.type === "hotkey_event") {
             window.dispatchEvent(new CustomEvent("monday:notch-hotkey", { detail: msg.payload || {} }));
           } else if (msg.type === "notch_context") {
@@ -688,7 +693,11 @@ export default function App() {
     window.addEventListener("pointercancel", onUp);
   };
 
-  const userName = String(settings.first_name || settings.display_name || "Anand");
+  const userName = String(googleProfile?.profile?.name || settings.first_name || settings.display_name || "Anand");
+  const avatarUrl =
+    googleProfile?.signed_in && googleProfile?.profile?.has_avatar
+      ? mondayApi.accountAvatarUrl(googleProfile.profile.signed_in_at)
+      : undefined;
   const hourNow = new Date().getHours();
   const timeGreeting = hourNow < 12 ? "Good morning" : hourNow < 17 ? "Good afternoon" : "Good evening";
   const tutorials = [
@@ -732,6 +741,7 @@ export default function App() {
         <Sidebar
           tab={tab}
           name={userName}
+          avatarUrl={avatarUrl}
           unread={unreadNotifications}
           onNavigate={setTab}
           onSettings={(section) => {

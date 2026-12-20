@@ -12,6 +12,8 @@ import {
   VolumeX,
 } from "lucide-react";
 import { mondayApi } from "../services/api";
+import { GoogleSignInControl } from "../features/auth/GoogleSignInButton";
+import { GoogleSignInSetup } from "../features/auth/GoogleSignInSetup";
 
 interface Props {
   onComplete: () => void;
@@ -43,7 +45,7 @@ export const OnboardingModal: React.FC<Props> = ({ onComplete, shortcutTestKeys 
   const [langQuery, setLangQuery] = useState("");
   const [selectedLangs, setSelectedLangs] = useState<string[]>(["en", "hi", "hinglish"]);
   const [primaryLang, setPrimaryLang] = useState("en");
-  const [googleStatus, setGoogleStatus] = useState("");
+  const [showGoogleSetup, setShowGoogleSetup] = useState(false);
   const [micReady, setMicReady] = useState(false);
   const [typingReady, setTypingReady] = useState(false);
   const [micError, setMicError] = useState("");
@@ -280,31 +282,19 @@ export const OnboardingModal: React.FC<Props> = ({ onComplete, shortcutTestKeys 
           <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
             <h2 className="heading-title">Sign in with Google</h2>
             <p className="heading-sub" style={{ marginTop: 0 }}>
-              Sign in to authorize the configured Google Calendar connection.
+              Sign in with your Google account to create your MONDAY profile. Gmail, Calendar, Drive, and other connectors ask for their own permissions later.
             </p>
-            <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-              <button className="btn btn-primary" onClick={async () => {
-                try {
-                  const result = await mondayApi.connectGoogleCalendar();
-                  setGoogleStatus(result.started ? "Complete Google sign-in in your browser." : result.reason);
-                } catch (error) {
-                  setGoogleStatus(error instanceof Error ? error.message : "Sign-in could not start.");
+            <GoogleSignInControl
+              onOpenSetup={() => setShowGoogleSetup((v) => !v)}
+              onSignedIn={async (status) => {
+                if (status.profile?.name) {
+                  const parts = status.profile.name.trim().split(/\s+/);
+                  if (parts[0]) setFirstName(parts[0]);
+                  if (parts.length > 1) setLastName(parts.slice(1).join(" "));
                 }
-              }}>
-                <ExternalLink size={14} /> Open Google Sign-In in Browser
-              </button>
-              <button className="btn" onClick={async () => {
-                try {
-                  const result = await mondayApi.googleCalendarStatus();
-                  setGoogleStatus(result.connected
-                    ? `Google Calendar authorized${result.email ? ` for ${result.email}` : ""}.`
-                    : result.oauth_flow?.error || "Google Calendar authorization is incomplete.");
-                } catch {
-                  setGoogleStatus("Google Calendar status could not be checked.");
-                }
-              }}>Check sign-in</button>
-            </div>
-            {googleStatus && <p role="status">{googleStatus}</p>}
+              }}
+            />
+            {showGoogleSetup && <GoogleSignInSetup />}
           </div>
         )}
 

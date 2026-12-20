@@ -13,6 +13,8 @@ import {
   User,
 } from "lucide-react";
 import { MicCheck } from "../features/settings/MicCheck";
+import { GoogleSignInControl } from "../features/auth/GoogleSignInButton";
+import { GoogleSignInSetup } from "../features/auth/GoogleSignInSetup";
 import { mondayApi } from "../services/api";
 import { AnimatedHeading, ToggleSwitch } from "./GlassUI";
 
@@ -39,18 +41,32 @@ export const SettingsSuiteView: React.FC<Props> = ({
   const [email, setEmail] = useState(String(prefs?.account_email || ""));
   const [updateInfo, setUpdateInfo] = useState<any | null>(null);
   const [showWhatsNew, setShowWhatsNew] = useState(false);
+  const [confirmSignOut, setConfirmSignOut] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [deletePhrase, setDeletePhrase] = useState("");
   const [accountMsg, setAccountMsg] = useState("");
   const [routerStatus, setRouterStatus] = useState<any>(null);
   const [credStatus, setCredStatus] = useState<any>(null);
+  const [googleStatus, setGoogleStatus] = useState<any>(null);
 
   useEffect(() => {
     setSubTab(initialSubTab);
   }, [initialSubTab]);
 
   useEffect(() => {
-    mondayApi.getTunedRouterStatus().then(setRouterStatus).catch(() => {});
+    setFirstName(String(prefs?.first_name || "Anand"));
+    setLastName(String(prefs?.last_name || ""));
+    setEmail(String(prefs?.account_email || ""));
+  }, [prefs?.first_name, prefs?.last_name, prefs?.account_email]);
+
+  const reloadAuthStatus = () => {
     mondayApi.getCredentialStatus().then(setCredStatus).catch(() => {});
+    mondayApi.googleSignInStatus().then(setGoogleStatus).catch(() => {});
+  };
+
+  useEffect(() => {
+    mondayApi.getTunedRouterStatus().then(setRouterStatus).catch(() => {});
+    reloadAuthStatus();
   }, []);
 
   return (
@@ -69,7 +85,12 @@ export const SettingsSuiteView: React.FC<Props> = ({
         ))}
       </nav>
       <div className="settings-body">
-        {subTab === "advanced" && children}
+        {subTab === "advanced" && (
+          <>
+            <GoogleSignInSetup onStatusChanged={async () => { reloadAuthStatus(); await onRefresh(); }} />
+            {children}
+          </>
+        )}
       {subTab === "general" && (
         <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
           <div className="card" style={{ display: "flex", flexDirection: "column", gap: 10 }}>
@@ -293,23 +314,54 @@ export const SettingsSuiteView: React.FC<Props> = ({
         <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
           <div className="card" style={{ display: "flex", flexDirection: "column", gap: 12 }}>
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-              <div style={{ fontSize: 14, fontWeight: 600 }}>Profile & Version</div>
+              <div style={{ fontSize: 14, fontWeight: 600 }}>MONDAY Account &amp; Google Sign-In</div>
               <span className="mono badge">MONDAY v0.1.0</span>
             </div>
-            <div className="grid-3">
+
+            {googleStatus?.signed_in && googleStatus?.profile ? (
+              <div className="sub-tile" data-account-profile="true" style={{ display: "flex", alignItems: "center", gap: 12 }}>
+                {googleStatus.profile.has_avatar ? (
+                  <img
+                    src={mondayApi.accountAvatarUrl(googleStatus.profile.signed_in_at)}
+                    alt={googleStatus.profile.name}
+                    width={42}
+                    height={42}
+                    style={{ borderRadius: "50%", objectFit: "cover", flexShrink: 0 }}
+                  />
+                ) : (
+                  <div style={{ width: 42, height: 42, borderRadius: "50%", background: "var(--hover)", display: "grid", placeItems: "center", fontWeight: 600 }}>
+                    {(googleStatus.profile.name || "M").slice(0, 1).toUpperCase()}
+                  </div>
+                )}
+                <div style={{ flex: 1, minWidth: 0 }}>
+                  <div style={{ fontSize: 14, fontWeight: 600 }}>{googleStatus.profile.name}</div>
+                  <div style={{ fontSize: 12.5, color: "var(--text-secondary)" }}>{googleStatus.profile.email}</div>
+                  <div style={{ fontSize: 11.5, color: "var(--text-muted)" }}>Signed in with Google · profile isolated on this PC</div>
+                </div>
+              </div>
+            ) : (
+              <GoogleSignInControl
+                onOpenSetup={() => setSubTab("advanced")}
+                onSignedIn={async () => {
+                  reloadAuthStatus();
+                  await onRefresh();
+                }}
+              />
+            )}
+
+            <div className="grid-2">
               <input className="input" placeholder="First Name" value={firstName} onChange={(e) => setFirstName(e.target.value)} />
               <input className="input" placeholder="Last Name" value={lastName} onChange={(e) => setLastName(e.target.value)} />
-              <input className="input" placeholder="Account Email" value={email} onChange={(e) => setEmail(e.target.value)} />
             </div>
             <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
               <button
                 className="btn btn-primary"
                 onClick={async () => {
-                  await onPatchPrefs({ first_name: firstName, last_name: lastName, display_name: firstName, account_email: email });
+                  await onPatchPrefs({ first_name: firstName, last_name: lastName, display_name: firstName });
                   setAccountMsg("Profile details updated.");
                 }}
               >
-                <Check size={13} /> Save Profile
+                <Check size={13} /> Save Display Name
               </button>
               <button className="btn" onClick={() => setShowWhatsNew((s) => !s)}>
                 What&apos;s New
@@ -326,7 +378,7 @@ export const SettingsSuiteView: React.FC<Props> = ({
             </div>
             {credStatus && (
               <div style={{ fontSize: 12, color: "var(--text-secondary)" }}>
-                Auth Storage: <strong style={{ color: "var(--text)" }}>{credStatus.storage}</strong> · Google: {credStatus.google_signed_in ? credStatus.google_email : "Not signed in"} · Gmail: {credStatus.gmail_connected ? credStatus.gmail_email : "Off"} · Outlook: {credStatus.outlook_connected ? credStatus.outlook_email : "Off"}
+                Auth Storage: <strong style={{ color: "var(--text)" }}>{credStatus.storage}</strong> · Google Account: {credStatus.google_signed_in ? credStatus.google_email : "Not signed in"} · Gmail: {credStatus.gmail_connected ? credStatus.gmail_email : "Off"} · Outlook: {credStatus.outlook_connected ? credStatus.outlook_email : "Off"}
               </div>
             )}
             {updateInfo && (
@@ -336,46 +388,94 @@ export const SettingsSuiteView: React.FC<Props> = ({
             )}
             {showWhatsNew && (
               <div className="sub-tile" style={{ fontSize: 12.5 }}>
-                <strong>What&apos;s New in v0.1.0:</strong> Physical Top Notch, Left-Edge Alt+` Side Panel, Self-Correction Clean-up, and Fine-Tuned 4B/2B QLoRA Routing.
+                <strong>What&apos;s New in v0.1.0:</strong> Physical Top Notch, Real Google Sign-In (PKCE), Left-Edge Alt+` Side Panel, Self-Correction Clean-up, and Fine-Tuned 4B/2B QLoRA Routing.
               </div>
             )}
             {accountMsg && <div className="badge badge-accent">{accountMsg}</div>}
           </div>
 
-          <div className="card" style={{ display: "flex", gap: 10, alignItems: "center", justifyContent: "space-between", flexWrap: "wrap" }}>
-            <div>
-              <div style={{ fontSize: 14, fontWeight: 600 }}>Session & Account Data</div>
-              <div style={{ fontSize: 12, color: "var(--text-secondary)" }}>Sign out wipes stored Credential Manager tokens. Delete removes all local chats & history.</div>
-            </div>
-            <div style={{ display: "flex", gap: 8 }}>
-              <button
-                className="btn"
-                onClick={async () => {
-                  await mondayApi.signOutAccount();
-                  await onRefresh();
-                  setAccountMsg("Signed out and cleared Credential Manager tokens.");
-                }}
-              >
-                <LogOut size={13} /> Sign out
-              </button>
-              {!confirmDelete ? (
-                <button className="btn btn-danger" onClick={() => setConfirmDelete(true)}>
+          <div className="card" style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+            <div style={{ display: "flex", gap: 10, alignItems: "center", justifyContent: "space-between", flexWrap: "wrap" }}>
+              <div>
+                <div style={{ fontSize: 14, fontWeight: 600 }}>Session &amp; Account Data</div>
+                <div style={{ fontSize: 12, color: "var(--text-secondary)" }}>Sign out keeps or disconnects app connectors cleanly. Delete wipes all local chats &amp; profile data.</div>
+              </div>
+              <div style={{ display: "flex", gap: 8 }}>
+                <button className="btn" onClick={() => setConfirmSignOut((v) => !v)}>
+                  <LogOut size={13} /> Sign out
+                </button>
+                <button className="btn btn-danger" onClick={() => { setConfirmDelete((v) => !v); setDeletePhrase(""); }}>
                   <Trash2 size={13} /> Delete account
                 </button>
-              ) : (
-                <button
-                  className="btn btn-danger"
-                  onClick={async () => {
-                    await mondayApi.deleteAccount();
-                    setConfirmDelete(false);
-                    await onRefresh();
-                    setAccountMsg("Local account data and stored tokens wiped cleanly.");
-                  }}
-                >
-                  <AlertTriangle size={13} /> Confirm Wipe All Data
-                </button>
-              )}
+              </div>
             </div>
+
+            {confirmSignOut && (
+              <div className="sub-tile" data-signout-prompt="true" style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, flexWrap: "wrap" }}>
+                <span style={{ fontSize: 12.5, fontWeight: 500 }}>Sign out and disconnect apps?</span>
+                <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+                  <button
+                    className="btn btn-danger"
+                    onClick={async () => {
+                      await mondayApi.signOutAccount(true);
+                      setConfirmSignOut(false);
+                      reloadAuthStatus();
+                      await onRefresh();
+                      setAccountMsg("Signed out and disconnected app tokens.");
+                    }}
+                  >
+                    Yes, disconnect apps
+                  </button>
+                  <button
+                    className="btn"
+                    onClick={async () => {
+                      await mondayApi.signOutAccount(false);
+                      setConfirmSignOut(false);
+                      reloadAuthStatus();
+                      await onRefresh();
+                      setAccountMsg("Signed out cleanly (app connections preserved).");
+                    }}
+                  >
+                    No, only sign out
+                  </button>
+                  <button className="btn" onClick={() => setConfirmSignOut(false)}>Cancel</button>
+                </div>
+              </div>
+            )}
+
+            {confirmDelete && (
+              <div className="sub-tile" data-delete-prompt="true" style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+                <span style={{ fontSize: 12.5, color: "#FCA5A5" }}>
+                  Type <strong>DELETE</strong> below to remove all local chats, history, settings, and tokens for this account.
+                </span>
+                <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+                  <input
+                    className="input mono"
+                    style={{ maxWidth: 200 }}
+                    placeholder="Type DELETE"
+                    value={deletePhrase}
+                    onChange={(e) => setDeletePhrase(e.target.value)}
+                  />
+                  <button
+                    className="btn btn-danger"
+                    disabled={deletePhrase.trim() !== "DELETE"}
+                    onClick={async () => {
+                      await mondayApi.deleteAccount();
+                      setConfirmDelete(false);
+                      setDeletePhrase("");
+                      reloadAuthStatus();
+                      await onRefresh();
+                      setAccountMsg("Local account data and stored tokens wiped cleanly.");
+                    }}
+                  >
+                    <AlertTriangle size={13} /> Confirm Wipe All Data
+                  </button>
+                  <button className="btn" onClick={() => { setConfirmDelete(false); setDeletePhrase(""); }}>
+                    Cancel
+                  </button>
+                </div>
+              </div>
+            )}
           </div>
         </div>
       )}

@@ -294,10 +294,19 @@ export const mondayApi = {
     req<any>("/onboarding/sound", { method: "POST", body: JSON.stringify({ kind }) }),
   getOnboardingStatus: () => req<any>("/onboarding/status"),
   getCredentialStatus: () => req<any>("/account/credentials"),
+  googleSignInStatus: () => req<any>("/account/google/status"),
+  googleSignInConfig: () => req<any>("/account/google/config"),
+  saveGoogleSignInConfig: (payload: { client_id?: string; client_secret?: string }) =>
+    req<any>("/account/google/config", { method: "POST", body: JSON.stringify(payload) }),
+  startGoogleSignIn: () => req<any>("/account/google/start", { method: "POST" }),
+  reopenGoogleSignIn: () => req<any>("/account/google/reopen", { method: "POST" }),
+  cancelGoogleSignIn: () => req<any>("/account/google/cancel", { method: "POST" }),
+  accountAvatarUrl: (rev = "") => `${API_BASE}/account/avatar${rev ? `?v=${encodeURIComponent(rev)}` : ""}`,
   saveCredential: (payload: { provider: string; email?: string; access_token?: string; refresh_token?: string; scope?: string }) =>
     req<any>("/account/credentials", { method: "POST", body: JSON.stringify(payload) }),
   checkUpdates: () => req<any>("/account/check-updates", { method: "POST" }),
-  signOutAccount: () => req<any>("/account/sign-out", { method: "POST" }),
+  signOutAccount: (disconnect_apps = true) =>
+    req<any>("/account/sign-out", { method: "POST", body: JSON.stringify({ disconnect_apps }) }),
   deleteAccount: () => req<any>("/account", { method: "DELETE" }),
   getTunedRouterStatus: () => req<any>("/tuned-router/status"),
   startTunedRouter: (model_size: "4b" | "2b" = "4b") =>
