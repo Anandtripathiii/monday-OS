@@ -52,3 +52,5 @@ Thumbs.db
 /docs/proof/
 /fine_tuning/my_real_commands.txt
 **/connectors.config.json
+client_secret*.json
+*.pem
