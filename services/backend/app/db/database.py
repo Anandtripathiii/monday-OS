@@ -414,6 +414,7 @@ _PREF_MIGRATIONS = [
     ("pill_only_while_dictating", "INTEGER DEFAULT 0"),
     ("hide_side_handle_when_minimized", "INTEGER DEFAULT 0"),
     ("hide_top_capsule", "INTEGER DEFAULT 0"),
+    ("hide_top_notch", "INTEGER DEFAULT 0"),
     ("hide_in_recordings", "INTEGER DEFAULT 0"),
     ("capsule_style", "TEXT DEFAULT 'translucent'"),
     ("handle_style", "TEXT DEFAULT 'translucent'"),
@@ -480,6 +481,10 @@ class Database:
             for col_name, col_def in _PREF_MIGRATIONS:
                 if col_name not in existing_cols:
                     conn.execute(f"ALTER TABLE users_preferences ADD COLUMN {col_name} {col_def}")
+            if "hide_top_notch" not in existing_cols and "hide_top_capsule" in existing_cols:
+                conn.execute(
+                    "UPDATE users_preferences SET hide_top_notch = COALESCE(hide_top_capsule, 0) WHERE id = 'default'"
+                )
             now = utc_now_iso()
             existing = conn.execute("SELECT id FROM users_preferences WHERE id = 'default'").fetchone()
             if not existing:

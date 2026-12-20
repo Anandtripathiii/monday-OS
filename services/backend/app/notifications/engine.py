@@ -213,29 +213,8 @@ class NotificationIntelligenceService:
         if platform.system() != "Windows" or os.getenv("PYTEST_CURRENT_TEST"):
             return False
         try:
-            ps = (
-                "Add-Type @'\n"
-                "using System;\n"
-                "using System.Runtime.InteropServices;\n"
-                "public class FSCheck {\n"
-                "  [StructLayout(LayoutKind.Sequential)] public struct RECT { public int L; public int T; public int R; public int B; }\n"
-                "  [DllImport(\"user32.dll\")] public static extern IntPtr GetForegroundWindow();\n"
-                "  [DllImport(\"user32.dll\")] public static extern bool GetWindowRect(IntPtr h, out RECT r);\n"
-                "  [DllImport(\"user32.dll\")] public static extern int GetSystemMetrics(int n);\n"
-                "  [DllImport(\"user32.dll\")] public static extern uint GetWindowThreadProcessId(IntPtr h, out uint p);\n"
-                "}\n"
-                "'@\n"
-                "$h = [FSCheck]::GetForegroundWindow()\n"
-                "$r = New-Object FSCheck+RECT\n"
-                "[void][FSCheck]::GetWindowRect($h, [ref]$r)\n"
-                "$sw = [FSCheck]::GetSystemMetrics(0); $sh = [FSCheck]::GetSystemMetrics(1)\n"
-                "[uint32]$pidV = 0; [void][FSCheck]::GetWindowThreadProcessId($h, [ref]$pidV)\n"
-                "$pname = ''; try { $pname = (Get-Process -Id $pidV -ErrorAction Stop).ProcessName } catch {}\n"
-                "$full = ($r.L -le 2 -and $r.T -le 2 -and ($r.R - $r.L) -ge ($sw - 4) -and ($r.B - $r.T) -ge ($sh - 4) -and $pname -notmatch '^(explorer|monday|electron|SearchHost|ShellExperienceHost)$')\n"
-                "Write-Output $full"
-            )
-            res = subprocess.run(["powershell", "-NoProfile", "-Command", ps], capture_output=True, text=True, timeout=2.0)
-            return res.stdout.strip().lower() == "true"
+            from app.desktop.windows_native import get_foreground_fullscreen_and_monitor
+            return bool(get_foreground_fullscreen_and_monitor().get("fullscreen"))
         except Exception:
             return False
 

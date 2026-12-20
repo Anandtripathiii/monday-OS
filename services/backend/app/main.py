@@ -28,6 +28,7 @@ from app.desktop.windows_native import (
     MediaVolumeDucker,
     capture_selected_text,
     get_active_foreground_app,
+    get_foreground_fullscreen_and_monitor,
     inject_text_at_cursor,
 )
 from app.devices.manager import DeviceManager
@@ -192,6 +193,7 @@ class SettingsPatchRequest(BaseModel):
     pill_only_while_dictating: bool | None = None
     hide_side_handle_when_minimized: bool | None = None
     hide_top_capsule: bool | None = None
+    hide_top_notch: bool | None = None
     hide_in_recordings: bool | None = None
     capsule_style: str | None = None
     handle_style: str | None = None
@@ -499,6 +501,7 @@ def create_app(custom_settings: Settings | None = None) -> FastAPI:
     hotkey_monitor.on_hotkey_action = _on_hotkey_action
     hotkey_monitor.handsfree_doubletap_enabled = bool(prefs.get("shortcut_handsfree_doubletap", 1))
     hotkey_monitor.handsfree_space_enabled = bool(prefs.get("shortcut_handsfree_space", 1))
+    hotkey_monitor.set_shortcuts(str(prefs.get("shortcut_agent") or "LeftCtrl+LeftAlt"), str(prefs.get("shortcut_dictation") or "LeftCtrl+LeftShift"))
 
     @app.on_event("startup")
     async def on_startup() -> None:
@@ -632,6 +635,10 @@ def create_app(custom_settings: Settings | None = None) -> FastAPI:
             "local_llm_ready": ai_gateway.local_llm.is_ready,
             "voice_state": voice_machine.snapshot(),
         }
+
+    @app.get("/api/v1/desktop/notch-context")
+    def get_notch_context() -> dict[str, Any]:
+        return get_foreground_fullscreen_and_monitor()
 
     @app.get("/api/v1/apps/installed")
     async def list_installed_apps(refresh: bool = False) -> list[dict[str, Any]]:
@@ -1309,6 +1316,10 @@ def create_app(custom_settings: Settings | None = None) -> FastAPI:
         updates = req.model_dump(exclude_none=True)
         if not updates:
             return get_prefs()
+        if "hide_top_notch" in updates and "hide_top_capsule" not in updates:
+            updates["hide_top_capsule"] = updates["hide_top_notch"]
+        elif "hide_top_capsule" in updates and "hide_top_notch" not in updates:
+            updates["hide_top_notch"] = updates["hide_top_capsule"]
         fields = []
         vals: list[Any] = []
         for k, v in updates.items():
@@ -1346,12 +1357,16 @@ def create_app(custom_settings: Settings | None = None) -> FastAPI:
             hotkey_monitor.handsfree_doubletap_enabled = bool(updates["shortcut_handsfree_doubletap"])
         if "shortcut_handsfree_space" in updates:
             hotkey_monitor.handsfree_space_enabled = bool(updates["shortcut_handsfree_space"])
+        if "shortcut_agent" in updates or "shortcut_dictation" in updates:
+            cur_sc = db.fetch_one("SELECT shortcut_agent, shortcut_dictation FROM users_preferences WHERE id = 'default'") or {}
+            hotkey_monitor.set_shortcuts(str(cur_sc.get("shortcut_agent") or "LeftCtrl+LeftAlt"), str(cur_sc.get("shortcut_dictation") or "LeftCtrl+LeftShift"))
 
         full_prefs = get_prefs()
         await event_bus.emit("settings_updated", full_prefs)
         if any(
             k.startswith("island_")
             or k in (
+                "hide_top_notch",
                 "hide_top_capsule",
                 "hide_side_handle_when_minimized",
                 "pill_only_while_dictating",
@@ -1369,7 +1384,8 @@ def create_app(custom_settings: Settings | None = None) -> FastAPI:
                 "auto_hide": bool(full_prefs.get("island_auto_hide")),
                 "always_on_top": bool(full_prefs.get("island_always_on_top", 1)),
                 "click_through": bool(full_prefs.get("island_click_through")),
-                "hide_top_capsule": bool(full_prefs.get("hide_top_capsule", 0)),
+                "hide_top_notch": bool(full_prefs.get("hide_top_notch", full_prefs.get("hide_top_capsule", 0))),
+                "hide_top_capsule": bool(full_prefs.get("hide_top_notch", full_prefs.get("hide_top_capsule", 0))),
                 "hide_side_handle_when_minimized": bool(full_prefs.get("hide_side_handle_when_minimized", 0)),
                 "pill_only_while_dictating": bool(full_prefs.get("pill_only_while_dictating", 0)),
                 "hide_in_recordings": bool(full_prefs.get("hide_in_recordings", 0)),
