@@ -7,13 +7,14 @@ from urllib.parse import urlsplit
 from uuid import uuid4
 
 import httpx
-from fastapi import APIRouter, Header, HTTPException
+from fastapi import APIRouter, Header, HTTPException, Request
 
 from app.core.cred_store import read_secret, store_secret
 
 router = APIRouter(prefix="/api/v1/managed-connections")
 APPS = {"gmail", "google_calendar", "drive", "docs", "google_tasks", "outlook",
         "slack", "spotify", "notion", "linear", "jira", "x"}
+GOOGLE_APPS = {"gmail", "google_calendar", "drive", "docs", "google_tasks"}
 BASE = "https://backend.composio.dev/api/v3.1/connected_accounts"
 
 
@@ -56,18 +57,40 @@ def request(method: str, suffix: str, key: str, **kwargs) -> dict:
         raise HTTPException(502, "Unable to read the Composio response.") from None
 
 
-@router.post("/{app_id}/link")
-def create_link(app_id: str, x_monday_connector: str = Header(default="")) -> dict:
-    config, key = configuration(app_id, x_monday_connector)
-    user_id = read_secret("composio/user")
-    if not user_id:
-        user_id = str(uuid4())
-        if not store_secret("composio/user", user_id):
+def _resolve_user_identity(http_request: Request | None) -> tuple[str, list[str], str]:
+    """Use Google `sub` as stable user_id when signed in, migrating any prior local id cleanly."""
+    monday_state = getattr(getattr(http_request, "app", None), "state", None)
+    db = getattr(monday_state, "monday", {}).get("db") if monday_state and hasattr(monday_state, "monday") else None
+    stored_uid = (read_secret("composio/user") or "").strip()
+    if db is not None:
+        prof = db.get_active_account()
+        if prof and prof.get("sub"):
+            sub = str(prof["sub"])
+            if stored_uid and stored_uid != sub:
+                db.record_connector_identity_migration(stored_uid, sub)
+                store_secret("composio/user", sub, username=str(prof.get("email") or sub))
+            elif not stored_uid:
+                store_secret("composio/user", sub, username=str(prof.get("email") or sub))
+            allowed_ids = db.resolve_connector_user_ids(sub)
+            return sub, allowed_ids, str(prof.get("email") or "")
+    if not stored_uid:
+        stored_uid = str(uuid4())
+        if not store_secret("composio/user", stored_uid):
             raise HTTPException(500, "Unable to save the local Composio identity.")
+    return stored_uid, [stored_uid], ""
+
+
+@router.post("/{app_id}/link")
+def create_link(app_id: str, http_request: Request, x_monday_connector: str = Header(default="")) -> dict:
+    config, key = configuration(app_id, x_monday_connector)
+    user_id, _allowed_ids, login_hint = _resolve_user_identity(http_request)
     account_key = f"composio/account/{app_id}"
-    if read_secret(account_key) and connection_status(app_id, x_monday_connector)["status"] != "retryable":
+    if read_secret(account_key) and connection_status(app_id, http_request, x_monday_connector)["status"] != "retryable":
         raise HTTPException(409, "A connection is already saved. Check its status first.")
-    data = request("POST", "/link", key, json={"auth_config_id": config, "user_id": user_id})
+    link_body: dict[str, object] = {"auth_config_id": config, "user_id": user_id}
+    if app_id in GOOGLE_APPS and login_hint:
+        link_body["login_hint"] = login_hint
+    data = request("POST", "/link", key, json=link_body)
     url, account = data.get("redirect_url"), data.get("connected_account_id")
     try:
         link = urlsplit(url) if isinstance(url, str) else None
@@ -83,15 +106,15 @@ def create_link(app_id: str, x_monday_connector: str = Header(default="")) -> di
 
 
 @router.get("/{app_id}/status")
-def connection_status(app_id: str, x_monday_connector: str = Header(default="")) -> dict:
+def connection_status(app_id: str, http_request: Request, x_monday_connector: str = Header(default="")) -> dict:
     config, key = configuration(app_id, x_monday_connector)
     account = read_secret(f"composio/account/{app_id}")
-    user_id = read_secret("composio/user")
-    if not account or not user_id or not re.fullmatch(r"ca_[A-Za-z0-9_-]+", account):
+    _user_id, allowed_ids, _hint = _resolve_user_identity(http_request)
+    if not account or not allowed_ids or not re.fullmatch(r"ca_[A-Za-z0-9_-]+", account):
         return {"status": "not_started"}
     data = request("GET", f"/{account}", key)
     auth = data.get("auth_config")
-    if data.get("user_id") != user_id or not isinstance(auth, dict) or auth.get("id") != config:
+    if data.get("user_id") not in allowed_ids or not isinstance(auth, dict) or auth.get("id") != config:
         raise HTTPException(502, "The saved Composio account does not match this setup.")
     status = data.get("status")
     if status in {"FAILED", "EXPIRED"}:

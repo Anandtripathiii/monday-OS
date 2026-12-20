@@ -182,6 +182,9 @@ class GoogleCalendarSyncService:
             "prompt": "consent",
             "state": state,
         }
+        signed_in_email = str(p.get("account_email") or "").strip()
+        if signed_in_email:
+            params["login_hint"] = signed_in_email
         auth_url = f"{GOOGLE_AUTH_URL}?{urllib.parse.urlencode(params)}"
         self._oauth_status = {"state": "waiting_consent", "error": ""}
 

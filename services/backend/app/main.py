@@ -10,6 +10,7 @@ from typing import Any
 
 from fastapi import FastAPI, HTTPException, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 
 from app.ai.gateway import AIGateway
@@ -18,6 +19,7 @@ from app.ai.trainer import LoRAFineTuner
 from app.ai.tuned_router import TunedCommandRouter
 from app.ai.tuner import HumanTuningEngine
 from app.api.managed_connections import router as managed_connections_router
+from app.auth import GoogleSignInService
 from app.calendar import GoogleCalendarSyncService
 from app.core.config import Settings, get_settings
 from app.core.cred_store import read_json_secret, store_json_secret, wipe_all_known_secrets
@@ -320,6 +322,7 @@ def create_app(custom_settings: Settings | None = None) -> FastAPI:
         sensitivity=float(prefs.get("wake_sensitivity", 0.65)),
     )
     speech_service = SpeechService(voice_machine, event_bus=event_bus)
+    google_signin = GoogleSignInService(db=db, event_bus=event_bus, repo_root=settings.repo_root)
     calendar_service = GoogleCalendarSyncService(db=db, event_bus=event_bus)
     expense_manager = ExpenseManager(db=db, event_bus=event_bus)
     tuning_engine = HumanTuningEngine(db=db)
@@ -506,6 +509,7 @@ def create_app(custom_settings: Settings | None = None) -> FastAPI:
     @app.on_event("startup")
     async def on_startup() -> None:
         import asyncio
+        google_signin.set_event_loop(asyncio.get_running_loop())
         orchestrator.start_watchers()
         notif_service.start_watchers()
         if not os.getenv("PYTEST_CURRENT_TEST"):
@@ -523,6 +527,7 @@ def create_app(custom_settings: Settings | None = None) -> FastAPI:
 
     @app.on_event("shutdown")
     async def on_shutdown() -> None:
+        google_signin._stop_server_and_timer()
         ducker.restore()
         hotkey_monitor.stop()
         await tuned_router.stop()
@@ -545,6 +550,7 @@ def create_app(custom_settings: Settings | None = None) -> FastAPI:
         "speech_service": speech_service,
         "voice_daemon": voice_daemon,
         "notif_service": notif_service,
+        "google_signin": google_signin,
         "calendar_service": calendar_service,
         "expense_manager": expense_manager,
         "tuning_engine": tuning_engine,
@@ -1831,15 +1837,54 @@ def create_app(custom_settings: Settings | None = None) -> FastAPI:
             },
         }
 
+    @app.get("/api/v1/account/google/status")
+    def get_google_signin_status() -> dict[str, Any]:
+        return google_signin.get_status()
+
+    @app.get("/api/v1/account/google/config")
+    def get_google_signin_config() -> dict[str, Any]:
+        return google_signin.get_client_config()
+
+    @app.post("/api/v1/account/google/config")
+    def save_google_signin_config(payload: dict[str, Any]) -> dict[str, Any]:
+        cid = payload.get("client_id")
+        csec = payload.get("client_secret")
+        return google_signin.save_client_config(
+            client_id=str(cid) if cid is not None else None,
+            client_secret=str(csec) if csec is not None else None,
+        )
+
+    @app.post("/api/v1/account/google/start")
+    def start_google_signin() -> dict[str, Any]:
+        return google_signin.start_pkce_flow()
+
+    @app.post("/api/v1/account/google/reopen")
+    def reopen_google_signin() -> dict[str, Any]:
+        return google_signin.reopen_browser()
+
+    @app.post("/api/v1/account/google/cancel")
+    def cancel_google_signin() -> dict[str, Any]:
+        return google_signin.cancel_flow()
+
+    @app.get("/api/v1/account/avatar")
+    def get_account_avatar() -> FileResponse:
+        avatar = google_signin.get_avatar_path()
+        if not avatar:
+            raise HTTPException(status_code=404, detail="No cached avatar")
+        return FileResponse(str(avatar))
+
     @app.get("/api/v1/account/credentials")
     def get_credential_status() -> dict[str, Any]:
+        g_prof = db.get_active_account()
         g = read_json_secret("google_oauth") or {}
         gm = read_json_secret("gmail_oauth") or {}
         ol = read_json_secret("outlook_oauth") or {}
         return {
             "storage": "Windows Credential Manager",
-            "google_signed_in": bool(g),
-            "google_email": g.get("email", ""),
+            "google_signed_in": bool(g_prof or g),
+            "google_email": (g_prof or {}).get("email") or g.get("email", ""),
+            "google_sub": (g_prof or {}).get("sub", ""),
+            "google_name": (g_prof or {}).get("name", ""),
             "gmail_connected": bool(gm),
             "gmail_email": gm.get("email", ""),
             "outlook_connected": bool(ol),
@@ -1881,21 +1926,20 @@ def create_app(custom_settings: Settings | None = None) -> FastAPI:
         }
 
     @app.post("/api/v1/account/sign-out")
-    def sign_out_account() -> dict[str, Any]:
-        wiped = wipe_all_known_secrets()
-        db.execute("UPDATE app_integrations SET connected = 0, updated_at = ?", (utc_now_iso(),))
-        db.execute("UPDATE users_preferences SET account_email = '', google_cal_connected = 0, updated_at = ? WHERE id = 'default'", (utc_now_iso(),))
-        return {"signed_out": True, "credentials_wiped": wiped}
+    def sign_out_account(payload: dict[str, Any] | None = None) -> dict[str, Any]:
+        disconnect_apps = bool((payload or {}).get("disconnect_apps", True))
+        res = google_signin.sign_out(disconnect_apps=disconnect_apps)
+        wiped = wipe_all_known_secrets() if disconnect_apps else 0
+        if disconnect_apps:
+            db.execute("UPDATE users_preferences SET google_cal_connected = 0, updated_at = ? WHERE id = 'default'", (utc_now_iso(),))
+        return {"signed_out": True, "disconnected_apps": disconnect_apps, "credentials_wiped": wiped, **res}
 
     @app.delete("/api/v1/account")
     def delete_account_and_wipe_data() -> dict[str, Any]:
         wiped = wipe_all_known_secrets()
-        for tbl in ("dictation_history", "dictation_rules", "messages", "conversations", "notes", "reminders", "user_tasks", "calendar_events", "expenses", "notifications", "memory_items", "tasks", "audit_logs"):
-            db.execute(f"DELETE FROM {tbl}")
-        db.execute("UPDATE usage_counters SET dictation_words = 0, dictation_sessions = 0, agent_runs = 0, updated_at = ? WHERE id = 'weekly'", (utc_now_iso(),))
-        db.execute("UPDATE app_integrations SET connected = 0, updated_at = ?", (utc_now_iso(),))
-        db.execute("UPDATE users_preferences SET onboarding_completed = 0, onboarding_step = 1, account_email = '', google_cal_connected = 0, updated_at = ? WHERE id = 'default'", (utc_now_iso(),))
-        return {"deleted": True, "credentials_wiped": wiped}
+        res = google_signin.delete_account()
+        db.execute("DELETE FROM audit_logs")
+        return {"deleted": True, "credentials_wiped": wiped, **res}
 
     @app.get("/api/v1/tuned-router/status")
     def get_tuned_router_status() -> dict[str, Any]:
