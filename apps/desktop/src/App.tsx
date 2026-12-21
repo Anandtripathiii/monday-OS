@@ -430,7 +430,9 @@ export default function App() {
             (window as any).mondayDesktop?.updateNotchContext?.(msg.payload);
           } else if (msg.type === "island_control") {
             const p = msg.payload || {};
-            if (typeof p.hide_top_notch === "boolean" || typeof p.hide_top_capsule === "boolean") {
+            if (typeof p.top_notch_mode === "string") {
+              (window as any).mondayDesktop?.setNotchHidden?.(p.top_notch_mode === "hidden");
+            } else if (typeof p.hide_top_notch === "boolean" || typeof p.hide_top_capsule === "boolean") {
               (window as any).mondayDesktop?.setNotchHidden?.(Boolean(p.hide_top_notch ?? p.hide_top_capsule));
             }
             if (typeof p.hide_in_recordings === "boolean") {
@@ -643,7 +645,15 @@ export default function App() {
         errorText={isErrState ? (micDaemonError || "Voice service unavailable.") : notchError.text}
         errorSeq={isErrState ? Math.max(1, notchError.seq) : notchError.seq}
         shortcutAgent={String(settings.shortcut_agent || "LeftCtrl+LeftAlt")}
-        hidden={Boolean(settings.hide_top_notch ?? settings.hide_top_capsule)}
+        visibilityMode={
+          (settings.top_notch_mode as "hover" | "always" | "hidden") ||
+          (Boolean(settings.hide_top_notch ?? settings.hide_top_capsule) ? "hidden" : "hover")
+        }
+        hasUnread={unreadNotifications > 0}
+        hidden={
+          settings.top_notch_mode === "hidden" ||
+          Boolean(settings.hide_top_notch ?? settings.hide_top_capsule)
+        }
         reducedMotion={prefersReducedMotion(settings)}
         preview={pendingPreview}
         onSendCommand={(cmd) => sendCommand(cmd, "island")}

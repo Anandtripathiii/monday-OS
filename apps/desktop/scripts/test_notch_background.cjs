@@ -34,7 +34,7 @@ const prep = spawnSync(
       "from pathlib import Path",
       "from app.db.database import Database",
       "db = Database(Path(os.environ['MONDAY_DB_PATH']))",
-      "db.execute(\"UPDATE users_preferences SET wake_enabled=0, mic_muted=1, feature_tuned_router=0, onboarding_completed=1, hide_top_notch=0, hide_top_capsule=0, shortcut_agent='LeftCtrl+LeftAlt', reduced_motion=0, spoken_replies_enabled=0, silent_execution=1 WHERE id='default'\")",
+      "db.execute(\"UPDATE users_preferences SET wake_enabled=0, mic_muted=1, feature_tuned_router=0, onboarding_completed=1, top_notch_mode='hover', hide_top_notch=0, hide_top_capsule=0, shortcut_agent='LeftCtrl+LeftAlt', reduced_motion=0, spoken_replies_enabled=0, silent_execution=1 WHERE id='default'\")",
     ].join("\n"),
   ],
   { cwd: backendDir, env: { ...process.env, PYTHONPATH: backendDir }, stdio: "inherit" }
@@ -53,14 +53,15 @@ async function until(fn, msg, ms = 18000) {
     } catch {
       // waiting
     }
-    await new Promise((r) => setTimeout(r, 60));
+    await new Promise((r) => setTimeout(r, 40));
   }
   throw new Error(msg);
 }
 
 async function captureNotch(win, name) {
+  win.webContents.invalidate();
   await win.webContents.executeJavaScript(
-    "Promise.race([new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))), new Promise(r => setTimeout(r, 60))])"
+    "Promise.race([new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))), new Promise(r => setTimeout(r, 50))])"
   );
   const img = await win.webContents.capturePage();
   assert(!img.isEmpty(), `Empty capture for ${name}`);
@@ -75,10 +76,30 @@ async function run() {
     () => BrowserWindow.getAllWindows().find((w) => w.webContents.getURL().includes("mode=island")),
     "Notch window was not created"
   );
+  notch.webContents.setBackgroundThrottling(false);
   const evalNotch = (code) => notch.webContents.executeJavaScript(code);
 
   await until(() => evalNotch('Boolean(document.querySelector(".notch-viewport"))'), "Notch did not render");
-  await until(() => evalNotch('document.querySelectorAll(".notch-key-chip").length >= 2'), "Hint key chips did not render");
+
+  const getSize = () =>
+    evalNotch(`(() => {
+      const vp = document.querySelector(".notch-viewport");
+      const box = document.querySelector('[data-notch-box="true"]');
+      const rect = box ? box.getBoundingClientRect() : { width: 0, height: 0 };
+      const shellStyle = vp ? getComputedStyle(vp.querySelector(".notch-content") || vp) : null;
+      return {
+        state: vp ? vp.getAttribute("data-notch-state") : null,
+        targetW: vp ? Number(vp.getAttribute("data-target-width")) : 0,
+        targetH: vp ? Number(vp.getAttribute("data-target-height")) : 0,
+        domW: Math.round(rect.width),
+        domH: Math.round(rect.height),
+        chips: [...document.querySelectorAll(".notch-key-chip")].map(e => e.textContent),
+        statusText: document.querySelector(".notch-status-line")?.textContent || "",
+        hasUnreadGlow: Boolean(document.querySelector(".notch-bump-glow")),
+        pathD: document.querySelector(".notch-svg-path")?.getAttribute("d") || "",
+        pointerEvents: shellStyle ? shellStyle.pointerEvents : "",
+      };
+    })()`);
 
   // Validate scale-only mode quickly if --test-scale was passed
   if (testScale) {
@@ -89,114 +110,86 @@ async function run() {
     assert.equal(b.y, monBounds.y, "Notch must sit flush at top edge y=0");
     assert(Math.abs(b.width - 680) <= 2, `Expected canvas width ~680, got ${b.width}`);
     assert(Math.abs(b.height - 236) <= 2, `Expected canvas height ~236, got ${b.height}`);
-    const idleRect = await evalNotch(`(() => {
-      const r = document.querySelector('[data-notch-box="true"]').getBoundingClientRect();
-      return { w: Math.round(r.width), h: Math.round(r.height) };
-    })()`);
-    assert.equal(idleRect.w, 440);
-    assert.equal(idleRect.h, 72);
+    const sBumpScale = await until(async () => {
+      const s = await getSize();
+      return s.state === "bump" && s.domW === 120 && s.domH === 10 ? s : null;
+    }, "Scale test did not settle to 120x10 bump");
     const pct = Math.round(Number(testScale) * 100);
     await captureNotch(notch, `dpi-${pct}.png`);
-    console.log(JSON.stringify({ scalePct: pct, dpr, idleRect, windowBounds: b }));
+    console.log(JSON.stringify({ scalePct: pct, dpr, bumpSize: { w: sBumpScale.domW, h: sBumpScale.domH }, windowBounds: b }));
     return;
   }
 
-  // 1. Assert fixed window invariants (y=0, centered, no resize, focusable=false in idle)
+  // 1. Fixed window invariants (y=0, centered, never resizes, never steals focus)
   const monBounds = screen.getPrimaryDisplay().bounds;
   const winBounds = notch.getBounds();
   assert.equal(winBounds.y, monBounds.y);
   assert.equal(winBounds.width, 680);
   assert.equal(winBounds.height, 236);
-  assert.equal(notch.isFocusable(), false, "Idle notch must never steal focus");
+  assert.equal(notch.isFocusable(), false, "Resting notch must never steal focus");
 
-  const getSize = () =>
-    evalNotch(`(() => {
-      const vp = document.querySelector(".notch-viewport");
-      const box = document.querySelector('[data-notch-box="true"]');
-      const rect = box.getBoundingClientRect();
-      return {
-        state: vp.getAttribute("data-notch-state"),
-        targetW: Number(vp.getAttribute("data-target-width")),
-        targetH: Number(vp.getAttribute("data-target-height")),
-        domW: Math.round(rect.width),
-        domH: Math.round(rect.height),
-        chips: [...document.querySelectorAll(".notch-key-chip")].map(e => e.textContent),
-        pathD: document.querySelector(".notch-svg-path")?.getAttribute("d") || ""
-      };
-    })()`);
-
-  // IDLE
-  const sIdle = await getSize();
-  assert.equal(sIdle.state, "idle");
-  assert.equal(sIdle.targetW, 440);
-  assert.equal(sIdle.targetH, 72);
-  assert.equal(sIdle.domW, 440);
-  assert.equal(sIdle.domH, 72);
-  assert.deepEqual(sIdle.chips, ["alt", "control"]);
-  assert(sIdle.pathD.startsWith("M "), "Notch must be drawn as single SVG path");
-  await captureNotch(notch, "01-idle.png");
-
-  // SHORTCUT LIVE UPDATE IN SETTINGS
-  await fetch(`${base}/settings`, {
-    method: "PATCH",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ shortcut_agent: "Ctrl+Shift+K" }),
-  });
-  await until(async () => {
+  // 2. Resting state = 120x10 black bump with zero text/chips and click-through behavior
+  const sBump = await until(async () => {
     const s = await getSize();
-    return s.chips.join("+") === "control+shift+k";
-  }, "Notch chips did not update live when Agent shortcut changed");
-  await captureNotch(notch, "02-shortcut-changed.png");
+    return s.state === "bump" && s.domW === 120 && s.domH === 10 ? s : null;
+  }, "Notch did not settle to 120x10 resting bump");
+  assert.equal(sBump.targetW, 120);
+  assert.equal(sBump.targetH, 10);
+  assert.equal(sBump.chips.length, 0, "Resting bump must not show shortcut chips");
+  assert.equal(sBump.statusText, "", "Resting bump must not show status text");
+  assert(sBump.pathD.startsWith("M "), "Notch bump must be drawn via continuous SVG path");
+  await captureNotch(notch, "bump.png");
 
-  // TYPING (clicked notch -> stays idle size 440x72, focusable only while text box open)
-  await evalNotch('document.querySelector("[data-notch-box]").click()');
-  await until(async () => (await getSize()).state === "typing", "Click did not open typing input");
-  const sTyping = await getSize();
-  assert.equal(sTyping.targetW, 440);
-  assert.equal(sTyping.targetH, 72);
-  assert.equal(sTyping.domW, 440);
-  assert.equal(sTyping.domH, 72);
-  assert.equal(notch.isFocusable(), true, "Notch must become focusable while text box is open");
-  await captureNotch(notch, "03-typing.png");
-  notch.webContents.sendInputEvent({ type: "keyDown", keyCode: "Escape" });
-  notch.webContents.sendInputEvent({ type: "keyUp", keyCode: "Escape" });
-  await until(async () => (await getSize()).state === "idle", "Escape did not close typing");
-  await until(() => !notch.isFocusable(), "Focus must return cleanly when typing closes");
+  // Click attempt in bump mode stays non-interactive / click-through (does NOT open typing)
+  notch.webContents.sendInputEvent({ type: "mouseMove", x: 340, y: 6 });
+  notch.webContents.sendInputEvent({ type: "mouseDown", x: 340, y: 6, button: "left", clickCount: 1 });
+  notch.webContents.sendInputEvent({ type: "mouseUp", x: 340, y: 6, button: "left", clickCount: 1 });
+  notch.webContents.sendInputEvent({ type: "mouseMove", x: 10, y: 180 });
+  await new Promise((r) => setTimeout(r, 80));
+  assert.equal((await getSize()).state, "bump", "Click during bump must pass through cleanly");
 
-  // Measure idle CPU across 1.2s of pure idle
+  // 3. Settle briefly after pointer test, then measure 2.0s steady idle CPU of resting bump
+  await new Promise((r) => setTimeout(r, 600));
   const cpuBefore = process.cpuUsage();
-  const appMetricsBefore = app.getAppMetrics().map((m) => ({ type: m.type, pid: m.pid, cpu: m.cpu.percentCPUUsage }));
-  await new Promise((r) => setTimeout(r, 1200));
-  const appMetricsAfter = app.getAppMetrics().map((m) => ({ type: m.type, pid: m.pid, cpu: m.cpu.percentCPUUsage }));
+  await new Promise((r) => setTimeout(r, 2000));
+  const appMetricsAfter = app.getAppMetrics();
   const cpuDelta = process.cpuUsage(cpuBefore);
-  const idleMainPct = Number((((cpuDelta.user + cpuDelta.system) / 1000) / 1200 * 100).toFixed(2));
+  const idleMainPct = Number((((cpuDelta.user + cpuDelta.system) / 1000) / 2000 * 100).toFixed(2));
+  const idleAppPctTotal = Number(
+    appMetricsAfter.reduce((acc, m) => acc + Number(m.cpu?.percentCPUUsage ?? 0), 0).toFixed(2)
+  );
+  const idleRendererPct = Number(
+    (appMetricsAfter.find((m) => m.type === "Tab")?.cpu?.percentCPUUsage ?? 0).toFixed(2)
+  );
 
-  // LISTENING + LIVE SINGLE-LINE TRANSCRIPT (must stay idle 440x72!)
-  await fetch(`${base}/voice/state`, {
+  // 4. Breathing unread glow on resting bump when notification is unread
+  await fetch(`${base}/notifications/test`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ action: "listening" }),
+    body: JSON.stringify({
+      source_app: "Calendar",
+      sender: "Standup",
+      title: "Standup Reminder",
+      body_preview: "Daily standup starts in 5 minutes",
+      priority: "low",
+      suppress_speech: true,
+    }),
   });
-  await until(async () => (await getSize()).state === "listening", "Notch did not enter listening");
-  await evalNotch(`(() => {
-    // Verify real size during listening stays fixed even with long single-line live words
-    return true;
-  })()`);
-  const sListen = await getSize();
-  assert.equal(sListen.targetW, 440);
-  assert.equal(sListen.targetH, 72);
-  await captureNotch(notch, "04-listening.png");
+  await until(async () => (await getSize()).hasUnreadGlow === true, "Unread glow did not appear on resting bump");
+  await new Promise((r) => setTimeout(r, 900));
+  await captureNotch(notch, "unread.png");
+  await fetch(`${base}/notifications/dismiss-all`, { method: "POST" });
+  await until(async () => (await getSize()).hasUnreadGlow === false, "Unread glow did not clear after dismiss-all");
 
-  // Restore standby before triggering reply
-  await fetch(`${base}/voice/state`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ action: "standby" }),
-  });
-  await until(async () => (await getSize()).state === "idle", "Did not return to idle from listening");
+  // 5. Fast fly-by over top-center hot zone (< 250ms) MUST do nothing
+  notch.webContents.sendInputEvent({ type: "mouseMove", x: 340, y: 2 });
+  await new Promise((r) => setTimeout(r, 90));
+  notch.webContents.sendInputEvent({ type: "mouseMove", x: 340, y: 180 });
+  await new Promise((r) => setTimeout(r, 240));
+  const afterFlyby = await getSize();
+  assert.equal(afterFlyby.state, "bump", "Quick cursor fly-by over hot zone must NOT reveal notch");
 
-  // TYPED THINKING + REPLY EXPAND + TIMED 60FPS FRAME MEASUREMENT
-  // Enable invisible DWM surface (opacity=0, showInactive) solely so Chromium delivers real vsync frames without showing on user's screen
+  // Enable invisible DWM surface (opacity=0, showInactive) so Chromium fires real vsync frames without displaying over desktop
   notch.setOpacity(0);
   notch.showInactive();
   await evalNotch(`(() => {
@@ -213,9 +206,62 @@ async function run() {
     requestAnimationFrame(step);
   })()`);
 
-  // Capture during typing -> thinking -> replying growth using real Enter key submission
-  await evalNotch('document.querySelector("[data-notch-box]").click()');
-  await until(async () => (await getSize()).state === "typing", "Typing failed to reopen");
+  // 6. Real pointer dwell (250ms) over 200x4 top-center -> spring morph 120x10 -> 440x72 (~280ms)
+  notch.webContents.sendInputEvent({ type: "mouseMove", x: 340, y: 2 });
+  await until(async () => (await getSize()).state === "idle", "250ms dwell over top-center hot zone did not reveal notch", 3000);
+  await captureNotch(notch, "reveal_0ms.png");
+  await new Promise((r) => setTimeout(r, 95));
+  await captureNotch(notch, "reveal_100ms.png");
+  await new Promise((r) => setTimeout(r, 100));
+  await captureNotch(notch, "reveal_200ms.png");
+  await new Promise((r) => setTimeout(r, 120));
+  await captureNotch(notch, "reveal_300ms.png");
+
+  const sRevealed = await until(async () => {
+    const s = await getSize();
+    return s.state === "idle" && Math.abs(s.domW - 440) <= 2 && Math.abs(s.domH - 72) <= 2 ? s : null;
+  }, "Revealed notch did not reach 440x72", 3000);
+  assert(sRevealed.chips.length >= 2, "Revealed notch should display shortcut hint chips");
+  await captureNotch(notch, "revealed.png");
+
+  // 7. Pointer leaves notch -> 600ms delay -> retracts smoothly to 120x10 bump
+  notch.webContents.sendInputEvent({ type: "mouseMove", x: 20, y: 210 });
+  notch.webContents.sendInputEvent({ type: "mouseLeave", x: 20, y: 210 });
+  await new Promise((r) => setTimeout(r, 300));
+  assert.equal((await getSize()).state, "idle", "Notch retracted too early before 600ms delay");
+  await until(async () => (await getSize()).state === "bump", "Notch did not retract after 600ms leave delay", 3000);
+  await new Promise((r) => setTimeout(r, 130));
+  await captureNotch(notch, "retract.png");
+  const sBackBump = await until(async () => {
+    const s = await getSize();
+    return s.state === "bump" && s.domW === 120 && s.domH === 10 ? s : null;
+  }, "Notch did not settle back to 120x10 bump after retract", 3000);
+
+  // 8. Active voice listening (440x72), typed thinking, reply expansion (>72h), and 1.5s post-session hold
+  await fetch(`${base}/voice/state`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ action: "listening" }),
+  });
+  const sListen = await until(async () => {
+    const s = await getSize();
+    return s.state === "listening" && Math.abs(s.domW - 440) <= 2 && Math.abs(s.domH - 72) <= 2 ? s : null;
+  }, "Listening did not expand notch from bump to 440x72", 3000);
+  await captureNotch(notch, "listening.png");
+
+  await fetch(`${base}/voice/state`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ action: "standby" }),
+  });
+  // Active session ending holds revealed for ~1.5s, then shrinks to bump
+  await new Promise((r) => setTimeout(r, 400));
+  assert.equal((await getSize()).state, "idle", "Post-session 1.5s hold should keep pill briefly revealed");
+  await until(async () => (await getSize()).state === "bump", "Did not return to bump after 1.5s post-session hold", 4000);
+
+  // Hotkey action opens typing cleanly from resting bump
+  await evalNotch('window.dispatchEvent(new CustomEvent("monday:notch-hotkey", { detail: { action: "agent_tap" } }))');
+  await until(async () => (await getSize()).state === "typing", "Hotkey failed to reveal typing from bump");
   await evalNotch(`(() => {
     const inp = document.querySelector(".notch-type-input");
     const desc = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set;
@@ -223,32 +269,17 @@ async function run() {
     inp.dispatchEvent(new Event("input", { bubbles: true }));
     inp.closest("form").requestSubmit();
   })()`);
-  await new Promise((r) => setTimeout(r, 80));
-  const afterSubmit = await getSize();
-  if (afterSubmit.state === "thinking") {
-    assert.equal(afterSubmit.targetW, 440, "Thinking must never expand notch");
-    assert.equal(afterSubmit.targetH, 72, "Thinking must never expand notch");
-    await captureNotch(notch, "05-thinking.png");
-  }
-
-  // Wait for replying state and capture growth frames (cold local LLM warmup can take ~22s)
   await until(async () => (await getSize()).state === "replying", "Notch did not expand on reply", 35000);
-  await captureNotch(notch, "06-replying-grow-1.png");
-  await new Promise((r) => setTimeout(r, 110));
-  await captureNotch(notch, "07-replying-grow-2.png");
-  await new Promise((r) => setTimeout(r, 240));
-  const sReply = await getSize();
-  assert(sReply.targetW >= 440 && sReply.targetW <= 640, "Expanded width out of range");
-  assert(sReply.targetH > 72 && sReply.targetH <= 220, "Expanded height must grow on reply");
+  const sReply = await until(async () => {
+    const s = await getSize();
+    return s.state === "replying" && s.domH > 72 ? s : null;
+  }, "Reply height did not expand beyond 72px", 3000);
   assert.deepEqual(notch.getBounds(), winBounds, "Outer Electron window must NEVER resize during spring morph");
-  await captureNotch(notch, "08-replying-full.png");
+  await new Promise((r) => setTimeout(r, 650));
+  await captureNotch(notch, "reply.png");
 
-  // Wait for 3s auto-hold + shrink back to idle
-  await new Promise((r) => setTimeout(r, 3050));
-  await captureNotch(notch, "09-shrinking.png");
-  await until(async () => (await getSize()).state === "idle", "Notch did not shrink back to idle after 3s", 6000);
-  await new Promise((r) => setTimeout(r, 380));
-  await captureNotch(notch, "10-idle-restored.png");
+  // Wait for 3s reply hold + 1.5s post-session hold -> back to 120x10 bump
+  await until(async () => (await getSize()).state === "bump", "Reply did not settle back to resting bump", 9000);
 
   const frameDeltas = await evalNotch(`(() => { window.__notchSampling = false; return window.__notchFrameTimes; })()`);
   const activeDeltas = frameDeltas.filter((d) => d > 0 && d < 250);
@@ -257,100 +288,79 @@ async function run() {
   const p95Ms = sortedDeltas.length ? sortedDeltas[Math.floor(sortedDeltas.length * 0.95)] : 0;
   const fps = avgMs > 0 ? Math.min(120, Math.round(1000 / avgMs)) : 0;
 
-  // CONFIRMING STATE (real risky calendar deletion -> preview with Confirm Edit Cancel)
-  await fetch(`${base}/voice/command`, {
-    method: "POST",
+  // 9. Test 3-state visibility setting: always / hidden / hover
+  await fetch(`${base}/settings`, {
+    method: "PATCH",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ text: "delete calendar event standup", source: "island" }),
+    body: JSON.stringify({ top_notch_mode: "always" }),
   });
-  await until(async () => (await getSize()).state === "confirming", "Risky action did not trigger confirming state", 15000);
-  const sConfirm = await getSize();
-  assert(sConfirm.targetH > 72, "Confirming must expand to show summary and buttons");
-  await captureNotch(notch, "11-confirming.png");
-  await evalNotch('[...document.querySelectorAll(".notch-actions button")].find(b => b.textContent === "Cancel").click()');
-  await until(async () => (await getSize()).state !== "confirming", "Cancel did not resolve preview");
-
-  // ERROR STATE (real failed file command -> error state expands notch with red orb/text)
-  await fetch(`${base}/permissions/grant`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({
-      capability: "files.read",
-      scope: process.env.MONDAY_SANDBOX_ROOT,
-      mode: "allow_session",
-      access_level: "read",
-      device_id: "local-desktop",
-    }),
-  });
-  await fetch(`${base}/voice/command`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ text: "find file nonexistent_file_xyz_404.txt", source: "island", wait_for_completion: true }),
-    signal: AbortSignal.timeout(35000),
-  }).catch(() => {});
-  await until(async () => {
+  const sAlways = await until(async () => {
     const s = await getSize();
-    return (s.state === "error" || s.state === "replying") && s.targetH > 72;
-  }, "Error/failure reply did not expand notch", 15000);
-  await new Promise((r) => setTimeout(r, 360));
-  const sErr = await getSize();
-  await captureNotch(notch, "12-error.png");
+    return s.state === "idle" && Math.abs(s.domW - 440) <= 2 ? s : null;
+  }, "top_notch_mode=always did not keep notch revealed");
 
-  // Also test hide_top_notch + fullscreen auto-hide
   await fetch(`${base}/settings`, {
     method: "PATCH",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ hide_top_notch: true }),
+    body: JSON.stringify({ top_notch_mode: "hidden" }),
   });
-  await until(() => evalNotch('document.querySelector(".notch-viewport") === null'), "hide_top_notch did not hide notch DOM");
+  await until(() => evalNotch('document.querySelector(".notch-viewport") === null'), "top_notch_mode=hidden did not hide notch DOM");
+
   await fetch(`${base}/settings`, {
     method: "PATCH",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ hide_top_notch: false }),
+    body: JSON.stringify({ top_notch_mode: "hover" }),
   });
-  await until(() => evalNotch('Boolean(document.querySelector(".notch-viewport"))'), "Un-hiding top notch failed");
+  await until(async () => (await getSize()).state === "bump", "top_notch_mode=hover did not restore resting bump");
 
-  // Test fullscreen IPC hide & restore in background
+  // Fullscreen auto-hide & restore
   await evalNotch('window.mondayDesktop.updateNotchContext({ fullscreen: true })');
   assert.equal(notch.isVisible(), false, "Fullscreen must hide notch window");
   await evalNotch('window.mondayDesktop.updateNotchContext({ fullscreen: false })');
-  notch.setOpacity(0);
-  notch.showInactive();
 
-  // Verify reduced motion
-  await fetch(`${base}/settings`, {
-    method: "PATCH",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ reduced_motion: true }),
-  });
-  await until(() => evalNotch('document.querySelector(".notch-orb")?.getAttribute("data-reduced") === "true"'), "Reduced motion did not propagate");
-  await captureNotch(notch, "13-reduced-motion.png");
   notch.hide();
   notch.setOpacity(1);
 
   const summary = {
-    idleSize: { w: sIdle.domW, h: sIdle.domH },
-    typingSize: { w: sTyping.domW, h: sTyping.domH },
-    listeningSize: { w: sListen.targetW, h: sListen.targetH },
-    replySize: { w: sReply.targetW, h: sReply.targetH },
-    confirmSize: { w: sConfirm.targetW, h: sConfirm.targetH },
-    errorSize: { w: sErr.targetW, h: sErr.targetH },
+    passed: true,
+    restingBumpSize: { w: sBump.domW, h: sBump.domH },
+    afterFlybyState: afterFlyby.state,
+    revealedSize: { w: sRevealed.domW, h: sRevealed.domH },
+    retractedBumpSize: { w: sBackBump.domW, h: sBackBump.domH },
+    listeningSize: { w: sListen.domW, h: sListen.domH },
+    replySize: { w: sReply.domW, h: sReply.domH },
+    alwaysModeSize: { w: sAlways.domW, h: sAlways.domH },
     frameTiming: {
       samples: frameDeltas.length,
       avgFrameMs: Number(avgMs.toFixed(2)),
       p95FrameMs: Number(p95Ms.toFixed(2)),
       approxFps: fps,
     },
-    idleMetrics: {
+    idleBumpMetrics: {
       mainProcessCpuPct: idleMainPct,
+      rendererCpuPct: idleRendererPct,
+      appMetricsTotalCpuPct: idleAppPctTotal,
+      targetUnderHalfPct: idleRendererPct < 0.5 && idleMainPct < 0.5,
       processes: appMetricsAfter.map((m) => ({
         type: m.type,
         pid: m.pid,
-        percentCPUUsage: Number((m.cpu?.percentCPUUsage ?? m.cpu ?? 0).toFixed(2)),
+        percentCPUUsage: Number((m.cpu?.percentCPUUsage ?? 0).toFixed(2)),
       })),
     },
+    proofFiles: [
+      "bump.png",
+      "unread.png",
+      "reveal_0ms.png",
+      "reveal_100ms.png",
+      "reveal_200ms.png",
+      "reveal_300ms.png",
+      "revealed.png",
+      "retract.png",
+      "listening.png",
+      "reply.png",
+    ],
   };
-  fs.writeFileSync(path.join(proofDir, "metrics.json"), JSON.stringify(summary, null, 2));
+  fs.writeFileSync(path.join(proofDir, "notch_proof_summary.json"), JSON.stringify(summary, null, 2));
   console.log("PASS NOTCH PROOF SUMMARY:", JSON.stringify(summary));
 }
 

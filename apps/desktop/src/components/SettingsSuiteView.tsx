@@ -279,34 +279,56 @@ export const SettingsSuiteView: React.FC<Props> = ({
           </div>
 
           {/* Top Notch & Screen Visibility Switches */}
-          <div className="card" style={{ display: "flex", flexDirection: "column", gap: 4 }}>
-            <div style={{ fontSize: 14, fontWeight: 600, marginBottom: 4 }}>Top Notch &amp; Screen Visibility</div>
-            {[
-              { key: "hide_top_notch", label: "Hide top notch", desc: "Hide the top notch overlay completely (tray and shortcuts remain active)" },
-              {
-                key: "hide_in_recordings",
-                label: "Hide MONDAY overlays during screen recordings & shares",
-                desc: "Uses Windows content protection (WDA_EXCLUDEFROMCAPTURE)",
-                extra: (v: boolean) => (window as any).mondayDesktop?.setWindowPreferences?.({ hideInRecordings: v }),
-              },
-            ].map((row) => {
-              const isChecked = row.key === "hide_top_notch"
-                ? Boolean(prefs?.hide_top_notch ?? prefs?.hide_top_capsule)
-                : Boolean(prefs?.[row.key]);
-              return (
-                <div key={row.key} style={{ borderBottom: "1px solid var(--border)" }}>
-                  <ToggleSwitch
-                    label={row.label}
-                    hint={row.desc}
-                    checked={isChecked}
-                    onChange={async (v) => {
-                      await onPatchPrefs({ [row.key]: v });
-                      row.extra?.(v);
-                    }}
-                  />
+          <div className="card" style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+            <div style={{ fontSize: 14, fontWeight: 600 }}>Top Notch &amp; Screen Visibility</div>
+            <div className="toggle-row" style={{ cursor: "default", borderBottom: "1px solid var(--border)" }}>
+              <div style={{ flex: 1 }}>
+                <div style={{ fontSize: 13.5, fontWeight: 500, color: "var(--text)" }}>Top notch</div>
+                <div style={{ fontSize: 12, color: "var(--text-muted)", marginTop: 2 }}>
+                  Default &ldquo;Reveal on hover&rdquo; rests as a compact 120×10 top bump and drops down when hovered or triggered.
                 </div>
-              );
-            })}
+              </div>
+              <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+                {(
+                  [
+                    { id: "hover", label: "Reveal on hover" },
+                    { id: "always", label: "Always revealed" },
+                    { id: "hidden", label: "Hidden" },
+                  ] as const
+                ).map((opt) => {
+                  const curMode = String(
+                    prefs?.top_notch_mode ||
+                      (Boolean(prefs?.hide_top_notch ?? prefs?.hide_top_capsule) ? "hidden" : "hover")
+                  );
+                  return (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      className={curMode === opt.id ? "btn btn-primary" : "btn"}
+                      style={{ padding: "5px 10px", fontSize: 12 }}
+                      onClick={async () => {
+                        const isHidden = opt.id === "hidden";
+                        await onPatchPrefs({ top_notch_mode: opt.id, hide_top_notch: isHidden });
+                        (window as any).mondayDesktop?.setNotchHidden?.(isHidden);
+                      }}
+                    >
+                      {opt.label}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+            <div style={{ borderBottom: "1px solid var(--border)" }}>
+              <ToggleSwitch
+                label="Hide MONDAY overlays during screen recordings & shares"
+                hint="Uses Windows content protection (WDA_EXCLUDEFROMCAPTURE)"
+                checked={Boolean(prefs?.hide_in_recordings)}
+                onChange={async (v) => {
+                  await onPatchPrefs({ hide_in_recordings: v });
+                  (window as any).mondayDesktop?.setWindowPreferences?.({ hideInRecordings: v });
+                }}
+              />
+            </div>
           </div>
 
           {/* Performance Mode & Fine-Tuned Local AI Router (4B vs 2B QLoRA) */}

@@ -146,3 +146,27 @@
   opacity: 0.45;
   cursor: default;
 }
+
+@keyframes notchBumpPulse {
+  0%, 100% { opacity: 0.48; }
+  50% { opacity: 1; }
+}
+
+.notch-bump-glow {
+  position: absolute;
+  bottom: 2px;
+  left: 50%;
+  width: 56px;
+  height: 3px;
+  transform: translateX(-50%);
+  border-radius: 999px;
+  background: var(--accent, #f59e0b);
+  box-shadow: 0 0 10px rgba(245, 158, 11, 0.85);
+  pointer-events: none;
+  animation: notchBumpPulse 2.4s ease-in-out infinite;
+}
+
+[data-motion="reduced"] .notch-bump-glow {
+  animation: none;
+  opacity: 0.85;
+}

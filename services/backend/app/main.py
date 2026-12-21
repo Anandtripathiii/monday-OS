@@ -1509,10 +1509,24 @@ def create_app(custom_settings: Settings | None = None) -> FastAPI:
         updates = req.model_dump(exclude_none=True)
         if not updates:
             return get_prefs()
-        if "hide_top_notch" in updates and "hide_top_capsule" not in updates:
-            updates["hide_top_capsule"] = updates["hide_top_notch"]
-        elif "hide_top_capsule" in updates and "hide_top_notch" not in updates:
-            updates["hide_top_notch"] = updates["hide_top_capsule"]
+        if "top_notch_mode" in updates:
+            mode = str(updates["top_notch_mode"] or "hover").strip().lower()
+            if mode not in ("hover", "always", "hidden"):
+                mode = "hover"
+            updates["top_notch_mode"] = mode
+            hidden_flag = mode == "hidden"
+            updates["hide_top_notch"] = hidden_flag
+            updates["hide_top_capsule"] = hidden_flag
+        elif "hide_top_notch" in updates or "hide_top_capsule" in updates:
+            hidden_flag = bool(updates.get("hide_top_notch", updates.get("hide_top_capsule")))
+            updates["hide_top_notch"] = hidden_flag
+            updates["hide_top_capsule"] = hidden_flag
+            if hidden_flag:
+                updates["top_notch_mode"] = "hidden"
+            else:
+                cur_row = db.fetch_one("SELECT top_notch_mode FROM users_preferences WHERE id = 'default'") or {}
+                if str(cur_row.get("top_notch_mode") or "hover").lower() == "hidden":
+                    updates["top_notch_mode"] = "hover"
         fields = []
         vals: list[Any] = []
         for k, v in updates.items():
@@ -1577,6 +1591,7 @@ def create_app(custom_settings: Settings | None = None) -> FastAPI:
         if any(
             k.startswith("island_")
             or k in (
+                "top_notch_mode",
                 "hide_top_notch",
                 "hide_top_capsule",
                 "hide_side_handle_when_minimized",
@@ -1595,6 +1610,7 @@ def create_app(custom_settings: Settings | None = None) -> FastAPI:
                 "auto_hide": bool(full_prefs.get("island_auto_hide")),
                 "always_on_top": bool(full_prefs.get("island_always_on_top", 1)),
                 "click_through": bool(full_prefs.get("island_click_through")),
+                "top_notch_mode": full_prefs.get("top_notch_mode", "hover"),
                 "hide_top_notch": bool(full_prefs.get("hide_top_notch", full_prefs.get("hide_top_capsule", 0))),
                 "hide_top_capsule": bool(full_prefs.get("hide_top_notch", full_prefs.get("hide_top_capsule", 0))),
                 "hide_side_handle_when_minimized": bool(full_prefs.get("hide_side_handle_when_minimized", 0)),

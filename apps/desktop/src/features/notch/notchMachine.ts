@@ -1,4 +1,5 @@
 export type NotchState =
+  | "bump"
   | "idle"
   | "typing"
   | "listening"
@@ -6,6 +7,16 @@ export type NotchState =
   | "replying"
   | "confirming"
   | "error";
+
+export type TopNotchVisibilityMode = "hover" | "always" | "hidden";
+
+export const NOTCH_BUMP_WIDTH = 120;
+export const NOTCH_BUMP_HEIGHT = 10;
+export const NOTCH_HOTZONE_WIDTH = 200;
+export const NOTCH_HOTZONE_HEIGHT = 4;
+export const NOTCH_HOVER_DWELL_MS = 250;
+export const NOTCH_RETRACT_DELAY_MS = 600;
+export const NOTCH_POST_SESSION_HOLD_MS = 1500;
 
 export const NOTCH_IDLE_WIDTH = 440;
 export const NOTCH_IDLE_HEIGHT = 72;
@@ -23,8 +34,8 @@ export const EXPANDABLE_NOTCH_STATES: ReadonlySet<NotchState> = new Set([
 ]);
 
 /**
- * Core size invariant: the notch ONLY expands when MONDAY replies, asks confirmation,
- * or reports an error. Idle, typing, listening, and thinking always stay at 440x72.
+ * Core size invariant: the notch ONLY expands beyond 440x72 when MONDAY replies, asks confirmation,
+ * or reports an error. Idle, typing, listening, and thinking stay at 440x72; resting bump is 120x10.
  */
 export function mayNotchExpand(state: NotchState): boolean {
   return EXPANDABLE_NOTCH_STATES.has(state);
@@ -32,7 +43,7 @@ export function mayNotchExpand(state: NotchState): boolean {
 
 /**
  * Builds one continuous SVG path with a flat y=0 top edge, smooth outward concave
- * top corner "ears", vertical sides, and rounded bottom corners of radius ~28px.
+ * top corner "ears", vertical sides, and rounded bottom corners tapering cleanly to 120x10 bump.
  */
 export function buildNotchPath(
   width: number,
@@ -41,10 +52,13 @@ export function buildNotchPath(
   bottomRadius = NOTCH_BOTTOM_RADIUS,
   earRadius = NOTCH_EAR_RADIUS,
 ): string {
-  const w = Math.max(200, Math.min(NOTCH_MAX_WIDTH, width));
-  const h = Math.max(NOTCH_IDLE_HEIGHT, Math.min(NOTCH_MAX_HEIGHT, height));
-  const ear = Math.min(earRadius, Math.floor(h * 0.25), Math.floor((canvasWidth - w) / 2));
-  const r = Math.min(bottomRadius, Math.floor(w / 2) - 4, Math.floor((h - ear) * 0.85));
+  const w = Math.max(96, Math.min(NOTCH_MAX_WIDTH, width));
+  const h = Math.max(8, Math.min(NOTCH_MAX_HEIGHT, height));
+  const t = Math.max(0, Math.min(1, (h - NOTCH_BUMP_HEIGHT) / (NOTCH_IDLE_HEIGHT - NOTCH_BUMP_HEIGHT)));
+  const scaledEar = Math.round(4 + (earRadius - 4) * t);
+  const scaledBottom = Math.round(6 + (bottomRadius - 6) * t);
+  const ear = Math.min(scaledEar, Math.floor(h * 0.45), Math.floor((canvasWidth - w) / 2));
+  const r = Math.min(scaledBottom, Math.floor(w / 2) - 4, Math.max(3, Math.floor(h - ear * 0.35)));
   const cx = canvasWidth / 2;
   const xL = cx - w / 2;
   const xR = cx + w / 2;

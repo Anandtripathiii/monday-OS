@@ -46,6 +46,14 @@ def test_notch_settings_migration_and_context(tmp_path: Path):
     assert res2.json()["hide_top_notch"] == 0
     assert res2.json()["shortcut_agent"] == "Ctrl+Shift+K"
 
+    # Top notch 3-state visibility mode: hover (default), always, hidden
+    assert res2.json().get("top_notch_mode") in (None, "hover")
+    for mode, expected_hide in (("always", 0), ("hidden", 1), ("hover", 0)):
+        r_mode = client.patch("/api/v1/settings", json={"top_notch_mode": mode})
+        assert r_mode.status_code == 200
+        assert r_mode.json()["top_notch_mode"] == mode
+        assert r_mode.json()["hide_top_notch"] == expected_hide
+
     ctx = client.get("/api/v1/desktop/notch-context")
     assert ctx.status_code == 200
     body = ctx.json()

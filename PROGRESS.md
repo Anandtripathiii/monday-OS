@@ -259,6 +259,6 @@ Decisions log:
 - [x] 3.6 Added strict Google allowed-scopes source scanner test & unit suite (`test_google_scopes_and_connectors.py`), `"Run all tests"` diagnostics button (`Settings > Advanced > Connectors`), and Electron proof (`test_connectors_background.cjs` testing 21 connectors, `docs/proof/connectors/`).
 
 ### Task 4 — Top Notch Hover Bump
-- [~] 4.1/4.2 120x10px resting bump with subtle unread glow, 250ms hot-zone dwell reveal -> 440x72 -> reply/confirm, 600ms retract, 3-state visibility setting (`Reveal on hover` default, `Always revealed`, `Hidden`), active-monitor tracking.
-- [ ] 4.3 Frame sequence captures, real pointer dwell vs fly-by test, idle CPU/GPU measurement.
+- [x] 4.1/4.2 120x10px resting bump with subtle unread glow (`0px` text/chips, click-through via `setIgnoreMouseEvents`), 250ms hover dwell over centered 200x4px hot zone -> smooth spring reveal to 440x72px -> reply/confirm expand, 600ms leave retract, 1.5s post-session hold, 3-state visibility setting (`Reveal on hover` default, `Always revealed`, `Hidden`), active-monitor tracking — Implemented in `notchMachine.ts`, `useNotchSize.ts`, `NotchShell.tsx`, `TopNotch.tsx`, `notch.css`, `SettingsSuiteView.tsx`, `main.py`.
+- [x] 4.3 Frame sequence captures, real pointer dwell vs fly-by test, idle CPU/GPU measurement — Passed `test_notch_background.cjs` (`120x10` resting bump, fly-by ignored, `250ms` dwell -> `reveal_0..300ms` -> `440x72`, `600ms` retract, unread glow, listening `440x72`, reply `440x108`, `~120 fps` / `7.02 ms` avg frame, `0%` renderer & appMetrics idle CPU, `100%/125%/150%` DPI scale checks) and `pytest tests/unit/ tests/e2e/ -q` (`35 passed`).
 

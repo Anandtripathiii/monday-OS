@@ -1,10 +1,12 @@
 import React, { useEffect, useRef } from "react";
 import {
   buildNotchPath,
+  NOTCH_BUMP_HEIGHT,
+  NOTCH_BUMP_WIDTH,
   NOTCH_CANVAS_HEIGHT,
   NOTCH_CANVAS_WIDTH,
-  NOTCH_IDLE_HEIGHT,
-  NOTCH_IDLE_WIDTH,
+  NOTCH_HOTZONE_HEIGHT,
+  NOTCH_HOTZONE_WIDTH,
   type NotchState,
 } from "./notchMachine";
 
@@ -13,8 +15,10 @@ interface NotchShellProps {
   targetWidth: number;
   targetHeight: number;
   reducedMotion: boolean;
+  hasUnread?: boolean;
   onFrameSize: (cb: (width: number, height: number, pathD: string) => void) => void;
   onPointerPresence: (inside: boolean) => void;
+  onRevealZoneChange?: (inRevealZone: boolean) => void;
   onNotchClick?: () => void;
   children: React.ReactNode;
 }
@@ -29,21 +33,32 @@ export const NotchShell: React.FC<NotchShellProps> = ({
   targetWidth,
   targetHeight,
   reducedMotion,
+  hasUnread = false,
   onFrameSize,
   onPointerPresence,
+  onRevealZoneChange,
   onNotchClick,
   children,
 }) => {
   const pathRef = useRef<SVGPathElement | null>(null);
   const clipLayerRef = useRef<HTMLDivElement | null>(null);
   const contentBoxRef = useRef<HTMLDivElement | null>(null);
-  const liveDimsRef = useRef({ width: NOTCH_IDLE_WIDTH, height: NOTCH_IDLE_HEIGHT });
+  const stateRef = useRef(state);
+  stateRef.current = state;
+  const liveDimsRef = useRef({
+    width: state === "bump" ? NOTCH_BUMP_WIDTH : targetWidth,
+    height: state === "bump" ? NOTCH_BUMP_HEIGHT : targetHeight,
+  });
   const targetWidthRef = useRef(targetWidth);
   targetWidthRef.current = targetWidth;
   const interactiveRef = useRef<boolean | null>(null);
+  const zoneRef = useRef<boolean | null>(null);
 
   useEffect(() => {
-    const initD = buildNotchPath(NOTCH_IDLE_WIDTH, NOTCH_IDLE_HEIGHT);
+    const initD = buildNotchPath(
+      stateRef.current === "bump" ? NOTCH_BUMP_WIDTH : targetWidth,
+      stateRef.current === "bump" ? NOTCH_BUMP_HEIGHT : targetHeight,
+    );
     if (pathRef.current && !pathRef.current.getAttribute("d")) {
       pathRef.current.setAttribute("d", initD);
     }
@@ -66,30 +81,53 @@ export const NotchShell: React.FC<NotchShellProps> = ({
   }, [onFrameSize]);
 
   useEffect(() => {
+    if (state === "bump" && interactiveRef.current !== false) {
+      interactiveRef.current = false;
+      onPointerPresence(false);
+    }
+  }, [state, onPointerPresence]);
+
+  useEffect(() => {
     const cx = NOTCH_CANVAS_WIDTH / 2;
+    const hotHalf = NOTCH_HOTZONE_WIDTH / 2;
     const setInteractive = (inside: boolean) => {
       if (interactiveRef.current === inside) return;
       interactiveRef.current = inside;
       onPointerPresence(inside);
     };
+    const setZone = (inZone: boolean) => {
+      if (zoneRef.current === inZone) return;
+      zoneRef.current = inZone;
+      onRevealZoneChange?.(inZone);
+    };
     const onMove = (ev: MouseEvent) => {
       const { width, height } = liveDimsRef.current;
-      const half = width / 2 + 10;
-      const inside =
-        ev.clientX >= cx - half &&
-        ev.clientX <= cx + half &&
+      const shapeHalf = width / 2 + 4;
+      const inShape =
+        ev.clientX >= cx - shapeHalf &&
+        ev.clientX <= cx + shapeHalf &&
         ev.clientY >= 0 &&
         ev.clientY <= height;
-      setInteractive(inside);
+      const inHotZone =
+        ev.clientX >= cx - hotHalf &&
+        ev.clientX <= cx + hotHalf &&
+        ev.clientY >= 0 &&
+        ev.clientY <= NOTCH_HOTZONE_HEIGHT;
+      const isBump = stateRef.current === "bump";
+      setZone(inHotZone || inShape);
+      setInteractive(!isBump && inShape);
     };
-    const onLeave = () => setInteractive(false);
+    const onLeave = () => {
+      setZone(false);
+      setInteractive(false);
+    };
     window.addEventListener("mousemove", onMove, { passive: true });
     document.addEventListener("mouseleave", onLeave);
     return () => {
       window.removeEventListener("mousemove", onMove);
       document.removeEventListener("mouseleave", onLeave);
     };
-  }, [onPointerPresence]);
+  }, [onPointerPresence, onRevealZoneChange]);
 
   return (
     <div
@@ -125,11 +163,11 @@ export const NotchShell: React.FC<NotchShellProps> = ({
           className="notch-svg-path"
           fill="#000000"
           style={{
-            pointerEvents: "auto",
+            pointerEvents: state === "bump" ? "none" : "auto",
             cursor: state === "idle" ? "pointer" : "default",
             transition: reducedMotion ? "opacity 150ms ease" : undefined,
           }}
-          onClick={onNotchClick}
+          onClick={state === "bump" ? undefined : onNotchClick}
         />
       </svg>
 
@@ -152,19 +190,23 @@ export const NotchShell: React.FC<NotchShellProps> = ({
             width: targetWidth,
             height: targetHeight,
             transform: "translateX(-50%)",
-            padding: "10px 18px 12px 14px",
+            padding: state === "bump" ? 0 : "10px 18px 12px 14px",
             display: "flex",
             flexDirection: "column",
             justifyContent: "flex-start",
             gap: 6,
-            pointerEvents: "auto",
+            pointerEvents: state === "bump" ? "none" : "auto",
             cursor: state === "idle" ? "pointer" : "default",
             overflow: "hidden",
             transition: reducedMotion ? "opacity 150ms ease" : undefined,
           }}
-          onClick={onNotchClick}
+          onClick={state === "bump" ? undefined : onNotchClick}
         >
-          {children}
+          {state === "bump" ? (
+            hasUnread ? <span className="notch-bump-glow" aria-hidden="true" /> : null
+          ) : (
+            children
+          )}
         </div>
       </div>
     </div>

@@ -3,6 +3,8 @@ import { animate } from "motion";
 import {
   buildNotchPath,
   mayNotchExpand,
+  NOTCH_BUMP_HEIGHT,
+  NOTCH_BUMP_WIDTH,
   NOTCH_IDLE_HEIGHT,
   NOTCH_IDLE_WIDTH,
   NOTCH_MAX_HEIGHT,
@@ -24,14 +26,21 @@ export function useNotchSize(
   reducedMotion: boolean,
 ): NotchSizeResult {
   const expandable = mayNotchExpand(state);
-  const targetWidth = expandable
-    ? Math.max(NOTCH_IDLE_WIDTH, Math.min(NOTCH_MAX_WIDTH, Math.round(desiredWidth)))
-    : NOTCH_IDLE_WIDTH;
-  const targetHeight = expandable
-    ? Math.max(NOTCH_IDLE_HEIGHT, Math.min(NOTCH_MAX_HEIGHT, Math.round(desiredHeight)))
-    : NOTCH_IDLE_HEIGHT;
+  const targetWidth = state === "bump"
+    ? NOTCH_BUMP_WIDTH
+    : expandable
+      ? Math.max(NOTCH_IDLE_WIDTH, Math.min(NOTCH_MAX_WIDTH, Math.round(desiredWidth)))
+      : NOTCH_IDLE_WIDTH;
+  const targetHeight = state === "bump"
+    ? NOTCH_BUMP_HEIGHT
+    : expandable
+      ? Math.max(NOTCH_IDLE_HEIGHT, Math.min(NOTCH_MAX_HEIGHT, Math.round(desiredHeight)))
+      : NOTCH_IDLE_HEIGHT;
 
-  const currentRef = useRef({ width: NOTCH_IDLE_WIDTH, height: NOTCH_IDLE_HEIGHT });
+  const currentRef = useRef({
+    width: state === "bump" ? NOTCH_BUMP_WIDTH : NOTCH_IDLE_WIDTH,
+    height: state === "bump" ? NOTCH_BUMP_HEIGHT : NOTCH_IDLE_HEIGHT,
+  });
   const listenerRef = useRef<((w: number, h: number, d: string) => void) | null>(null);
   const [crossFadeTick, setCrossFadeTick] = useState(0);
 
@@ -52,7 +61,7 @@ export function useNotchSize(
 
     const ctrl = animate(0, 1, {
       type: "spring",
-      duration: 0.32,
+      duration: 0.28,
       bounce: 0.14,
       onUpdate: (p) => {
         const w = startW + (targetWidth - startW) * p;

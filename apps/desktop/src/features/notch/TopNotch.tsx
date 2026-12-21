@@ -4,12 +4,16 @@ import { FadeText } from "./FadeText";
 import { HintLine } from "./HintLine";
 import {
   mayNotchExpand,
+  NOTCH_HOVER_DWELL_MS,
   NOTCH_IDLE_HEIGHT,
   NOTCH_IDLE_WIDTH,
   NOTCH_MAX_HEIGHT,
   NOTCH_MAX_WIDTH,
+  NOTCH_POST_SESSION_HOLD_MS,
+  NOTCH_RETRACT_DELAY_MS,
   trimToNotchViewportText,
   type NotchState,
+  type TopNotchVisibilityMode,
 } from "./notchMachine";
 import { NotchOrb } from "./NotchOrb";
 import { NotchShell } from "./NotchShell";
@@ -33,6 +37,8 @@ export interface TopNotchProps {
   errorText: string;
   errorSeq: number;
   shortcutAgent?: string;
+  visibilityMode?: TopNotchVisibilityMode;
+  hasUnread?: boolean;
   hidden?: boolean;
   reducedMotion?: boolean;
   preview: NotchPreview | null;
@@ -56,6 +62,8 @@ export const TopNotch: React.FC<TopNotchProps> = ({
   errorText,
   errorSeq,
   shortcutAgent,
+  visibilityMode = "hover",
+  hasUnread = false,
   hidden = false,
   reducedMotion = false,
   preview,
@@ -74,6 +82,13 @@ export const TopNotch: React.FC<TopNotchProps> = ({
   const [confirmBusy, setConfirmBusy] = useState(false);
   const [confirmSecondsLeft, setConfirmSecondsLeft] = useState(CONFIRM_TIMEOUT_SEC);
   const [timeoutNotice, setTimeoutNotice] = useState("");
+  const [hoverRevealed, setHoverRevealed] = useState(false);
+  const [postSessionHold, setPostSessionHold] = useState(false);
+  const inZoneRef = useRef(false);
+  const dwellTimerRef = useRef<number | null>(null);
+  const retractTimerRef = useRef<number | null>(null);
+  const postSessionTimerRef = useRef<number | null>(null);
+  const wasActiveSessionRef = useRef(false);
 
   const inputRef = useRef<HTMLInputElement | null>(null);
   const editInputRef = useRef<HTMLInputElement | null>(null);
@@ -214,8 +229,8 @@ export const TopNotch: React.FC<TopNotchProps> = ({
     return () => window.clearTimeout(t);
   }, [timeoutNotice]);
 
-  // Resolve authoritative notch state
-  const state: NotchState = (() => {
+  // Resolve core active state before bump vs idle decision
+  const activeNotchState: NotchState = (() => {
     if (preview) return "confirming";
     if (timeoutNotice) return "replying";
     if (showingError || voiceState === "error") return "error";
@@ -224,6 +239,70 @@ export const TopNotch: React.FC<TopNotchProps> = ({
     if (voiceState === "listening" || voiceState === "wake_word_detected") return "listening";
     if (localThinking || voiceState === "understanding") return "thinking";
     return "idle";
+  })();
+
+  const isSessionActive = activeNotchState !== "idle";
+
+  // Hold revealed state for 1.5s after a session ends before shrinking back to bump (unless hovered)
+  useEffect(() => {
+    if (isSessionActive) {
+      wasActiveSessionRef.current = true;
+      setPostSessionHold(false);
+      if (postSessionTimerRef.current) {
+        window.clearTimeout(postSessionTimerRef.current);
+        postSessionTimerRef.current = null;
+      }
+      return;
+    }
+    if (wasActiveSessionRef.current && visibilityMode === "hover") {
+      wasActiveSessionRef.current = false;
+      setPostSessionHold(true);
+      if (postSessionTimerRef.current) window.clearTimeout(postSessionTimerRef.current);
+      postSessionTimerRef.current = window.setTimeout(() => {
+        setPostSessionHold(false);
+      }, NOTCH_POST_SESSION_HOLD_MS);
+    }
+    return () => {
+      if (postSessionTimerRef.current) window.clearTimeout(postSessionTimerRef.current);
+    };
+  }, [isSessionActive, visibilityMode]);
+
+  const handleRevealZoneChange = useCallback((inZone: boolean) => {
+    inZoneRef.current = inZone;
+    if (dwellTimerRef.current) {
+      window.clearTimeout(dwellTimerRef.current);
+      dwellTimerRef.current = null;
+    }
+    if (retractTimerRef.current) {
+      window.clearTimeout(retractTimerRef.current);
+      retractTimerRef.current = null;
+    }
+    if (inZone) {
+      dwellTimerRef.current = window.setTimeout(() => {
+        setHoverRevealed(true);
+      }, NOTCH_HOVER_DWELL_MS);
+    } else {
+      retractTimerRef.current = window.setTimeout(() => {
+        setHoverRevealed(false);
+      }, NOTCH_RETRACT_DELAY_MS);
+    }
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (dwellTimerRef.current) window.clearTimeout(dwellTimerRef.current);
+      if (retractTimerRef.current) window.clearTimeout(retractTimerRef.current);
+      if (postSessionTimerRef.current) window.clearTimeout(postSessionTimerRef.current);
+    };
+  }, []);
+
+  const effectivelyHidden = hidden || visibilityMode === "hidden";
+  const state: NotchState = (() => {
+    if (isSessionActive) return activeNotchState;
+    if (visibilityMode === "always" || hoverRevealed || postSessionHold) {
+      return "idle";
+    }
+    return "bump";
   })();
 
   // Electron focus & visibility coordination: never take focus unless a text box is open
@@ -249,8 +328,8 @@ export const TopNotch: React.FC<TopNotchProps> = ({
   }, [needsFocus, state, editingConfirm]);
 
   useEffect(() => {
-    void getRendererBridge()?.setNotchHidden?.(hidden).catch(() => {});
-  }, [hidden]);
+    void getRendererBridge()?.setNotchHidden?.(effectivelyHidden).catch(() => {});
+  }, [effectivelyHidden]);
 
   const bodyText =
     state === "confirming" && preview
@@ -342,7 +421,7 @@ export const TopNotch: React.FC<TopNotchProps> = ({
     }
   };
 
-  if (hidden) return null;
+  if (effectivelyHidden) return null;
 
   const orbLevel = state === "replying" ? speakingLevel : audioLevel;
   const displayReply = trimToNotchViewportText(bodyText, 240);
@@ -384,8 +463,10 @@ export const TopNotch: React.FC<TopNotchProps> = ({
         targetWidth={targetWidth}
         targetHeight={targetHeight}
         reducedMotion={reducedMotion}
+        hasUnread={hasUnread}
         onFrameSize={onFrameSize}
         onPointerPresence={handlePointerPresence}
+        onRevealZoneChange={handleRevealZoneChange}
         onNotchClick={() => {
           if (state === "idle") {
             setTypingOpen(true);
