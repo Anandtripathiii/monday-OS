@@ -192,6 +192,7 @@ class TunedCommandRouter:
         self.last_load_sec: float | None = None
         self.last_infer_ms: float | None = None
         self.last_error: str | None = None
+        self.was_unloaded: bool = False
 
     def available_adapters(self) -> dict[str, bool]:
         out = self.ft_dir / "outputs"
@@ -269,7 +270,14 @@ class TunedCommandRouter:
 
     async def stop(self) -> None:
         async with self._lock:
+            if self._proc is not None:
+                self.was_unloaded = True
             await self._stop_unlocked()
+
+    async def ensure_started(self, model_size: str = "4b") -> bool:
+        if not self._proc or self._proc.poll() is not None or not self._ready:
+            return await self.start(model_size=model_size)
+        return True
 
     async def predict(self, text: str, history: list[dict[str, str]] | None = None) -> dict[str, Any] | None:
         if not self._proc or self._proc.poll() is not None or not self._ready:

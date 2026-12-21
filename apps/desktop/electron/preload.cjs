@@ -41,4 +41,9 @@ contextBridge.exposeInMainWorld("mondayDesktop", {
     ipcRenderer.on("monday:shortcut", listener);
     return () => ipcRenderer.removeListener("monday:shortcut", listener);
   },
+  onWindowVisibility: (cb) => {
+    const listener = (_event, visible) => cb(Boolean(visible));
+    ipcRenderer.on("monday:window-visibility", listener);
+    return () => ipcRenderer.removeListener("monday:window-visibility", listener);
+  },
 });

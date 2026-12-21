@@ -48,6 +48,7 @@ export const SettingsSuiteView: React.FC<Props> = ({
   const [routerStatus, setRouterStatus] = useState<any>(null);
   const [credStatus, setCredStatus] = useState<any>(null);
   const [googleStatus, setGoogleStatus] = useState<any>(null);
+  const [perfInfo, setPerfInfo] = useState<any>(null);
 
   useEffect(() => {
     setSubTab(initialSubTab);
@@ -62,6 +63,7 @@ export const SettingsSuiteView: React.FC<Props> = ({
   const reloadAuthStatus = () => {
     mondayApi.getCredentialStatus().then(setCredStatus).catch(() => {});
     mondayApi.googleSignInStatus().then(setGoogleStatus).catch(() => {});
+    mondayApi.getSystemPerformance().then(setPerfInfo).catch(() => {});
   };
 
   useEffect(() => {
@@ -218,25 +220,60 @@ export const SettingsSuiteView: React.FC<Props> = ({
             })}
           </div>
 
-          {/* Fine-Tuned Local AI Router (4B vs 2B QLoRA) */}
+          {/* Performance Mode & Fine-Tuned Local AI Router (4B vs 2B QLoRA) */}
           <div className="card" style={{ display: "flex", flexDirection: "column", gap: 10 }}>
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
               <div>
-                <div style={{ fontSize: 14, fontWeight: 600 }}>Fine-Tuned Local QLoRA Command Engine</div>
+                <div style={{ fontSize: 14, fontWeight: 600 }}>Performance Mode &amp; Local AI Models</div>
                 <div style={{ fontSize: 12, color: "var(--text-secondary)" }}>
-                  RTX 4050 6 GB · faster-whisper base on CPU int8 (0 GB VRAM) + QLoRA 4B (3.83 GB) or 2B (3.79 GB)
+                  Fast keeps speech &amp; router loaded · Balanced (default) unloads after 15 min idle · Light unloads after 2 min idle
                 </div>
               </div>
               <span className={routerStatus?.running ? "badge badge-accent" : "badge"}>
                 {routerStatus?.running ? `Warm (${routerStatus.active_size?.toUpperCase()})` : "On-Demand Cold"}
               </span>
             </div>
+            <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
+              {([
+                { id: "fast", label: "Fast" },
+                { id: "balanced", label: "Balanced (Default)" },
+                { id: "light", label: "Light" },
+              ] as const).map((pm) => {
+                const active = (prefs?.performance_mode || "balanced") === pm.id;
+                return (
+                  <button
+                    key={pm.id}
+                    className={active ? "btn btn-primary" : "btn"}
+                    onClick={async () => {
+                      await onPatchPrefs({ performance_mode: pm.id });
+                      reloadAuthStatus();
+                    }}
+                  >
+                    {pm.label}
+                  </button>
+                );
+              })}
+            </div>
+            {perfInfo?.models && (
+              <div style={{ fontSize: 11.5, color: "var(--text-secondary)" }}>
+                Speech (Whisper): {perfInfo.models.speech_whisper?.loaded ? "Loaded" : "Unloaded"}
+                {typeof perfInfo.models.speech_whisper?.last_reload_sec === "number"
+                  ? ` (last load ${perfInfo.models.speech_whisper.last_reload_sec.toFixed(2)}s)`
+                  : ""}
+                {" · "}
+                Router (QLoRA): {perfInfo.models.tuned_router?.loaded ? "Loaded" : "Unloaded"}
+                {typeof perfInfo.models.tuned_router?.last_reload_sec === "number"
+                  ? ` (last load ${perfInfo.models.tuned_router.last_reload_sec.toFixed(2)}s)`
+                  : ""}
+              </div>
+            )}
             <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
               <button
                 className="btn btn-primary"
                 onClick={async () => {
                   const s = await mondayApi.startTunedRouter((prefs?.tuned_model_size as any) || "4b");
                   setRouterStatus(s);
+                  reloadAuthStatus();
                 }}
               >
                 Warm {(prefs?.tuned_model_size || "4b").toUpperCase()} Worker
@@ -248,7 +285,7 @@ export const SettingsSuiteView: React.FC<Props> = ({
                 Model Size: {(prefs?.tuned_model_size || "4b").toUpperCase()}
               </button>
               {routerStatus?.running && (
-                <button className="btn btn-danger" onClick={() => mondayApi.stopTunedRouter().then(setRouterStatus)}>
+                <button className="btn btn-danger" onClick={() => mondayApi.stopTunedRouter().then((s) => { setRouterStatus(s); reloadAuthStatus(); })}>
                   Unload Worker
                 </button>
               )}

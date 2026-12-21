@@ -101,7 +101,17 @@ class HumanTuningEngine:
         self.db = db
         self._embedder: Any = None
         self._embed_tried = False
+        self.allow_neural = False
         self._seed_if_empty()
+
+    def unload(self) -> bool:
+        had = self._embedder is not None
+        self._embedder = None
+        self._embed_tried = False
+        if had:
+            import gc
+            gc.collect()
+        return had
 
     def _seed_if_empty(self) -> None:
         row = self.db.fetch_one("SELECT COUNT(*) AS cnt FROM ai_tuning_examples")
@@ -118,7 +128,7 @@ class HumanTuningEngine:
             )
 
     def _get_embedder(self) -> Any:
-        if os.getenv("PYTEST_CURRENT_TEST"):
+        if not self.allow_neural or os.getenv("PYTEST_CURRENT_TEST"):
             return None
         if self._embedder is not None:
             return self._embedder

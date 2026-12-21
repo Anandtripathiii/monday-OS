@@ -172,6 +172,8 @@ export default function App() {
 
   const latestSettingsVersion = useRef("");
   const refreshInProgress = useRef(false);
+  const wsAudioThrottleRef = useRef(0);
+  const wsSpeakThrottleRef = useRef(0);
   const applyPrefsLocally = (cfg: Record<string, unknown>) => {
     const version = typeof cfg.updated_at === "string" ? cfg.updated_at : "";
     if (version && latestSettingsVersion.current && version < latestSettingsVersion.current) return;
@@ -191,7 +193,29 @@ export default function App() {
       applyPrefsLocally(cfg);
       if (cfg.onboarding_completed === 0 && mode === "workspace") setShowOnboarding(true);
     }).catch(() => {});
-    void mondayApi.getAiTuning().then(setAiTuningData).catch(() => {});
+    if (mode !== "workspace") {
+      try {
+        const [st, pend] = await Promise.all([
+          mondayApi.state(),
+          mondayApi.listPendingRequests().catch(() => []),
+        ]);
+        setConnected(true);
+        setVoice(st.voice);
+        setMicDaemonRunning(Boolean(st.mic_daemon_running));
+        setMicDeviceName(st.mic_device_name || "");
+        setVoiceHealth(st.voice_health || (st.mic_daemon_running ? "healthy" : "stopped"));
+        setMicDaemonError(st.mic_daemon_error || null);
+        setPendingPerms(pend);
+        setPendingSolutions(st.pending_solutions || []);
+        setNotifications(st.notifications || []);
+        setUnreadNotifications(st.unread_notifications || 0);
+      } catch {
+        setConnected(false);
+      } finally {
+        refreshInProgress.current = false;
+      }
+      return;
+    }
     try {
       const [st, tks, perms, pend, nts, rems, fls, devs, tls, aud, mems, notifsData, dash, uTasks, cal, exps] = await Promise.all([
         mondayApi.state(),
@@ -276,17 +300,25 @@ export default function App() {
   useEffect(() => {
     refreshAll();
     const retryTimer = window.setInterval(() => {
-      if (!connected) refreshAll();
-    }, 2000);
+      if (!connected && !document.hidden) refreshAll();
+    }, 3000);
     return () => window.clearInterval(retryTimer);
   }, [connected]);
+
+  useEffect(() => {
+    if (mode === "workspace" && tab === "agent" && !aiTuningData) {
+      mondayApi.getAiTuning().then(setAiTuningData).catch(() => {});
+    }
+  }, [mode, tab]);
 
   useEffect(() => {
     if (tab === "settings" && showAdvancedSys) {
       mondayApi.voiceDiagnostics().then(setDiagnostics).catch(() => {});
       const id = window.setInterval(() => {
-        mondayApi.voiceDiagnostics().then(setDiagnostics).catch(() => {});
-      }, 2000);
+        if (!document.hidden) {
+          mondayApi.voiceDiagnostics().then(setDiagnostics).catch(() => {});
+        }
+      }, 3000);
       return () => window.clearInterval(id);
     }
   }, [tab, showAdvancedSys]);
@@ -321,6 +353,10 @@ export default function App() {
               setNotchError({ text: micDaemonError || "Voice service unavailable.", seq: notchSeqRef.current });
             }
           } else if (msg.type === "audio_level") {
+            if (document.hidden) return;
+            const nowMs = performance.now();
+            if (nowMs - wsAudioThrottleRef.current < 100) return;
+            wsAudioThrottleRef.current = nowMs;
             setAudioLevel(msg.payload.level || 0);
             const b = msg.payload.bands;
             if (Array.isArray(b)) {
@@ -329,6 +365,10 @@ export default function App() {
               setInputBands(b);
             }
           } else if (msg.type === "speaking_level") {
+            if (document.hidden && msg.payload.active) return;
+            const nowMs = performance.now();
+            if (msg.payload.active && nowMs - wsSpeakThrottleRef.current < 100) return;
+            wsSpeakThrottleRef.current = nowMs;
             setSpeakingLevel(msg.payload.active ? msg.payload.level || 0 : 0);
             const sb = msg.payload.bands;
             if (msg.payload.active && Array.isArray(sb)) {
@@ -1192,6 +1232,7 @@ export default function App() {
                   <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
                     {notifications
                       .filter((n) => notifFilter === "all" || n.status === notifFilter)
+                      .slice(0, 60)
                       .map((n) => (
                         <div key={n.id} className="sub-tile" style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
                           <div style={{ flex: 1, minWidth: 220 }}>

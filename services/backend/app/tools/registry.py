@@ -4,6 +4,7 @@ import asyncio
 import math
 import os
 import re
+import time
 from dataclasses import dataclass, field
 from typing import Any, Awaitable, Callable
 
@@ -110,9 +111,27 @@ class SemanticCapabilityIndex:
         self._embedder_attempted: bool = False
         self._warming: bool = False
         self._tool_vecs: dict[str, list[float]] = {}
+        self.auto_neural_warmup: bool = False
+        self.last_load_sec: float | None = None
+        self.was_unloaded: bool = False
+
+    def unload(self) -> bool:
+        had = self._embedder is not None or bool(self._tool_vecs)
+        self._embedder = None
+        self._embedder_attempted = False
+        self._tool_vecs.clear()
+        if had:
+            self.was_unloaded = True
+            import gc
+            gc.collect()
+        return had
+
+    @property
+    def is_loaded(self) -> bool:
+        return self._embedder is not None
 
     def start_background_warmup(self, tools: list[ToolDefinition]) -> None:
-        if os.getenv("PYTEST_CURRENT_TEST") or os.getenv("MONDAY_DISABLE_EMBEDDER") == "1":
+        if not self.auto_neural_warmup or os.getenv("PYTEST_CURRENT_TEST") or os.getenv("MONDAY_DISABLE_EMBEDDER") == "1":
             return
         if self._embedder is not None or self._warming or self._embedder_attempted:
             return
@@ -130,16 +149,18 @@ class SemanticCapabilityIndex:
         threading.Thread(target=_warm, name="monday-semantic-warmup", daemon=True).start()
 
     def _try_get_embedder(self) -> Any:
-        if os.getenv("PYTEST_CURRENT_TEST") or os.getenv("MONDAY_DISABLE_EMBEDDER") == "1":
+        if not self.auto_neural_warmup or os.getenv("PYTEST_CURRENT_TEST") or os.getenv("MONDAY_DISABLE_EMBEDDER") == "1":
             return None
         if self._embedder is not None:
             return self._embedder
         if self._embedder_attempted:
             return None
         self._embedder_attempted = True
+        t0 = time.monotonic()
         try:
             from sentence_transformers import SentenceTransformer
             self._embedder = SentenceTransformer("sentence-transformers/all-MiniLM-L6-v2", local_files_only=True)
+            self.last_load_sec = round(time.monotonic() - t0, 2)
         except Exception:
             self._embedder = None
         return self._embedder

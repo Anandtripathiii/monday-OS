@@ -135,10 +135,24 @@ class LocalLLMRunner:
         self._model: Any = None
         self._model_id: str | None = None
         self._failed: bool = False
+        self.last_load_sec: float | None = None
+        self.was_unloaded: bool = False
 
     @property
     def is_ready(self) -> bool:
         return self._model is not None
+
+    def unload(self) -> bool:
+        with self._lock:
+            had = self._model is not None or self._tokenizer is not None
+            self._model = None
+            self._tokenizer = None
+            self._model_id = None
+            if had:
+                self.was_unloaded = True
+                import gc
+                gc.collect()
+            return had
 
     def ensure_loaded(self) -> bool:
         if os.getenv("PYTEST_CURRENT_TEST") or os.getenv("MONDAY_LOCAL_LLM", "auto").lower() == "off":
@@ -151,6 +165,8 @@ class LocalLLMRunner:
             if self._model is not None:
                 return True
             try:
+                import time as _t
+                t0 = _t.monotonic()
                 from pathlib import Path
                 from transformers import AutoModelForCausalLM, AutoTokenizer
                 import torch
@@ -175,6 +191,7 @@ class LocalLLMRunner:
                         self._tokenizer = tok
                         self._model = mdl
                         self._model_id = candidate
+                        self.last_load_sec = round(_t.monotonic() - t0, 2)
                         return True
                     except Exception:
                         continue

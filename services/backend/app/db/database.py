@@ -465,6 +465,7 @@ _PREF_MIGRATIONS = [
     ("team_members_json", "TEXT DEFAULT '[]'"),
     ("team_shared_words_json", "TEXT DEFAULT '[]'"),
     ("onboarding_step", "INTEGER DEFAULT 1"),
+    ("performance_mode", "TEXT DEFAULT 'balanced'"),
 ]
 
 

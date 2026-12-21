@@ -234,3 +234,31 @@ Stage 8 evidence: `31 passed, 108 warnings in 62.95s (0:01:02)`; TypeScript pass
 - [x] Backend unit tests (PKCE, state, nonce, local RSA ID token verification cases, timeout, server shutdown) & masked Electron screenshots — `19 passed` in `pytest` (`test_google_signin_pkce.py` + Notch/e2e suites) & `docs/proof/google-signin/01..07.png` (signed-in Account/Sidebar live screenshot awaits first real sign-in).
 - [!] Waiting for the user to complete one real sign-in (user needs to create a Google Cloud Desktop OAuth Client ID/Secret in `docs/google-signin-setup.md` and approve sign-in in browser once).
 
+## CPU/RAM Optimization, Layout Overhaul, Universal App Connect, and Hover Bump Notch
+
+Decisions log:
+- Task 1 (`Performance mode` default): `Balanced` (load speech & router on first use, unload after 15 min idle) per user prompt.
+- Task 1 (`py-spy` + `psutil` & Electron tracing): Install missing `psutil` and `py-spy` packages for exact before/after metrics and flame-top inspection.
+
+### Task 1 — Performance (CPU and RAM)
+- [x] 1.1 Diagnose before changes (`scripts/measure_idle.py` 120s x 4 states, `py-spy` 60s, Electron `getAppMetrics()` + `contentTracing`, `docs/perf/findings.md`) — Captured `before` (`tray` 11.30% CPU / 1656.1 MB, `dashboard` 18.17% / 1709.0 MB, `notifications` 11.47% / 1630.7 MB, `calendar` 13.95% / 1595.9 MB).
+- [x] 1.2 Apply backend event-driven waits, lazy Performance modes (`Fast`/`Balanced`/`Light`), Electron lazy windows/`backgroundThrottling`, cache caps, and React memo/throttling — Replaced 40 Hz shortcut poll (`WH_KEYBOARD_LL` + `SetWinEventHook`), Downloads `ReadDirectoryChangesW`, ctypes `GetSystemPowerStatus`, lazy Whisper/QLoRA/LocalLLM/SentenceTransformer + idle unloader, `AIVoiceOrb` standby rAF stop, WS 10 Hz throttle, lazy `sidePanelWindow`/tray release.
+- [x] 1.3 Verify post-fix `measure_idle.py` targets (hidden < 2% CPU & < 600 MB RAM; open < 5% CPU) and full regression suite — Verified `after`: `tray` 0.27% CPU / 567.2 MB RAM, `dashboard` 0.56% / 809.9 MB, `notifications` 0.55% / 804.7 MB, `calendar` 0.14% / 656.8 MB; `py-spy` 1,014 -> 50 samples; pytest + Electron proofs passed.
+
+### Task 2 — Overlapping and Layout Problems
+- [~] 2.1 Sidebar fixed 64px rail, clean hover overlay (150ms in / 400ms out + blur collapse), pinned spring push (64->240px).
+- [ ] 2.2 Remove darker header rectangles across all pages, responsive wrapping toolbars.
+- [ ] 2.3 Window work-area fitting (`>= 900x600`) & per-monitor size/position persistence.
+- [ ] 2.4 Layout proof across widths (900/1100/1400/1920), scalings (100%/125%/150%), and sidebar states (`docs/proof/layout/`).
+
+### Task 3 — Connect Every App (Google first, then the rest)
+- [ ] 3.1/3.2 Unify `GoogleAccountService` (incremental consent, allowed scopes only, Credential Manager tokens, real API test calls, revoke on disconnect).
+- [ ] 3.3 Rebuild Calendar page top bar, real two-way `syncToken` Google Calendar sync, Day/Week/Month, voice edits.
+- [ ] 3.4 Microsoft 365 / Outlook PKCE OAuth, Entra Developer Setup screen, Calendar/Mail/Contacts tools.
+- [ ] 3.5 Real live-checked Apps page (Composio + direct PKCE + CLI + API-key + Obsidian), agent confirmations.
+- [ ] 3.6 Task 3 app status table, allowed-scopes guard test, "Run all tests", and masked proofs.
+
+### Task 4 — Top Notch Hover Bump
+- [ ] 4.1/4.2 120x10px resting bump with subtle unread glow, 250ms hot-zone dwell reveal -> 440x72 -> reply/confirm, 600ms retract, 3-state visibility setting.
+- [ ] 4.3 Frame sequence captures, real pointer dwell vs fly-by test, idle CPU/GPU measurement.
+

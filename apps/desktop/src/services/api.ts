@@ -241,6 +241,7 @@ export const mondayApi = {
     req<NotificationItem>(`/notifications/${id}/snooze`, { method: "POST", body: JSON.stringify({ minutes }) }),
   dismissAllNotifications: () => req<any>("/notifications/dismiss-all", { method: "POST" }),
   getSettings: () => req<Record<string, unknown>>("/settings", { signal: AbortSignal.timeout(8000) }),
+  getSystemPerformance: () => req<any>("/system/performance"),
   patchSettings: (patch: Record<string, any>) =>
     req<any>("/settings", { method: "PATCH", body: JSON.stringify(patch) }),
 

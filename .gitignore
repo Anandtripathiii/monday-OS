@@ -55,3 +55,7 @@ Thumbs.db
 client_secret*.json
 *.pem
 /workspace/*-test-profile/
+/workspace/perf-profile-*
+/docs/perf/*.csv
+/docs/perf/*_chromium_trace.json
+/docs/perf/*_pyspy.json

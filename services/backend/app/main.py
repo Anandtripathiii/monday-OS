@@ -221,6 +221,7 @@ class SettingsPatchRequest(BaseModel):
     team_members_json: str | None = None
     team_shared_words_json: str | None = None
     onboarding_step: int | None = None
+    performance_mode: str | None = None
 
 
 class UserTaskCreateRequest(BaseModel):
@@ -509,24 +510,74 @@ def create_app(custom_settings: Settings | None = None) -> FastAPI:
     @app.on_event("startup")
     async def on_startup() -> None:
         import asyncio
+        import logging
+        from logging.handlers import RotatingFileHandler
+
+        log_dir = settings.workspace_root / "logs"
+        log_dir.mkdir(parents=True, exist_ok=True)
+        rot = RotatingFileHandler(log_dir / "monday-backend.log", maxBytes=2_000_000, backupCount=3, encoding="utf-8")
+        rot.setFormatter(logging.Formatter("%(asctime)s %(levelname)s %(name)s: %(message)s"))
+        root_logger = logging.getLogger("monday")
+        if not root_logger.handlers:
+            root_logger.addHandler(rot)
+            root_logger.setLevel(logging.INFO)
+
         google_signin.set_event_loop(asyncio.get_running_loop())
         orchestrator.start_watchers()
         notif_service.start_watchers()
+
+        perf_mode = str(prefs.get("performance_mode") or "balanced").lower()
+        if perf_mode not in ("fast", "balanced", "light"):
+            perf_mode = "balanced"
+        registry.semantic_index.auto_neural_warmup = (perf_mode == "fast")
+        tuning_engine.allow_neural = (perf_mode == "fast")
+
         if not os.getenv("PYTEST_CURRENT_TEST"):
             hotkey_monitor.start(asyncio.get_running_loop())
-            registry.semantic_index.start_background_warmup(list(registry._tools.values()))
-            async def _warm_vocab() -> None:
-                apps = await discover_all_apps()
-                dname = str(prefs.get("display_name") or "")
-                voice_daemon.set_vocab_hints([a["name"] for a in apps[:16]], display_name=dname)
-            asyncio.create_task(_warm_vocab())
-            if bool(prefs.get("feature_tuned_router", 1)):
-                asyncio.create_task(tuned_router.start(model_size=str(prefs.get("tuned_model_size") or "4b")))
+            if perf_mode == "fast":
+                registry.semantic_index.start_background_warmup(list(registry._tools.values()))
+                if bool(prefs.get("feature_tuned_router", 1)):
+                    asyncio.create_task(tuned_router.start(model_size=str(prefs.get("tuned_model_size") or "4b")))
+
+            known_apps = db.fetch_all("SELECT app_name FROM app_knowledge ORDER BY success_count DESC LIMIT 16")
+            voice_daemon.set_vocab_hints(
+                [str(r["app_name"]) for r in known_apps if r.get("app_name")],
+                display_name=str(prefs.get("display_name") or ""),
+            )
+
+            async def _idle_model_unloader() -> None:
+                try:
+                    while True:
+                        await asyncio.sleep(30.0)
+                        cur_p = db.fetch_one("SELECT performance_mode FROM users_preferences WHERE id = 'default'") or {}
+                        mode = str(cur_p.get("performance_mode") or "balanced").lower()
+                        timeout_sec = 900.0 if mode == "balanced" else (120.0 if mode == "light" else 0.0)
+                        if timeout_sec <= 0.0:
+                            continue
+                        vm_state = voice_machine.state
+                        if vm_state in (VoiceState.LISTENING, VoiceState.WAKE_WORD_DETECTED, VoiceState.UNDERSTANDING, VoiceState.SPEAKING):
+                            continue
+                        last_act = max(orchestrator.last_activity_ts, getattr(voice_daemon, "_last_final_ts", 0.0) or 0.0)
+                        if (time.monotonic() - last_act) >= timeout_sec:
+                            if tuned_router.status().get("running"):
+                                await tuned_router.stop()
+                            voice_daemon.unload_model()
+                            registry.semantic_index.unload()
+                            tuning_engine.unload()
+                            ai_gateway.local_llm.unload()
+                except asyncio.CancelledError:
+                    pass
+
+            app.state._idle_unloader_task = asyncio.create_task(_idle_model_unloader())
+
         if voice_machine.wake_enabled and not voice_machine.mic_muted and not os.getenv("PYTEST_CURRENT_TEST"):
             await voice_daemon.start()
 
     @app.on_event("shutdown")
     async def on_shutdown() -> None:
+        unloader = getattr(app.state, "_idle_unloader_task", None)
+        if unloader and not unloader.done():
+            unloader.cancel()
         google_signin._stop_server_and_timer()
         ducker.restore()
         hotkey_monitor.stop()
@@ -645,6 +696,44 @@ def create_app(custom_settings: Settings | None = None) -> FastAPI:
     @app.get("/api/v1/desktop/notch-context")
     def get_notch_context() -> dict[str, Any]:
         return get_foreground_fullscreen_and_monitor()
+
+    @app.post("/api/v1/desktop/window-visibility")
+    def set_window_visibility(payload: dict[str, Any]) -> dict[str, Any]:
+        hidden = bool(payload.get("main_window_hidden", False))
+        notif_service.main_window_hidden = hidden
+        return {"ok": True, "main_window_hidden": hidden}
+
+    @app.get("/api/v1/system/performance")
+    def get_system_performance() -> dict[str, Any]:
+        cur_p = db.fetch_one("SELECT performance_mode, feature_tuned_router, tuned_model_size FROM users_preferences WHERE id = 'default'") or {}
+        mode = str(cur_p.get("performance_mode") or "balanced").lower()
+        timeout_sec = 900 if mode == "balanced" else (120 if mode == "light" else 0)
+        return {
+            "performance_mode": mode,
+            "idle_unload_sec": timeout_sec,
+            "models": {
+                "speech_whisper": {
+                    "loaded": voice_daemon.is_model_loaded,
+                    "was_unloaded": voice_daemon.model_was_unloaded,
+                    "last_reload_sec": voice_daemon.last_model_load_sec,
+                },
+                "tuned_router": {
+                    "loaded": bool(tuned_router.status().get("running")),
+                    "was_unloaded": tuned_router.was_unloaded,
+                    "last_reload_sec": tuned_router.last_load_sec,
+                },
+                "semantic_index": {
+                    "loaded": registry.semantic_index.is_loaded,
+                    "was_unloaded": registry.semantic_index.was_unloaded,
+                    "last_reload_sec": registry.semantic_index.last_load_sec,
+                },
+                "local_llm": {
+                    "loaded": ai_gateway.local_llm.is_ready,
+                    "was_unloaded": ai_gateway.local_llm.was_unloaded,
+                    "last_reload_sec": ai_gateway.local_llm.last_load_sec,
+                },
+            },
+        }
 
     @app.get("/api/v1/apps/installed")
     async def list_installed_apps(refresh: bool = False) -> list[dict[str, Any]]:
@@ -946,6 +1035,7 @@ def create_app(custom_settings: Settings | None = None) -> FastAPI:
         rec = await notif_service.snooze(notification_id, minutes=mins)
         if not rec:
             raise HTTPException(status_code=404, detail="Notification not found")
+        notif_service.notify_schedule_changed()
         return rec
 
     @app.post("/api/v1/reminders")
@@ -956,6 +1046,7 @@ def create_app(custom_settings: Settings | None = None) -> FastAPI:
             "INSERT INTO reminders (id, title, due_at, status, created_at) VALUES (?, ?, ?, 'pending', ?)",
             (rid, req.title, req.due_at, now),
         )
+        notif_service.notify_schedule_changed()
         return {"id": rid, "title": req.title, "due_at": req.due_at, "status": "pending"}
 
     @app.post("/api/v1/reminders/{reminder_id}/toggle")
@@ -1366,6 +1457,24 @@ def create_app(custom_settings: Settings | None = None) -> FastAPI:
         if "shortcut_agent" in updates or "shortcut_dictation" in updates:
             cur_sc = db.fetch_one("SELECT shortcut_agent, shortcut_dictation FROM users_preferences WHERE id = 'default'") or {}
             hotkey_monitor.set_shortcuts(str(cur_sc.get("shortcut_agent") or "LeftCtrl+LeftAlt"), str(cur_sc.get("shortcut_dictation") or "LeftCtrl+LeftShift"))
+        if "performance_mode" in updates:
+            pm = str(updates["performance_mode"] or "balanced").lower()
+            if pm not in ("fast", "balanced", "light"):
+                pm = "balanced"
+            registry.semantic_index.auto_neural_warmup = (pm == "fast")
+            tuning_engine.allow_neural = (pm == "fast")
+            if pm == "fast":
+                cur_m = db.fetch_one("SELECT feature_tuned_router, tuned_model_size FROM users_preferences WHERE id = 'default'") or {}
+                registry.semantic_index.start_background_warmup(list(registry._tools.values()))
+                if bool(cur_m.get("feature_tuned_router", 1)) and not os.getenv("PYTEST_CURRENT_TEST"):
+                    import asyncio
+                    asyncio.create_task(tuned_router.start(model_size=str(cur_m.get("tuned_model_size") or "4b")))
+            elif pm == "light":
+                await tuned_router.stop()
+                voice_daemon.unload_model()
+                registry.semantic_index.unload()
+                tuning_engine.unload()
+                ai_gateway.local_llm.unload()
 
         full_prefs = get_prefs()
         await event_bus.emit("settings_updated", full_prefs)

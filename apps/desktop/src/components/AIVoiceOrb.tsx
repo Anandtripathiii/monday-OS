@@ -94,15 +94,31 @@ export const AIVoiceOrb: React.FC<OrbProps> = ({
     let smAmp = 0;
     let pulseDecay = 0;
     let prevState = "";
+    let disposed = false;
+
+    const shouldAnimateNow = () => {
+      const p = propsRef.current;
+      if (p.reducedMotion || document.hidden) return false;
+      const st = p.isSpeaking ? "speaking" : (p.voiceState || "standby");
+      if (st === "disabled") return false;
+      if (st === "standby" && pulseDecay <= 0.03 && !p.notificationPulse && (p.audioLevel || 0) < 2) {
+        return false;
+      }
+      return true;
+    };
 
     const renderFrame = (now: number) => {
+      rafId = 0;
+      if (disposed) return;
       const p = propsRef.current;
-      if (!p.reducedMotion) {
-        rafId = window.requestAnimationFrame(renderFrame);
-        if (document.hidden) return;
+      const animate = shouldAnimateNow();
+      if (animate) {
+        const effFps = p.performanceMode === "low_power" ? 24 : Math.max(20, Math.min(36, p.fpsLimit || 36));
+        if (lastDraw && now - lastDraw < 1000 / effFps) {
+          rafId = window.requestAnimationFrame(renderFrame);
+          return;
+        }
       }
-      const effFps = p.performanceMode === "low_power" ? 24 : Math.max(20, Math.min(60, p.fpsLimit || 60));
-      if (lastDraw && now - lastDraw < 1000 / effFps) return;
       const dt = Math.min(0.05, lastDraw ? (now - lastDraw) / 1000 : 0.016);
       lastDraw = now;
 
@@ -252,11 +268,28 @@ export const AIVoiceOrb: React.FC<OrbProps> = ({
         ctx.arc(cx, cy, R * (1.12 + prog * 0.25), 0, Math.PI * 2);
         ctx.stroke();
       }
+
+      if (shouldAnimateNow() && !rafId && !disposed) {
+        rafId = window.requestAnimationFrame(renderFrame);
+      }
     };
 
-    rafId = window.requestAnimationFrame(renderFrame);
-    return () => window.cancelAnimationFrame(rafId);
-  }, [size, reducedMotion, reducedMotion ? voiceState : null, reducedMotion ? accentColor : null, reducedMotion ? orbStyle : null]);
+    const kick = () => {
+      if (!rafId && !disposed) {
+        rafId = window.requestAnimationFrame(renderFrame);
+      }
+    };
+    const onVisibility = () => {
+      if (!document.hidden) kick();
+    };
+    document.addEventListener("visibilitychange", onVisibility);
+    kick();
+    return () => {
+      disposed = true;
+      document.removeEventListener("visibilitychange", onVisibility);
+      if (rafId) window.cancelAnimationFrame(rafId);
+    };
+  }, [size, reducedMotion, voiceState, isSpeaking, notificationPulse, audioLevel > 2, accentColor, orbStyle, performanceMode]);
 
   return (
     <canvas

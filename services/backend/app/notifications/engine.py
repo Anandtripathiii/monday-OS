@@ -113,15 +113,69 @@ class NotificationIntelligenceService:
         self._last_probe_result: dict[str, Any] | None = None
         self._probe_ts: float = 0.0
         self._suppress_until_ts: float = 0.0
+        self._wakeup_event: asyncio.Event | None = None
+        self._loop: asyncio.AbstractEventLoop | None = None
+        self._dl_observer: Any = None
+        self._pending_downloads: list[Path] = []
+        self.main_window_hidden: bool = False
 
     def _get_prefs(self) -> dict[str, Any]:
         return self.db.fetch_one("SELECT * FROM users_preferences WHERE id = 'default'") or {}
 
+    def notify_schedule_changed(self) -> None:
+        if self._wakeup_event is not None:
+            self._wakeup_event.set()
+
+    def _start_downloads_observer(self) -> None:
+        if os.getenv("PYTEST_CURRENT_TEST") or self._dl_observer is not None:
+            return
+        dl_dir = Path.home() / "Downloads"
+        if not dl_dir.exists():
+            return
+        try:
+            from watchdog.events import FileSystemEventHandler
+            from watchdog.observers import Observer
+
+            svc = self
+
+            class _DownloadHandler(FileSystemEventHandler):
+                def _queue(self, src_path: str) -> None:
+                    p = Path(src_path)
+                    if p.name.lower().endswith((".crdownload", ".part", ".tmp")):
+                        return
+                    if len(svc._pending_downloads) < 100:
+                        svc._pending_downloads.append(p)
+                    if svc._loop and not svc._loop.is_closed() and svc._wakeup_event is not None:
+                        svc._loop.call_soon_threadsafe(svc._wakeup_event.set)
+
+                def on_created(self, event: Any) -> None:
+                    if not event.is_directory:
+                        self._queue(event.src_path)
+
+                def on_moved(self, event: Any) -> None:
+                    if not event.is_directory:
+                        self._queue(getattr(event, "dest_path", event.src_path))
+
+            obs = Observer()
+            obs.schedule(_DownloadHandler(), str(dl_dir), recursive=False)
+            obs.daemon = True
+            obs.start()
+            self._dl_observer = obs
+        except Exception:
+            self._dl_observer = None
+
     def start_watchers(self) -> None:
+        try:
+            self._loop = asyncio.get_running_loop()
+        except RuntimeError:
+            self._loop = None
+        if self._wakeup_event is None:
+            self._wakeup_event = asyncio.Event()
         if self._speaker_task is None or self._speaker_task.done():
             self._speaker_task = asyncio.create_task(self._speech_coordinator_loop())
         if not os.getenv("PYTEST_CURRENT_TEST") and (self._watcher_task is None or self._watcher_task.done()):
             self._seed_initial_downloads()
+            self._start_downloads_observer()
             self._watcher_task = asyncio.create_task(self._background_monitor_loop())
 
     async def stop_watchers(self) -> None:
@@ -130,6 +184,13 @@ class NotificationIntelligenceService:
                 task.cancel()
         self._watcher_task = None
         self._speaker_task = None
+        if self._dl_observer is not None:
+            try:
+                self._dl_observer.stop()
+                self._dl_observer.join(timeout=1.0)
+            except Exception:
+                pass
+            self._dl_observer = None
 
     def _seed_initial_downloads(self) -> None:
         dl = Path.home() / "Downloads"
@@ -539,17 +600,67 @@ class NotificationIntelligenceService:
         except asyncio.CancelledError:
             pass
 
+    def _compute_next_wait_seconds(self) -> float:
+        """Wait until next due reminder/snooze deadline or low-rate housekeeping window (no 15s polling!)."""
+        from app.desktop.windows_native import get_battery_status_fast, get_user_idle_seconds
+
+        bat = get_battery_status_fast()
+        idle_sec = get_user_idle_seconds()
+        # Slow housekeeping to 60s when hidden / idle / battery saver; 30s when active
+        base_wait = 60.0 if (self.main_window_hidden or bat.get("battery_saver") or idle_sec > 120.0) else 30.0
+
+        now_dt = datetime.now()
+        min_wait = base_wait
+        try:
+            snoozed = self.db.fetch_all("SELECT snooze_until FROM notifications WHERE status = 'snoozed' AND snooze_until != ''")
+            for row in snoozed:
+                parsed = datetime.fromisoformat(str(row["snooze_until"]).replace("Z", "+00:00"))
+                cmp_now = datetime.now(parsed.tzinfo) if parsed.tzinfo else now_dt
+                delta = (parsed - cmp_now).total_seconds()
+                min_wait = min(min_wait, max(1.0, delta))
+        except Exception:
+            pass
+        try:
+            rems = self.db.fetch_all("SELECT due_at FROM reminders WHERE status = 'pending' AND due_at != ''")
+            for row in rems:
+                due = str(row.get("due_at") or "").strip()
+                if "T" in due or "-" in due:
+                    parsed = datetime.fromisoformat(due.replace("Z", "+00:00"))
+                    cmp_now = datetime.now(parsed.tzinfo) if parsed.tzinfo else now_dt
+                    min_wait = min(min_wait, max(1.0, (parsed - cmp_now).total_seconds()))
+                else:
+                    for fmt in ("%I:%M %p", "%I %p", "%H:%M"):
+                        try:
+                            t = datetime.strptime(due.upper(), fmt)
+                            tgt = now_dt.replace(hour=t.hour, minute=t.minute, second=0, microsecond=0)
+                            delta = (tgt - now_dt).total_seconds()
+                            if -5.0 <= delta <= 30.0:
+                                min_wait = min(min_wait, max(1.0, delta))
+                            break
+                        except ValueError:
+                            continue
+        except Exception:
+            pass
+        return max(1.0, min(120.0, min_wait))
+
     async def _background_monitor_loop(self) -> None:
-        """Low-overhead real source monitors (Reminders due, Downloads arrivals, Battery low/critical)."""
+        """Event-driven + deadline-based source monitor (ReadDirectoryChangesW Downloads + due reminders + ctypes battery)."""
+        if self._wakeup_event is None:
+            self._wakeup_event = asyncio.Event()
         try:
             while True:
-                await asyncio.sleep(15.0)
-                await self.poll_supported_sources()
+                wait_sec = self._compute_next_wait_seconds()
+                try:
+                    await asyncio.wait_for(self._wakeup_event.wait(), timeout=wait_sec)
+                except asyncio.TimeoutError:
+                    pass
+                self._wakeup_event.clear()
+                await self.poll_supported_sources(from_event=True)
         except asyncio.CancelledError:
             pass
 
-    async def poll_supported_sources(self) -> list[dict[str, Any]]:
-        """Run one scan pass across supported real sources (reminders due, downloads, battery alerts, snoozes)."""
+    async def poll_supported_sources(self, *, from_event: bool = False) -> list[dict[str, Any]]:
+        """Run one scan pass across due reminders, event-queued Downloads, snoozes, and ctypes battery status."""
         emitted: list[dict[str, Any]] = []
         now_dt = datetime.now()
         now_utc_iso = utc_now_iso()
@@ -606,13 +717,21 @@ class NotificationIntelligenceService:
                     external_id=ext_id,
                 ))
 
-        # 3. Completed downloads in ~/Downloads (skip temp .crdownload / .part / .tmp)
+        # 3. Completed downloads: process native watchdog event queue when observer active; scan only on manual poll or fallback
         dl_dir = Path.home() / "Downloads"
         if dl_dir.exists() and not os.getenv("PYTEST_CURRENT_TEST"):
             try:
-                cur_files = {p.name: p for p in dl_dir.iterdir() if p.is_file()}
-                for name, path_obj in cur_files.items():
-                    if name not in self._seen_downloads and not name.lower().endswith((".crdownload", ".part", ".tmp")):
+                candidates: list[Path] = []
+                if self._pending_downloads:
+                    candidates = list(self._pending_downloads)
+                    self._pending_downloads.clear()
+                elif not from_event or self._dl_observer is None:
+                    candidates = [p for p in dl_dir.iterdir() if p.is_file()]
+                for path_obj in candidates:
+                    name = path_obj.name
+                    if path_obj.exists() and path_obj.is_file() and name not in self._seen_downloads and not name.lower().endswith((".crdownload", ".part", ".tmp")):
+                        if len(self._seen_downloads) > 500:
+                            self._seen_downloads = set(list(self._seen_downloads)[-250:])
                         self._seen_downloads.add(name)
                         emitted.append(await self.ingest_notification(
                             source_app="Downloads",
@@ -626,20 +745,16 @@ class NotificationIntelligenceService:
             except Exception:
                 pass
 
-        # 4. Windows battery low/critical check
+        # 4. Pure ctypes Windows battery check (replaces spawning powershell.exe every 15s)
         if platform.system() == "Windows" and not os.getenv("PYTEST_CURRENT_TEST"):
             try:
-                ps = "(Get-CimInstance -ClassName Win32_Battery -ErrorAction SilentlyContinue | Select-Object -First 1 EstimatedChargeRemaining, BatteryStatus | ConvertTo-Json -Compress)"
-                res = await asyncio.to_thread(
-                    subprocess.run, ["powershell", "-NoProfile", "-Command", ps], capture_output=True, text=True, timeout=3.0
-                )
-                raw = (res.stdout or "").strip()
-                if raw.startswith("{"):
-                    b = json.loads(raw)
-                    pct = int(b.get("EstimatedChargeRemaining", 100) or 100)
-                    status = int(b.get("BatteryStatus", 2) or 2)  # 1 = discharging
+                from app.desktop.windows_native import get_battery_status_fast
+                bat = get_battery_status_fast()
+                if bat.get("has_battery"):
+                    pct = int(bat.get("percent", 100))
+                    discharging = not bool(bat.get("ac_online", True))
                     bucket = 15 if pct <= 15 else (20 if pct <= 20 else 100)
-                    if status == 1 and bucket < 100 and self._last_battery_bucket != bucket:
+                    if discharging and bucket < 100 and self._last_battery_bucket != bucket:
                         self._last_battery_bucket = bucket
                         emitted.append(await self.ingest_notification(
                             source_app="Windows System",
@@ -650,7 +765,7 @@ class NotificationIntelligenceService:
                             priority="critical" if pct <= 15 else "high",
                             external_id=f"battery::{bucket}::{now_dt.strftime('%Y%m%d%H')}",
                         ))
-                    elif status != 1 or pct > 25:
+                    elif not discharging or pct > 25:
                         self._last_battery_bucket = 100
             except Exception:
                 pass

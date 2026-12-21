@@ -206,8 +206,10 @@ class WindowsVoiceListenerDaemon:
         self._loop: asyncio.AbstractEventLoop | None = None
         self._worker_thread: threading.Thread | None = None
         self._stt_thread: threading.Thread | None = None
-        self._stt_queue: queue.Queue[tuple[np.ndarray, bool, float, str, int]] = queue.Queue(maxsize=12)
+        self._stt_queue: queue.Queue[tuple[np.ndarray, bool, float, str, int]] = queue.Queue(maxsize=8)
         self._model: Any = None
+        self.last_model_load_sec: float | None = None
+        self.model_was_unloaded: bool = False
         self.preferred_device_index: int | None = None
         self.active_device_name: str = ""
         self.last_error: str | None = None
@@ -274,11 +276,32 @@ class WindowsVoiceListenerDaemon:
             "suppressed_dup_count": self._suppressed_dup_count,
         }
 
+    @property
+    def is_model_loaded(self) -> bool:
+        return self._model is not None
+
+    def unload_model(self) -> bool:
+        """Unload Faster-Whisper model weights cleanly to free RAM when idle."""
+        had = self._model is not None
+        self._model = None
+        while not self._stt_queue.empty():
+            try:
+                self._stt_queue.get_nowait()
+            except Exception:
+                break
+        if had:
+            self.model_was_unloaded = True
+            import gc
+            gc.collect()
+        return had
+
     def _ensure_model(self) -> Any:
         if self._model is None:
+            t0 = time.monotonic()
             from faster_whisper import WhisperModel
             # 'base' is multilingual and cached locally; supports EN/HI/Hinglish naturally
             self._model = WhisperModel("base", device="cpu", compute_type="int8")
+            self.last_model_load_sec = round(time.monotonic() - t0, 2)
         return self._model
 
     def _transcribe_audio(self, pcm_float: np.ndarray) -> tuple[str, float, str]:
@@ -470,14 +493,7 @@ class WindowsVoiceListenerDaemon:
             self._emit_threadsafe("mic_daemon_status", {"running": False, "status": self.health_status, "error": self.last_error})
             return
 
-        try:
-            self._ensure_model()
-        except Exception as exc:
-            self.last_error = f"Speech model failed to load: {exc}"
-            self.health_status = "model_error"
-            self._running = False
-            self._emit_threadsafe("mic_daemon_status", {"running": False, "status": self.health_status, "error": self.last_error})
-            return
+        self._emit_threadsafe("mic_daemon_status", {"running": True, "status": "initializing"})
 
         reconnect_attempts = 0
         while self._running:
@@ -518,7 +534,8 @@ class WindowsVoiceListenerDaemon:
             self.health_status = "healthy"
             self._emit_threadsafe("mic_daemon_status", {"running": True, "status": "healthy", "device": dev_name})
 
-            noise_floor = 0.00005
+            noise_floor = 0.0005
+            calib_frames = 0
             preroll: collections.deque[np.ndarray] = collections.deque(maxlen=self.PREROLL_FRAMES)
             speech_frames: list[np.ndarray] = []
             speaking_active = False
@@ -553,13 +570,25 @@ class WindowsVoiceListenerDaemon:
                             partial_seq = 0
                             continue
 
-                        rms = float(np.sqrt(np.mean(chunk * chunk)))
-                        zcr = _zero_crossing_rate(chunk)
+                        rms = float(np.sqrt(float(np.dot(chunk, chunk)) / max(1, chunk.size)))
                         self.last_rms = rms
                         self.last_noise_floor = noise_floor
                         now = time.monotonic()
 
-                        if now - last_level_ts >= 0.05:
+                        # Calibrate ambient mic noise floor across first ~300ms so room noise doesn't trigger Whisper/ONNX at idle
+                        if calib_frames < 10:
+                            calib_frames += 1
+                            noise_floor = max(noise_floor, min(rms * 1.15, 0.006))
+                            preroll.append(chunk)
+                            continue
+
+                        # Throttle audio_level telemetry to <=10 Hz only while actively listening/speaking
+                        active_audio_ui = self.voice_machine.state in (
+                            VoiceState.LISTENING,
+                            VoiceState.WAKE_WORD_DETECTED,
+                            VoiceState.SPEAKING,
+                        )
+                        if active_audio_ui and (now - last_level_ts >= 0.10):
                             last_level_ts = now
                             level = min(100, int(rms * 28000))
                             bands = _compute_audio_bands(chunk, self.SAMPLE_RATE)
@@ -570,7 +599,7 @@ class WindowsVoiceListenerDaemon:
                             out_rms = self.speech_service.current_output_rms if (self.speech_service and self.echo_cancellation) else 0.0
                             barge_scale = 1.6 - self.barge_in_sensitivity  # 0.65 -> 0.95
                             barge_thresh = max(0.012, noise_floor * 7.5, out_rms * 0.35) * barge_scale
-                            voiced = rms >= barge_thresh and (not self.noise_suppression or 0.01 <= zcr <= 0.48)
+                            voiced = rms >= barge_thresh and (not self.noise_suppression or 0.01 <= _zero_crossing_rate(chunk) <= 0.48)
                             if voiced:
                                 barge_streak += 1
                                 speech_frames.append(chunk)
@@ -593,14 +622,17 @@ class WindowsVoiceListenerDaemon:
 
                         barge_streak = 0
                         vad_mul = 1.45 - self.vad_sensitivity  # 0.60 -> 0.85
-                        threshold = max(0.00045, noise_floor * 4.5) * vad_mul
-                        voiced = rms >= threshold and (not self.noise_suppression or 0.008 <= zcr <= 0.50)
+                        in_standby = self.voice_machine.state == VoiceState.STANDBY
+                        floor_min = 0.0048 if in_standby else 0.0018
+                        threshold = max(floor_min, noise_floor * (5.8 if in_standby else 4.8)) * vad_mul
+                        voiced = rms >= threshold and (not self.noise_suppression or 0.008 <= _zero_crossing_rate(chunk) <= 0.50)
 
                         if voiced:
                             onset_streak += 1
+                            req_onset = 4 if in_standby else 3
                             if not speaking_active:
                                 preroll.append(chunk)
-                                if onset_streak >= 3:
+                                if onset_streak >= req_onset:
                                     speaking_active = True
                                     self._utterance_counter += 1
                                     current_utt_id = f"{self._session_id}-{self._utterance_counter}"

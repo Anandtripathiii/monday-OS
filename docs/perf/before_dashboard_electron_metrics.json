@@ -1,0 +1,257 @@
+{
+  "state": "dashboard",
+  "prefix": "before",
+  "windowsInfo": [
+    {
+      "id": 3,
+      "visible": false,
+      "url": "file:///C:/Users/Asus/.gemini/antigravity/scratch/monday/apps/desktop/dist/index.html?mode=sidepanel",
+      "osPid": 20528
+    },
+    {
+      "id": 2,
+      "visible": false,
+      "url": "file:///C:/Users/Asus/.gemini/antigravity/scratch/monday/apps/desktop/dist/index.html?mode=island",
+      "osPid": 4496
+    },
+    {
+      "id": 1,
+      "visible": false,
+      "url": "file:///C:/Users/Asus/.gemini/antigravity/scratch/monday/apps/desktop/dist/index.html?mode=workspace#/home",
+      "osPid": 26396
+    }
+  ],
+  "metricsStart": [
+    {
+      "cpu": {
+        "cumulativeCPUUsage": 1.38779,
+        "percentCPUUsage": 0,
+        "idleWakeupsPerSecond": 0
+      },
+      "pid": 28860,
+      "type": "Browser",
+      "creationTime": 1797876274060.019,
+      "memory": {
+        "workingSetSize": 101272,
+        "peakWorkingSetSize": 101932,
+        "privateBytes": 76080
+      },
+      "integrityLevel": "medium",
+      "sandboxed": false
+    },
+    {
+      "cpu": {
+        "cumulativeCPUUsage": 1.905326,
+        "percentCPUUsage": 0,
+        "idleWakeupsPerSecond": 0
+      },
+      "pid": 24372,
+      "type": "GPU",
+      "creationTime": 1797876275494.376,
+      "serviceName": "GPU",
+      "memory": {
+        "workingSetSize": 119028,
+        "peakWorkingSetSize": 120264,
+        "privateBytes": 207264
+      },
+      "integrityLevel": "low",
+      "sandboxed": true
+    },
+    {
+      "cpu": {
+        "cumulativeCPUUsage": 0.542226,
+        "percentCPUUsage": 0,
+        "idleWakeupsPerSecond": 0
+      },
+      "pid": 16848,
+      "type": "Utility",
+      "creationTime": 1797876275559.803,
+      "serviceName": "network.mojom.NetworkService",
+      "name": "Network Service",
+      "memory": {
+        "workingSetSize": 57796,
+        "peakWorkingSetSize": 58428,
+        "privateBytes": 16756
+      },
+      "integrityLevel": "medium",
+      "sandboxed": false
+    },
+    {
+      "cpu": {
+        "cumulativeCPUUsage": 0.877364,
+        "percentCPUUsage": 0,
+        "idleWakeupsPerSecond": 0
+      },
+      "pid": 26396,
+      "type": "Tab",
+      "creationTime": 1797876275589.428,
+      "memory": {
+        "workingSetSize": 97956,
+        "peakWorkingSetSize": 99664,
+        "privateBytes": 44292
+      },
+      "integrityLevel": "untrusted",
+      "sandboxed": true
+    },
+    {
+      "cpu": {
+        "cumulativeCPUUsage": 0.596016,
+        "percentCPUUsage": 0,
+        "idleWakeupsPerSecond": 0
+      },
+      "pid": 4496,
+      "type": "Tab",
+      "creationTime": 1797876275635.142,
+      "memory": {
+        "workingSetSize": 88848,
+        "peakWorkingSetSize": 89184,
+        "privateBytes": 35856
+      },
+      "integrityLevel": "untrusted",
+      "sandboxed": true
+    },
+    {
+      "cpu": {
+        "cumulativeCPUUsage": 0.470366,
+        "percentCPUUsage": 0,
+        "idleWakeupsPerSecond": 0
+      },
+      "pid": 20528,
+      "type": "Tab",
+      "creationTime": 1797876275659.408,
+      "memory": {
+        "workingSetSize": 84812,
+        "peakWorkingSetSize": 84812,
+        "privateBytes": 33444
+      },
+      "integrityLevel": "untrusted",
+      "sandboxed": true
+    }
+  ],
+  "metricsEnd": [
+    {
+      "cpu": {
+        "cumulativeCPUUsage": 1.991967,
+        "percentCPUUsage": 0.030872904439979226,
+        "idleWakeupsPerSecond": 0
+      },
+      "pid": 28860,
+      "type": "Browser",
+      "creationTime": 1797876274060.019,
+      "memory": {
+        "workingSetSize": 99448,
+        "peakWorkingSetSize": 108828,
+        "privateBytes": 72548
+      },
+      "integrityLevel": "medium",
+      "sandboxed": false
+    },
+    {
+      "cpu": {
+        "cumulativeCPUUsage": 5.03352,
+        "percentCPUUsage": 0.15984799325007468,
+        "idleWakeupsPerSecond": 0
+      },
+      "pid": 24372,
+      "type": "GPU",
+      "creationTime": 1797876275494.376,
+      "serviceName": "GPU",
+      "memory": {
+        "workingSetSize": 124708,
+        "peakWorkingSetSize": 125016,
+        "privateBytes": 264308
+      },
+      "integrityLevel": "low",
+      "sandboxed": true
+    },
+    {
+      "cpu": {
+        "cumulativeCPUUsage": 1.445226,
+        "percentCPUUsage": 0.046142537423325004,
+        "idleWakeupsPerSecond": 0
+      },
+      "pid": 16848,
+      "type": "Utility",
+      "creationTime": 1797876275559.803,
+      "serviceName": "network.mojom.NetworkService",
+      "name": "Network Service",
+      "memory": {
+        "workingSetSize": 58052,
+        "peakWorkingSetSize": 58568,
+        "privateBytes": 16180
+      },
+      "integrityLevel": "medium",
+      "sandboxed": false
+    },
+    {
+      "cpu": {
+        "cumulativeCPUUsage": 3.646499,
+        "percentCPUUsage": 0.14150052245843622,
+        "idleWakeupsPerSecond": 0
+      },
+      "pid": 26396,
+      "type": "Tab",
+      "creationTime": 1797876275589.428,
+      "memory": {
+        "workingSetSize": 99340,
+        "peakWorkingSetSize": 184604,
+        "privateBytes": 48664
+      },
+      "integrityLevel": "untrusted",
+      "sandboxed": true
+    },
+    {
+      "cpu": {
+        "cumulativeCPUUsage": 3.154913,
+        "percentCPUUsage": 0.13075757087682863,
+        "idleWakeupsPerSecond": 0
+      },
+      "pid": 4496,
+      "type": "Tab",
+      "creationTime": 1797876275635.142,
+      "memory": {
+        "workingSetSize": 93916,
+        "peakWorkingSetSize": 167912,
+        "privateBytes": 43660
+      },
+      "integrityLevel": "untrusted",
+      "sandboxed": true
+    },
+    {
+      "cpu": {
+        "cumulativeCPUUsage": 2.043892,
+        "percentCPUUsage": 0.08040595429391259,
+        "idleWakeupsPerSecond": 0
+      },
+      "pid": 20528,
+      "type": "Tab",
+      "creationTime": 1797876275659.408,
+      "memory": {
+        "workingSetSize": 90212,
+        "peakWorkingSetSize": 162220,
+        "privateBytes": 40836
+      },
+      "integrityLevel": "untrusted",
+      "sandboxed": true
+    },
+    {
+      "cpu": {
+        "cumulativeCPUUsage": 0.822957,
+        "percentCPUUsage": 0,
+        "idleWakeupsPerSecond": 0
+      },
+      "pid": 28428,
+      "type": "Utility",
+      "creationTime": 1797876286668.853,
+      "serviceName": "tracing.mojom.TracingService",
+      "name": "Tracing Service",
+      "memory": {
+        "workingSetSize": 86032,
+        "peakWorkingSetSize": 111344,
+        "privateBytes": 14120
+      },
+      "integrityLevel": "untrusted",
+      "sandboxed": true
+    }
+  ]
+}

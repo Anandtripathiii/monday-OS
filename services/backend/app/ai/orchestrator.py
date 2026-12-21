@@ -120,6 +120,7 @@ class Orchestrator:
         self._exec_latencies_ms: collections.deque[float] = collections.deque(maxlen=40)
         self.last_plan_ms: float | None = None
         self.last_exec_ms: float | None = None
+        self.last_activity_ts: float = time.monotonic()
         self._diag_events: collections.deque[dict[str, Any]] = collections.deque(maxlen=250)
 
     def record_diagnostic(self, corr_id: str, stage: str, detail: dict[str, Any] | None = None, *, level: str = "info") -> None:
@@ -456,6 +457,13 @@ class Orchestrator:
         approved_preview: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
         t_start = time.monotonic()
+        self.last_activity_ts = t_start
+        if len(self._conversation_contexts) > 30:
+            for old_k in list(self._conversation_contexts.keys())[:-20]:
+                self._conversation_contexts.pop(old_k, None)
+        if len(self._recent_replies) > 30:
+            for old_k in list(self._recent_replies.keys())[:-20]:
+                self._recent_replies.pop(old_k, None)
         cid = self._ensure_conversation(conversation_id or self.voice_machine.snapshot().get("active_conversation_id"))
         prefs = self._get_prefs()
         timeout_sec = int(prefs.get("conversation_timeout_sec", 90) or 90)
@@ -561,6 +569,8 @@ class Orchestrator:
             tuned_raw = None
             tuned_pred = None
             if self.tuned_router is not None and bool(prefs.get("feature_tuned_router", 1)):
+                if hasattr(self.tuned_router, "ensure_started"):
+                    await self.tuned_router.ensure_started(model_size=str(prefs.get("tuned_model_size") or "4b"))
                 tuned_raw = await self.tuned_router.predict(text, history=history)
                 if tuned_raw is not None:
                     tuned_pred = apply_router_guardrails(

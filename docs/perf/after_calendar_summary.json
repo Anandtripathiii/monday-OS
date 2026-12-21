@@ -1,0 +1,57 @@
+{
+  "prefix": "after",
+  "state": "calendar",
+  "duration_sec": 120,
+  "logical_cpus": 16,
+  "avg_process_count": 9,
+  "peak_process_count": 9,
+  "total": {
+    "avg_cpu_system_pct": 0.141,
+    "peak_cpu_system_pct": 1.55,
+    "avg_cpu_core_pct": 2.257,
+    "peak_cpu_core_pct": 24.8,
+    "avg_working_set_mb": 656.82,
+    "peak_working_set_mb": 666.63,
+    "avg_private_mb": 950.11,
+    "peak_private_mb": 957.46
+  },
+  "by_role": {
+    "electron_gpu": {
+      "avg_cpu_system_pct": 0.07,
+      "peak_cpu_system_pct": 1.356,
+      "avg_working_set_mb": 113.86,
+      "peak_working_set_mb": 114.23
+    },
+    "electron_main": {
+      "avg_cpu_system_pct": 0.002,
+      "peak_cpu_system_pct": 0.094,
+      "avg_working_set_mb": 96.2,
+      "peak_working_set_mb": 98.78
+    },
+    "electron_renderer": {
+      "avg_cpu_system_pct": 0.006,
+      "peak_cpu_system_pct": 0.194,
+      "avg_working_set_mb": 171.7,
+      "peak_working_set_mb": 178.07
+    },
+    "electron_utility": {
+      "avg_cpu_system_pct": 0.0,
+      "peak_cpu_system_pct": 0.0,
+      "avg_working_set_mb": 139.42,
+      "peak_working_set_mb": 140.26
+    },
+    "other": {
+      "avg_cpu_system_pct": 0.0,
+      "peak_cpu_system_pct": 0.0,
+      "avg_working_set_mb": 14.64,
+      "peak_working_set_mb": 14.68
+    },
+    "python_backend": {
+      "avg_cpu_system_pct": 0.063,
+      "peak_cpu_system_pct": 0.388,
+      "avg_working_set_mb": 121.0,
+      "peak_working_set_mb": 121.07
+    }
+  },
+  "csv_path": "C:\\Users\\Asus\\.gemini\\antigravity\\scratch\\monday\\docs\\perf\\after_calendar.csv"
+}

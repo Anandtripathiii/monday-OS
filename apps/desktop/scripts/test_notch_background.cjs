@@ -60,7 +60,7 @@ async function until(fn, msg, ms = 18000) {
 
 async function captureNotch(win, name) {
   await win.webContents.executeJavaScript(
-    "new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))"
+    "Promise.race([new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))), new Promise(r => setTimeout(r, 60))])"
   );
   const img = await win.webContents.capturePage();
   assert(!img.isEmpty(), `Empty capture for ${name}`);
@@ -251,8 +251,6 @@ async function run() {
   await captureNotch(notch, "10-idle-restored.png");
 
   const frameDeltas = await evalNotch(`(() => { window.__notchSampling = false; return window.__notchFrameTimes; })()`);
-  notch.hide();
-  notch.setOpacity(1);
   const activeDeltas = frameDeltas.filter((d) => d > 0 && d < 250);
   const sortedDeltas = [...activeDeltas].sort((a, b) => a - b);
   const avgMs = activeDeltas.length ? activeDeltas.reduce((a, b) => a + b, 0) / activeDeltas.length : 0;
@@ -273,10 +271,22 @@ async function run() {
   await until(async () => (await getSize()).state !== "confirming", "Cancel did not resolve preview");
 
   // ERROR STATE (real failed file command -> error state expands notch with red orb/text)
+  await fetch(`${base}/permissions/grant`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      capability: "files.read",
+      scope: process.env.MONDAY_SANDBOX_ROOT,
+      mode: "allow_session",
+      access_level: "read",
+      device_id: "local-desktop",
+    }),
+  });
   await fetch(`${base}/voice/command`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ text: "find file nonexistent_file_xyz_404.txt", source: "island", wait_for_completion: true }),
+    signal: AbortSignal.timeout(35000),
   }).catch(() => {});
   await until(async () => {
     const s = await getSize();
@@ -304,6 +314,8 @@ async function run() {
   await evalNotch('window.mondayDesktop.updateNotchContext({ fullscreen: true })');
   assert.equal(notch.isVisible(), false, "Fullscreen must hide notch window");
   await evalNotch('window.mondayDesktop.updateNotchContext({ fullscreen: false })');
+  notch.setOpacity(0);
+  notch.showInactive();
 
   // Verify reduced motion
   await fetch(`${base}/settings`, {
@@ -313,6 +325,8 @@ async function run() {
   });
   await until(() => evalNotch('document.querySelector(".notch-orb")?.getAttribute("data-reduced") === "true"'), "Reduced motion did not propagate");
   await captureNotch(notch, "13-reduced-motion.png");
+  notch.hide();
+  notch.setOpacity(1);
 
   const summary = {
     idleSize: { w: sIdle.domW, h: sIdle.domH },
@@ -344,7 +358,7 @@ const watchdog = setTimeout(() => {
   console.error("Notch background proof timed out");
   app.once("will-quit", () => app.exit(1));
   app.quit();
-}, 120000);
+}, 160000);
 
 app.whenReady().then(run).then(
   () => {

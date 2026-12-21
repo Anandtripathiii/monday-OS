@@ -324,18 +324,80 @@ def _parse_hotkey_vks(shortcut: str, default_vks: tuple[int, ...]) -> tuple[int,
     return tuple(vks) if vks else default_vks
 
 
+class _SYSTEM_POWER_STATUS(ctypes.Structure):
+    _fields_ = [
+        ("ACLineStatus", ctypes.c_byte),
+        ("BatteryFlag", ctypes.c_byte),
+        ("BatteryLifePercent", ctypes.c_byte),
+        ("SystemStatusFlag", ctypes.c_byte),  # 1 = Battery Saver on
+        ("BatteryLifeTime", wintypes.DWORD),
+        ("BatteryFullLifeTime", wintypes.DWORD),
+    ]
+
+
+class _LASTINPUTINFO(ctypes.Structure):
+    _fields_ = [("cbSize", wintypes.UINT), ("dwTime", wintypes.DWORD)]
+
+
+def get_battery_status_fast() -> dict[str, Any]:
+    """Sub-millisecond ctypes GetSystemPowerStatus (replaces spawning PowerShell every 15s)."""
+    if os.getenv("PYTEST_CURRENT_TEST") or platform.system() != "Windows":
+        return {"ac_online": True, "percent": 100, "battery_saver": False, "has_battery": False}
+    try:
+        sps = _SYSTEM_POWER_STATUS()
+        if ctypes.windll.kernel32.GetSystemPowerStatus(ctypes.byref(sps)):
+            pct = int(sps.BatteryLifePercent)
+            has_bat = (sps.BatteryFlag & 128) == 0 and pct <= 100
+            return {
+                "ac_online": sps.ACLineStatus == 1,
+                "percent": 100 if pct > 100 else pct,
+                "battery_saver": bool(sps.SystemStatusFlag == 1),
+                "has_battery": has_bat,
+            }
+    except Exception:
+        pass
+    return {"ac_online": True, "percent": 100, "battery_saver": False, "has_battery": False}
+
+
+def get_user_idle_seconds() -> float:
+    """Return seconds since last keyboard/mouse user input via Win32 GetLastInputInfo."""
+    if os.getenv("PYTEST_CURRENT_TEST") or platform.system() != "Windows":
+        return 0.0
+    try:
+        lii = _LASTINPUTINFO()
+        lii.cbSize = ctypes.sizeof(_LASTINPUTINFO)
+        if ctypes.windll.user32.GetLastInputInfo(ctypes.byref(lii)):
+            tick = ctypes.windll.kernel32.GetTickCount()
+            elapsed_ms = (tick - lii.dwTime) & 0xFFFFFFFF
+            return elapsed_ms / 1000.0
+    except Exception:
+        pass
+    return 0.0
+
+
+class _KBDLLHOOKSTRUCT(ctypes.Structure):
+    _fields_ = [
+        ("vkCode", wintypes.DWORD),
+        ("scanCode", wintypes.DWORD),
+        ("flags", wintypes.DWORD),
+        ("time", wintypes.DWORD),
+        ("dwExtraInfo", ctypes.c_size_t),
+    ]
+
+
 class GlobalShortcutMonitor:
     """
-    Lightweight Win32 GetAsyncKeyState poller supporting Left Ctrl+Shift (dictation hold/double-tap),
+    Event-driven Win32 WH_KEYBOARD_LL + SetWinEventHook + GetMessageW message loop
+    (zero idle polling / 0% CPU when idle). Supports Left Ctrl+Shift (dictation hold/double-tap),
     configurable Agent hold / single-tap (`agent_tap` -> notch typing) / double-tap,
-    Ctrl+Shift+Space, Alt+Shift+Z, Alt+` side-panel cycling, and sub-millisecond
-    foreground monitor / fullscreen context updates.
+    Ctrl+Shift+Space, Alt+Shift+Z, Alt+` side-panel cycling, and foreground monitor/fullscreen events.
     """
 
     def __init__(self, event_bus: EventBus) -> None:
         self.event_bus = event_bus
         self._running = False
         self._thread: threading.Thread | None = None
+        self._thread_id: int = 0
         self._loop: asyncio.AbstractEventLoop | None = None
         self.handsfree_doubletap_enabled = True
         self.handsfree_space_enabled = True
@@ -343,6 +405,8 @@ class GlobalShortcutMonitor:
         self.on_hotkey_action: Any = None  # async callback(action: str, detail: dict)
         self._agent_vks: tuple[int, ...] = (0xA2, 0xA4)  # LeftCtrl + LeftAlt
         self._dict_vks: tuple[int, ...] = (0xA2, 0xA0)   # LeftCtrl + LeftShift
+        self._kb_proc_ref: Any = None
+        self._ev_proc_ref: Any = None
 
     def set_shortcuts(self, agent_shortcut: str = "LeftCtrl+LeftAlt", dictation_shortcut: str = "LeftCtrl+LeftShift") -> None:
         self._agent_vks = _parse_hotkey_vks(agent_shortcut, (0xA2, 0xA4))
@@ -355,14 +419,20 @@ class GlobalShortcutMonitor:
             return
         self._loop = loop or asyncio.get_running_loop()
         self._running = True
-        self._thread = threading.Thread(target=self._poll_loop, name="monday-hotkeys", daemon=True)
+        self._thread = threading.Thread(target=self._message_loop, name="monday-hotkeys-hook", daemon=True)
         self._thread.start()
 
     def stop(self) -> None:
         self._running = False
+        if self._thread_id and platform.system() == "Windows":
+            try:
+                ctypes.windll.user32.PostThreadMessageW(self._thread_id, 0x0012, 0, 0)  # WM_QUIT
+            except Exception:
+                pass
         if self._thread and self._thread.is_alive():
-            self._thread.join(timeout=1.0)
+            self._thread.join(timeout=1.5)
         self._thread = None
+        self._thread_id = 0
 
     def _emit(self, event_type: str, payload: dict[str, Any]) -> None:
         if self._loop and not self._loop.is_closed():
@@ -374,20 +444,27 @@ class GlobalShortcutMonitor:
         if self.on_hotkey_action and self._loop and not self._loop.is_closed():
             asyncio.run_coroutine_threadsafe(self.on_hotkey_action(action, detail or {}), self._loop)
 
-    def _poll_loop(self) -> None:
+    def _message_loop(self) -> None:
         user32 = ctypes.windll.user32
+        kernel32 = ctypes.windll.kernel32
+        self._thread_id = int(kernel32.GetCurrentThreadId())
+
         VK_LCONTROL = 0xA2
         VK_LSHIFT = 0xA0
         VK_LMENU = 0xA4
         VK_SPACE = 0x20
         VK_Z = 0x5A
-        VK_OEM_3 = 0xC0  # Backtick `
-        VK_LEFT = 0x25
-        VK_RIGHT = 0x27
+        VK_OEM_3 = 0xC0
+        WH_KEYBOARD_LL = 13
+        WM_KEYDOWN = 0x0100
+        WM_SYSKEYDOWN = 0x0104
+        WM_KEYUP = 0x0101
+        WM_SYSKEYUP = 0x0105
+        WM_TIMER = 0x0113
+        EVENT_SYSTEM_FOREGROUND = 0x0003
+        EVENT_SYSTEM_MOVESIZEEND = 0x000B
 
-        def pressed(vk: int) -> bool:
-            return bool(user32.GetAsyncKeyState(vk) & 0x8000)
-
+        pressed_vks: set[int] = set()
         prev_dict = False
         prev_agent = False
         prev_space_combo = False
@@ -404,130 +481,203 @@ class GlobalShortcutMonitor:
         handsfree_dict = False
         handsfree_agent = False
         last_test_sig = ""
-        last_ctx_poll = 0.0
         last_ctx_sig: tuple[bool, Any] | None = None
+        active_timer_id: int = 0
 
-        while self._running:
-            try:
-                lctrl = pressed(VK_LCONTROL)
-                lshift = pressed(VK_LSHIFT)
-                lalt = pressed(VK_LMENU)
-                space = pressed(VK_SPACE)
-                zkey = pressed(VK_Z)
-                tick = pressed(VK_OEM_3)
-                now = time.monotonic()
+        def set_oneshot_or_hold_timer(enable: bool) -> None:
+            nonlocal active_timer_id
+            if enable and not active_timer_id:
+                active_timer_id = int(user32.SetTimer(None, 0, 75, None) or 0)
+            elif not enable and active_timer_id:
+                user32.KillTimer(None, active_timer_id)
+                active_timer_id = 0
 
-                if self.shortcut_test_mode:
-                    sig = f"{int(lctrl)}{int(lshift)}{int(lalt)}{int(space)}{int(zkey)}{int(tick)}"
-                    if sig != last_test_sig:
-                        last_test_sig = sig
-                        self._emit("shortcut_test_keys", {
-                            "lctrl": lctrl,
-                            "lshift": lshift,
-                            "lalt": lalt,
-                            "space": space,
-                            "z": zkey,
-                            "backtick": tick,
-                        })
+        def emit_ctx_if_changed() -> None:
+            nonlocal last_ctx_sig
+            ctx = get_foreground_fullscreen_and_monitor()
+            mon = ctx.get("monitor")
+            sig_tuple = (bool(ctx.get("fullscreen")), tuple(mon.values()) if isinstance(mon, dict) else None)
+            if sig_tuple != last_ctx_sig:
+                last_ctx_sig = sig_tuple
+                self._emit("notch_context", ctx)
 
-                dict_vks = self._dict_vks
-                agent_vks = self._agent_vks
-                dict_combo = all(pressed(vk) for vk in dict_vks) and (not space or VK_SPACE in dict_vks)
-                agent_combo = all(pressed(vk) for vk in agent_vks) and (not space or VK_SPACE in agent_vks)
-                if agent_vks == (0xA2, 0xA4) and lshift and 0xA0 not in agent_vks:
-                    agent_combo = False
-                if dict_vks == (0xA2, 0xA0) and lalt and 0xA4 not in dict_vks:
-                    dict_combo = False
+        def evaluate_keys() -> None:
+            nonlocal prev_dict, prev_agent, prev_space_combo, prev_paste_combo, prev_alt_tick, prev_alt_hold
+            nonlocal dict_down_ts, agent_down_ts, dict_last_tap_ts, agent_last_tap_ts, pending_agent_tap_at
+            nonlocal dict_hold_active, agent_hold_active, handsfree_dict, handsfree_agent, last_test_sig
 
-                space_combo = lctrl and lshift and space
-                paste_combo = lalt and lshift and zkey
-                alt_tick = lalt and tick and not lctrl and not lshift
+            now = time.monotonic()
+            lctrl = VK_LCONTROL in pressed_vks
+            lshift = VK_LSHIFT in pressed_vks
+            lalt = VK_LMENU in pressed_vks
+            space = VK_SPACE in pressed_vks
+            zkey = VK_Z in pressed_vks
+            tick = VK_OEM_3 in pressed_vks
 
-                if self.handsfree_space_enabled and space_combo and not prev_space_combo:
-                    handsfree_dict = not handsfree_dict
-                    self._dispatch_action("dictation_start" if handsfree_dict else "dictation_stop", {"mode": "handsfree_space"})
-                prev_space_combo = space_combo
+            if self.shortcut_test_mode:
+                sig = f"{int(lctrl)}{int(lshift)}{int(lalt)}{int(space)}{int(zkey)}{int(tick)}"
+                if sig != last_test_sig:
+                    last_test_sig = sig
+                    self._emit("shortcut_test_keys", {
+                        "lctrl": lctrl,
+                        "lshift": lshift,
+                        "lalt": lalt,
+                        "space": space,
+                        "z": zkey,
+                        "backtick": tick,
+                    })
 
-                if paste_combo and not prev_paste_combo:
-                    self._dispatch_action("paste_last_dictation", {})
-                prev_paste_combo = paste_combo
+            dict_vks = self._dict_vks
+            agent_vks = self._agent_vks
+            dict_combo = all(vk in pressed_vks for vk in dict_vks) and (not space or VK_SPACE in dict_vks)
+            agent_combo = all(vk in pressed_vks for vk in agent_vks) and (not space or VK_SPACE in dict_vks)
+            if agent_vks == (0xA2, 0xA4) and lshift and 0xA0 not in agent_vks:
+                agent_combo = False
+            if dict_vks == (0xA2, 0xA0) and lalt and 0xA4 not in dict_vks:
+                dict_combo = False
 
-                if alt_tick and not prev_alt_tick:
-                    self._dispatch_action("side_panel_cycle", {})
-                prev_alt_tick = alt_tick
-                if prev_alt_hold and not lalt:
-                    self._dispatch_action("side_panel_alt_released", {})
-                prev_alt_hold = lalt
-                if lalt and (pressed(VK_LEFT) or pressed(VK_RIGHT)):
+            space_combo = lctrl and lshift and space
+            paste_combo = lalt and lshift and zkey
+            alt_tick = lalt and tick and not lctrl and not lshift
+
+            if self.handsfree_space_enabled and space_combo and not prev_space_combo:
+                handsfree_dict = not handsfree_dict
+                self._dispatch_action("dictation_start" if handsfree_dict else "dictation_stop", {"mode": "handsfree_space"})
+            prev_space_combo = space_combo
+
+            if paste_combo and not prev_paste_combo:
+                self._dispatch_action("paste_last_dictation", {})
+            prev_paste_combo = paste_combo
+
+            if alt_tick and not prev_alt_tick:
+                self._dispatch_action("side_panel_cycle", {})
+            prev_alt_tick = alt_tick
+            if prev_alt_hold and not lalt:
+                self._dispatch_action("side_panel_alt_released", {})
+            prev_alt_hold = lalt
+
+            if dict_combo and not prev_dict:
+                dict_down_ts = now
+                if handsfree_dict:
+                    handsfree_dict = False
+                    self._dispatch_action("dictation_stop", {"mode": "handsfree_tap_stop"})
+            elif dict_combo and prev_dict and not dict_hold_active and not handsfree_dict and (now - dict_down_ts) >= 0.22:
+                dict_hold_active = True
+                self._dispatch_action("dictation_start", {"mode": "hold"})
+            elif not dict_combo and prev_dict:
+                held_for = now - dict_down_ts
+                if dict_hold_active:
+                    dict_hold_active = False
+                    self._dispatch_action("dictation_stop", {"mode": "hold_release"})
+                elif held_for < 0.22 and self.handsfree_doubletap_enabled:
+                    if (now - dict_last_tap_ts) <= 0.45:
+                        dict_last_tap_ts = 0.0
+                        handsfree_dict = True
+                        self._dispatch_action("dictation_start", {"mode": "handsfree_doubletap"})
+                    else:
+                        dict_last_tap_ts = now
+            prev_dict = dict_combo
+
+            if agent_combo and not prev_agent:
+                agent_down_ts = now
+                if handsfree_agent:
+                    handsfree_agent = False
+                    pending_agent_tap_at = 0.0
+                    self._dispatch_action("agent_stop", {"mode": "handsfree_tap_stop"})
+            elif agent_combo and prev_agent and not agent_hold_active and not handsfree_agent and (now - agent_down_ts) >= 0.22:
+                pending_agent_tap_at = 0.0
+                agent_hold_active = True
+                self._dispatch_action("agent_start", {"mode": "hold"})
+            elif not agent_combo and prev_agent:
+                held_for = now - agent_down_ts
+                if agent_hold_active:
+                    agent_hold_active = False
+                    self._dispatch_action("agent_stop", {"mode": "hold_release"})
+                elif held_for < 0.22:
+                    if self.handsfree_doubletap_enabled and (now - agent_last_tap_ts) <= 0.38:
+                        agent_last_tap_ts = 0.0
+                        pending_agent_tap_at = 0.0
+                        handsfree_agent = True
+                        self._dispatch_action("agent_start", {"mode": "handsfree_doubletap"})
+                    else:
+                        agent_last_tap_ts = now
+                        if self.handsfree_doubletap_enabled:
+                            pending_agent_tap_at = now + 0.28
+                        else:
+                            self._dispatch_action("agent_tap", {"mode": "single_tap"})
+            prev_agent = agent_combo
+
+            if pending_agent_tap_at > 0.0 and now >= pending_agent_tap_at:
+                pending_agent_tap_at = 0.0
+                self._dispatch_action("agent_tap", {"mode": "single_tap"})
+
+            needs_timer = (
+                (dict_combo and not dict_hold_active and not handsfree_dict)
+                or (agent_combo and not agent_hold_active and not handsfree_agent)
+                or pending_agent_tap_at > 0.0
+            )
+            set_oneshot_or_hold_timer(needs_timer)
+
+        HOOKPROC = ctypes.WINFUNCTYPE(ctypes.c_ssize_t, ctypes.c_int, wintypes.WPARAM, wintypes.LPARAM)
+        WINEVENTPROC = ctypes.WINFUNCTYPE(
+            None, wintypes.HANDLE, wintypes.DWORD, wintypes.HWND, wintypes.LONG, wintypes.LONG, wintypes.DWORD, wintypes.DWORD
+        )
+
+        user32.CallNextHookEx.argtypes = (wintypes.HHOOK, ctypes.c_int, wintypes.WPARAM, wintypes.LPARAM)
+        user32.CallNextHookEx.restype = ctypes.c_ssize_t
+        user32.SetWindowsHookExW.argtypes = (ctypes.c_int, HOOKPROC, wintypes.HINSTANCE, wintypes.DWORD)
+        user32.SetWindowsHookExW.restype = wintypes.HHOOK
+        user32.UnhookWindowsHookEx.argtypes = (wintypes.HHOOK,)
+        user32.UnhookWindowsHookEx.restype = wintypes.BOOL
+        user32.SetWinEventHook.argtypes = (
+            wintypes.DWORD, wintypes.DWORD, wintypes.HMODULE, WINEVENTPROC, wintypes.DWORD, wintypes.DWORD, wintypes.DWORD
+        )
+        user32.SetWinEventHook.restype = wintypes.HANDLE
+        user32.UnhookWinEvent.argtypes = (wintypes.HANDLE,)
+        user32.UnhookWinEvent.restype = wintypes.BOOL
+
+        def _kb_proc(n_code: int, w_param: int, l_param: int) -> int:
+            if n_code >= 0 and l_param:
+                try:
+                    info = _KBDLLHOOKSTRUCT.from_address(l_param)
+                    vk = int(info.vkCode)
+                    if w_param in (WM_KEYDOWN, WM_SYSKEYDOWN):
+                        pressed_vks.add(vk)
+                    elif w_param in (WM_KEYUP, WM_SYSKEYUP):
+                        pressed_vks.discard(vk)
+                    evaluate_keys()
+                except Exception:
+                    pass
+            return int(user32.CallNextHookEx(None, n_code, w_param, l_param))
+
+        def _win_event_proc(_h: Any, event: int, _hwnd: Any, _obj: int, _child: int, _tid: int, _ms: int) -> None:
+            if event in (EVENT_SYSTEM_FOREGROUND, EVENT_SYSTEM_MOVESIZEEND):
+                try:
+                    emit_ctx_if_changed()
+                except Exception:
                     pass
 
-                # Dictation hold / double-tap
-                if dict_combo and not prev_dict:
-                    dict_down_ts = now
-                    if handsfree_dict:
-                        handsfree_dict = False
-                        self._dispatch_action("dictation_stop", {"mode": "handsfree_tap_stop"})
-                elif dict_combo and prev_dict and not dict_hold_active and not handsfree_dict and (now - dict_down_ts) >= 0.22:
-                    dict_hold_active = True
-                    self._dispatch_action("dictation_start", {"mode": "hold"})
-                elif not dict_combo and prev_dict:
-                    held_for = now - dict_down_ts
-                    if dict_hold_active:
-                        dict_hold_active = False
-                        self._dispatch_action("dictation_stop", {"mode": "hold_release"})
-                    elif held_for < 0.22 and self.handsfree_doubletap_enabled:
-                        if (now - dict_last_tap_ts) <= 0.45:
-                            dict_last_tap_ts = 0.0
-                            handsfree_dict = True
-                            self._dispatch_action("dictation_start", {"mode": "handsfree_doubletap"})
-                        else:
-                            dict_last_tap_ts = now
-                prev_dict = dict_combo
+        self._kb_proc_ref = HOOKPROC(_kb_proc)
+        self._ev_proc_ref = WINEVENTPROC(_win_event_proc)
 
-                # Agent hold / double-tap / single-tap (opens notch typing box)
-                if agent_combo and not prev_agent:
-                    agent_down_ts = now
-                    if handsfree_agent:
-                        handsfree_agent = False
-                        pending_agent_tap_at = 0.0
-                        self._dispatch_action("agent_stop", {"mode": "handsfree_tap_stop"})
-                elif agent_combo and prev_agent and not agent_hold_active and not handsfree_agent and (now - agent_down_ts) >= 0.22:
-                    pending_agent_tap_at = 0.0
-                    agent_hold_active = True
-                    self._dispatch_action("agent_start", {"mode": "hold"})
-                elif not agent_combo and prev_agent:
-                    held_for = now - agent_down_ts
-                    if agent_hold_active:
-                        agent_hold_active = False
-                        self._dispatch_action("agent_stop", {"mode": "hold_release"})
-                    elif held_for < 0.22:
-                        if self.handsfree_doubletap_enabled and (now - agent_last_tap_ts) <= 0.38:
-                            agent_last_tap_ts = 0.0
-                            pending_agent_tap_at = 0.0
-                            handsfree_agent = True
-                            self._dispatch_action("agent_start", {"mode": "handsfree_doubletap"})
-                        else:
-                            agent_last_tap_ts = now
-                            if self.handsfree_doubletap_enabled:
-                                pending_agent_tap_at = now + 0.28
-                            else:
-                                self._dispatch_action("agent_tap", {"mode": "single_tap"})
-                prev_agent = agent_combo
+        kb_hook = user32.SetWindowsHookExW(WH_KEYBOARD_LL, self._kb_proc_ref, None, 0)
+        ev_hook = user32.SetWinEventHook(EVENT_SYSTEM_FOREGROUND, EVENT_SYSTEM_MOVESIZEEND, None, self._ev_proc_ref, 0, 0, 0)
+        emit_ctx_if_changed()
 
-                if pending_agent_tap_at > 0.0 and now >= pending_agent_tap_at:
-                    pending_agent_tap_at = 0.0
-                    self._dispatch_action("agent_tap", {"mode": "single_tap"})
-
-                # Emit notch fullscreen / active monitor changes cleanly every ~350ms
-                if (now - last_ctx_poll) >= 0.35:
-                    last_ctx_poll = now
-                    ctx = get_foreground_fullscreen_and_monitor()
-                    mon = ctx.get("monitor")
-                    sig_tuple = (bool(ctx.get("fullscreen")), tuple(mon.values()) if isinstance(mon, dict) else None)
-                    if sig_tuple != last_ctx_sig:
-                        last_ctx_sig = sig_tuple
-                        self._emit("notch_context", ctx)
-
-            except Exception:
-                pass
-            time.sleep(0.025)
+        msg = wintypes.MSG()
+        try:
+            while self._running:
+                res = user32.GetMessageW(ctypes.byref(msg), None, 0, 0)
+                if res <= 0:  # 0 == WM_QUIT, -1 == error
+                    break
+                if msg.message == WM_TIMER:
+                    evaluate_keys()
+                else:
+                    user32.TranslateMessage(ctypes.byref(msg))
+                    user32.DispatchMessageW(ctypes.byref(msg))
+        finally:
+            set_oneshot_or_hold_timer(False)
+            if kb_hook:
+                user32.UnhookWindowsHookEx(kb_hook)
+            if ev_hook:
+                user32.UnhookWinEvent(ev_hook)

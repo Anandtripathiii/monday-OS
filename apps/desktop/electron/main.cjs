@@ -16,6 +16,8 @@ let compactWindow = null;
 let notchWindow = null;
 let sidePanelWindow = null;
 let sidePanelExpanded = false;
+let sidePanelDestroyTimer = null;
+let mainWindowDestroyTimer = null;
 let mainWindowCloseToTray = true;
 let mainDragState = null;
 let tray = null;
@@ -122,6 +124,7 @@ function clampWindowToScreen(x, y, width, height) {
 }
 
 function createWorkspaceWindow() {
+  clearTimeout(mainWindowDestroyTimer);
   if (mainWindow && !mainWindow.isDestroyed()) {
     if (!HEADLESS_TEST) {
       mainWindow.show();
@@ -149,16 +152,44 @@ function createWorkspaceWindow() {
       preload: path.join(__dirname, "preload.cjs"),
       contextIsolation: true,
       nodeIntegration: false,
-      backgroundThrottling: false,
+      backgroundThrottling: true,
     },
   });
 
   mainWindow.loadURL(getAppUrl("workspace"));
 
+  const syncMainVisibility = (hidden) => {
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.webContents.send("monday:window-visibility", !hidden);
+    }
+    if (hidden) {
+      clearTimeout(mainWindowDestroyTimer);
+      mainWindowDestroyTimer = setTimeout(() => {
+        if (mainWindow && !mainWindow.isDestroyed() && !mainWindow.isVisible() && mainWindowCloseToTray && !isQuitting) {
+          mainWindow.destroy();
+          mainWindow = null;
+        }
+      }, 3000);
+    } else {
+      clearTimeout(mainWindowDestroyTimer);
+    }
+    fetch(`${BACKEND_URL}/api/v1/desktop/window-visibility`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ main_window_hidden: Boolean(hidden) }),
+    }).catch(() => {});
+  };
+
+  mainWindow.on("hide", () => syncMainVisibility(true));
+  mainWindow.on("minimize", () => syncMainVisibility(true));
+  mainWindow.on("show", () => syncMainVisibility(false));
+  mainWindow.on("restore", () => syncMainVisibility(false));
+
   mainWindow.on("close", (e) => {
     if (!isQuitting && mainWindowCloseToTray) {
       e.preventDefault();
       mainWindow.hide();
+      syncMainVisibility(true);
       if (!HEADLESS_TEST && Notification.isSupported()) {
         new Notification({
           title: "MONDAY is still running in the background",
@@ -286,7 +317,7 @@ function createNotchWindow() {
       preload: path.join(__dirname, "preload.cjs"),
       contextIsolation: true,
       nodeIntegration: false,
-      backgroundThrottling: false,
+      backgroundThrottling: true,
     },
   });
 
@@ -310,8 +341,16 @@ function positionSidePanel(expanded = sidePanelExpanded) {
   if (!sidePanelExpanded) {
     sidePanelWindow.hide();
     sidePanelWindow.setFocusable(false);
+    clearTimeout(sidePanelDestroyTimer);
+    sidePanelDestroyTimer = setTimeout(() => {
+      if (!sidePanelExpanded && sidePanelWindow && !sidePanelWindow.isDestroyed()) {
+        sidePanelWindow.destroy();
+        sidePanelWindow = null;
+      }
+    }, 10000);
     return;
   }
+  clearTimeout(sidePanelDestroyTimer);
 
   if (!wasExpanded) {
     const area = screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).workArea;
@@ -328,6 +367,7 @@ function positionSidePanel(expanded = sidePanelExpanded) {
 }
 
 function createSidePanelWindow() {
+  clearTimeout(sidePanelDestroyTimer);
   if (sidePanelWindow && !sidePanelWindow.isDestroyed()) {
     positionSidePanel(!sidePanelExpanded);
     return;
@@ -348,7 +388,7 @@ function createSidePanelWindow() {
       preload: path.join(__dirname, "preload.cjs"),
       contextIsolation: true,
       nodeIntegration: false,
-      backgroundThrottling: false,
+      backgroundThrottling: true,
     },
   });
   sidePanelWindow.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
@@ -384,7 +424,7 @@ function createCompactWindow() {
       preload: path.join(__dirname, "preload.cjs"),
       contextIsolation: true,
       nodeIntegration: false,
-      backgroundThrottling: false,
+      backgroundThrottling: true,
     },
   });
 
@@ -446,9 +486,11 @@ function setupTray() {
 
 app.whenReady().then(() => {
   startBackendSidecar();
-  createWorkspaceWindow();
+  const launchHidden = process.argv.includes("--tray") || process.argv.includes("--hidden");
+  if (!launchHidden) {
+    createWorkspaceWindow();
+  }
   createNotchWindow();
-  createSidePanelWindow();
   if (!HEADLESS_TEST) {
     setupTray();
   }
@@ -459,7 +501,14 @@ app.whenReady().then(() => {
 
   globalShortcut.register("CommandOrControl+Shift+M", () => triggerPushToTalk());
   globalShortcut.register("CommandOrControl+Shift+X", () => triggerEmergencyStop());
-  if (!globalShortcut.register("Alt+`", () => positionSidePanel(!sidePanelExpanded))) {
+  if (!globalShortcut.register("Alt+`", () => {
+    if (!sidePanelWindow || sidePanelWindow.isDestroyed()) {
+      createSidePanelWindow();
+      positionSidePanel(true);
+    } else {
+      positionSidePanel(!sidePanelExpanded);
+    }
+  })) {
     console.warn("[MONDAY] Could not register Alt+Backquote for History.");
   }
 
