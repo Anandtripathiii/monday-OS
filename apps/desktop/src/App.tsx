@@ -925,7 +925,7 @@ export default function App() {
                       {timeGreeting}, {userName}
                     </h1>
                   </div>
-                  <div style={{ display: "flex", gap: 8 }}>
+                  <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
                     <button className="btn" onClick={() => (window as any).mondayDesktop?.toggleSidePanel?.(true)}>
                       Open Side Panel (Alt+`)
                     </button>

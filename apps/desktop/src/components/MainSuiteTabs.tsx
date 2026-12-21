@@ -642,7 +642,7 @@ export const AppsHubView: React.FC<{ onOpenCalendar: () => void; onSupport: (sec
         title="App Store"
         subtitle="Connect apps to use with Agent Mode"
         right={
-          <div style={{ display: "flex", gap: 6 }}>
+          <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
             <button className="btn app-store-segment" aria-pressed={tab === "official"} onClick={() => setTab("official")}>Official</button>
             <button className="btn app-store-segment" aria-pressed={tab === "custom"} onClick={() => setTab("custom")}>Custom</button>
             <button className="btn" onClick={() => onSupport("docs")}>Documentation</button>
@@ -652,7 +652,7 @@ export const AppsHubView: React.FC<{ onOpenCalendar: () => void; onSupport: (sec
       />
 
       {tab === "custom" && (
-        <div className="card" style={{ display: "flex", gap: 8 }}>
+        <div className="card" style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
           <input className="input" placeholder="Custom app or webhook name" value={cName} onChange={(e) => setCName(e.target.value)} />
           <input className="input" placeholder="What should MONDAY do with it?" value={cDesc} onChange={(e) => setCDesc(e.target.value)} />
           <button

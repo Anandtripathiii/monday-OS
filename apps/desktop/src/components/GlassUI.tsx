@@ -16,12 +16,12 @@ export const AnimatedHeading: React.FC<{
   subtitle?: string;
   right?: React.ReactNode;
 }> = ({ title, subtitle, right }) => (
-  <div className="page-header-anim" style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 12, marginBottom: 16 }}>
-    <div>
+  <div className="page-header-anim" style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", flexWrap: "wrap", gap: 12, marginBottom: 16 }}>
+    <div style={{ minWidth: 0, flex: "1 1 220px" }}>
       <h2 className="heading-title">{title}</h2>
       {subtitle && <p className="heading-sub">{subtitle}</p>}
     </div>
-    {right && <div style={{ display: "flex", alignItems: "center", gap: 8, flexShrink: 0 }}>{right}</div>}
+    {right && <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap", maxWidth: "100%" }}>{right}</div>}
   </div>
 );
 

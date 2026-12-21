@@ -246,13 +246,13 @@ Decisions log:
 - [x] 1.3 Verify post-fix `measure_idle.py` targets (hidden < 2% CPU & < 600 MB RAM; open < 5% CPU) and full regression suite — Verified `after`: `tray` 0.27% CPU / 567.2 MB RAM, `dashboard` 0.56% / 809.9 MB, `notifications` 0.55% / 804.7 MB, `calendar` 0.14% / 656.8 MB; `py-spy` 1,014 -> 50 samples; pytest + Electron proofs passed.
 
 ### Task 2 — Overlapping and Layout Problems
-- [~] 2.1 Sidebar fixed 64px rail, clean hover overlay (150ms in / 400ms out + blur collapse), pinned spring push (64->240px).
-- [ ] 2.2 Remove darker header rectangles across all pages, responsive wrapping toolbars.
-- [ ] 2.3 Window work-area fitting (`>= 900x600`) & per-monitor size/position persistence.
-- [ ] 2.4 Layout proof across widths (900/1100/1400/1920), scalings (100%/125%/150%), and sidebar states (`docs/proof/layout/`).
+- [x] 2.1 Sidebar fixed 64px rail, clean hover overlay (150ms in / 400ms out + blur/mouseleave collapse), pinned spring push (64->240px via `Ctrl+B` or pin toggle).
+- [x] 2.2 Remove darker header rectangles across all pages (`position: static; background: transparent`), responsive wrapping toolbars & calendar add-event form.
+- [x] 2.3 Window work-area fitting (`>= 900x600`, reclamped on move/resize/display change) & per-monitor size/position persistence (`window-bounds.json`).
+- [x] 2.4 Layout proof across 11 pages x 4 widths (900/1100/1400/1920) x 3 scalings (100%/125%/150%) x 3 sidebar states (`docs/proof/layout/layout_matrix_summary.json`: `252` checks, `0` failures; PNGs gitignored).
 
 ### Task 3 — Connect Every App (Google first, then the rest)
-- [ ] 3.1/3.2 Unify `GoogleAccountService` (incremental consent, allowed scopes only, Credential Manager tokens, real API test calls, revoke on disconnect).
+- [~] 3.1/3.2 Unify `GoogleAccountService` (incremental consent, allowed scopes only, Credential Manager tokens, real API test calls, revoke on disconnect).
 - [ ] 3.3 Rebuild Calendar page top bar, real two-way `syncToken` Google Calendar sync, Day/Week/Month, voice edits.
 - [ ] 3.4 Microsoft 365 / Outlook PKCE OAuth, Entra Developer Setup screen, Calendar/Mail/Contacts tools.
 - [ ] 3.5 Real live-checked Apps page (Composio + direct PKCE + CLI + API-key + Obsidian), agent confirmations.

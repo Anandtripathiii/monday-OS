@@ -283,10 +283,10 @@ export const CalendarView: React.FC<
 
         {syncMsg && <div className="badge badge-accent" style={{ marginBottom: 12 }}>{syncMsg}</div>}
 
-        <form onSubmit={addEvent} style={{ display: "grid", gridTemplateColumns: "1.6fr 1fr 1fr auto", gap: 8, alignItems: "center" }}>
-          <input className="input" placeholder="Event title (e.g. Dentist, Project Demo)..." value={title} onChange={(e) => setTitle(e.target.value)} />
-          <input className="input mono" type="datetime-local" value={startAt} onChange={(e) => setStartAt(e.target.value)} />
-          <input className="input" placeholder="Location / Meet link (optional)" value={location} onChange={(e) => setLocation(e.target.value)} />
+        <form onSubmit={addEvent} style={{ display: "flex", flexWrap: "wrap", gap: 8, alignItems: "center" }}>
+          <input className="input" style={{ flex: "1 1 200px", minWidth: 0 }} placeholder="Event title (e.g. Dentist, Project Demo)..." value={title} onChange={(e) => setTitle(e.target.value)} />
+          <input className="input mono" style={{ flex: "0 1 190px", minWidth: 0 }} type="datetime-local" value={startAt} onChange={(e) => setStartAt(e.target.value)} />
+          <input className="input" style={{ flex: "1 1 170px", minWidth: 0 }} placeholder="Location / Meet link (optional)" value={location} onChange={(e) => setLocation(e.target.value)} />
           <button className="btn btn-primary" type="submit">
             <Plus size={14} /> Add Event
           </button>
@@ -406,9 +406,9 @@ export const TasksAndRemindersView: React.FC<
             setRemDue("");
             await onRefresh();
           }}
-          style={{ display: "flex", gap: 8, marginBottom: 14 }}
+          style={{ display: "flex", gap: 8, flexWrap: "wrap", marginBottom: 14 }}
         >
-          <input className="input" placeholder="Remind me to..." value={remTitle} onChange={(e) => setRemTitle(e.target.value)} />
+          <input className="input" style={{ flex: "1 1 180px", minWidth: 0 }} placeholder="Remind me to..." value={remTitle} onChange={(e) => setRemTitle(e.target.value)} />
           <input className="input mono" style={{ maxWidth: 135 }} placeholder="5:30 PM" value={remDue} onChange={(e) => setRemDue(e.target.value)} />
           <button className="btn btn-primary" type="submit"><Plus size={14} /></button>
         </form>
@@ -592,7 +592,7 @@ export const AiTuningPanel: React.FC<{ tuning: any; onReload: () => Promise<void
           title="Human AI Q&A Tuning & LoRA Adapter"
           subtitle="Teach MONDAY how you like questions answered, generate synthetic Q&A pairs, or fine-tune local Qwen2.5 LoRA weights."
           right={
-            <div style={{ display: "flex", gap: 8 }}>
+            <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
               <button
                 className="btn"
                 disabled={busy}

@@ -33,19 +33,56 @@ export function Sidebar({ tab, name, avatarUrl, unread, onNavigate, onSettings, 
 
   function scheduleHover(open: boolean) {
     window.clearTimeout(hoverTimer.current);
-    hoverTimer.current = window.setTimeout(() => setHovered(open), open ? 150 : 700);
+    hoverTimer.current = window.setTimeout(() => setHovered(open), open ? 150 : 400);
+  }
+
+  function collapseTransient() {
+    window.clearTimeout(hoverTimer.current);
+    setHovered(false);
+    setKeyboardOpen(false);
+    setProfileOpen(false);
+  }
+
+  function togglePinned() {
+    window.clearTimeout(hoverTimer.current);
+    setPinned((prev) => {
+      const next = !prev;
+      localStorage.setItem("monday.sidebar.pinned", String(next));
+      if (!next) {
+        setHovered(false);
+        setKeyboardOpen(false);
+      }
+      return next;
+    });
   }
 
   useEffect(() => {
     function toggle(event: KeyboardEvent) {
+      if (event.key === "Escape") {
+        setHovered(false);
+        setKeyboardOpen(false);
+        setProfileOpen(false);
+        return;
+      }
       if (!event.ctrlKey || event.altKey || event.shiftKey || event.key.toLowerCase() !== "b" || event.repeat) return;
       if (event.target instanceof HTMLElement && event.target.closest("input, textarea, [contenteditable]")) return;
       event.preventDefault();
-      setKeyboardOpen((open) => !open);
+      togglePinned();
+    }
+    function handleWindowBlur() {
+      collapseTransient();
+    }
+    function handleDocumentLeave() {
+      window.clearTimeout(hoverTimer.current);
+      hoverTimer.current = window.setTimeout(() => setHovered(false), 120);
     }
     window.addEventListener("keydown", toggle);
+    window.addEventListener("blur", handleWindowBlur);
+    document.addEventListener("mouseleave", handleDocumentLeave);
     return () => {
       window.removeEventListener("keydown", toggle);
+      window.removeEventListener("blur", handleWindowBlur);
+      document.removeEventListener("mouseleave", handleDocumentLeave);
       window.clearTimeout(hoverTimer.current);
     };
   }, []);
@@ -54,20 +91,21 @@ export function Sidebar({ tab, name, avatarUrl, unread, onNavigate, onSettings, 
   const initials = name.trim().split(/\s+/).slice(0, 2).map((word) => word[0]).join("").toUpperCase();
   function select(action: () => void) {
     setProfileOpen(false);
+    if (!pinned) {
+      setKeyboardOpen(false);
+      setHovered(false);
+    }
     action();
   }
   return (
-    <aside className="sidebar" data-expanded={expanded}
+    <aside className="sidebar" data-expanded={expanded} data-pinned={pinned}
       onPointerEnter={() => scheduleHover(true)} onPointerLeave={() => scheduleHover(false)}>
-      <button className="rail-toggle nav-btn" title="Expand sidebar (Ctrl+B)" aria-label="Expand sidebar"
-        aria-expanded={expanded} onClick={() => setKeyboardOpen((value) => !value)}><Menu size={17} /></button>
+      <button className="rail-toggle nav-btn" title="Pin sidebar (Ctrl+B)" aria-label="Pin sidebar"
+        aria-expanded={expanded} onClick={togglePinned}><Menu size={17} /></button>
       <div className="brand-header">
         <span className="brand-text brand-title"><span className="brand-mark" aria-hidden /> MONDAY</span>
-        <button className="btn sidebar-collapse" aria-label={pinned ? "Unpin sidebar" : "Pin sidebar"} title={pinned ? "Unpin sidebar" : "Pin sidebar"}
-          aria-pressed={pinned} onClick={() => {
-            localStorage.setItem("monday.sidebar.pinned", String(!pinned));
-            setPinned(!pinned);
-          }}>
+        <button className="btn sidebar-collapse" aria-label={pinned ? "Unpin sidebar" : "Pin sidebar"} title={pinned ? "Unpin sidebar (Ctrl+B)" : "Pin sidebar (Ctrl+B)"}
+          aria-pressed={pinned} onClick={togglePinned}>
           <Menu size={16} />
         </button>
       </div>

@@ -10,6 +10,10 @@ const HEADLESS_TEST = process.env.MONDAY_HEADLESS_TEST === "1";
 
 const NOTCH_CANVAS_WIDTH = 680;
 const NOTCH_CANVAS_HEIGHT = 236;
+const MIN_MAIN_WIDTH = 900;
+const MIN_MAIN_HEIGHT = 600;
+let windowBoundsSaveTimer = null;
+let isReclampingBounds = false;
 
 let mainWindow = null;
 let compactWindow = null;
@@ -123,9 +127,100 @@ function clampWindowToScreen(x, y, width, height) {
   };
 }
 
+function getMonitorKey(display) {
+  const b = display?.bounds || { width: 1920, height: 1080 };
+  const scale = Number(display?.scaleFactor || 1).toFixed(2);
+  return `${display?.id || "primary"}:${b.width}x${b.height}@${scale}`;
+}
+
+function getWindowBoundsStorePath() {
+  return path.join(app.getPath("userData"), "window-bounds.json");
+}
+
+function loadWindowBoundsStore() {
+  try {
+    const raw = fs.readFileSync(getWindowBoundsStorePath(), "utf8");
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === "object" ? parsed : { monitors: {} };
+  } catch {
+    return { monitors: {} };
+  }
+}
+
+function clampMainBoundsToWorkArea(rawBounds, display) {
+  const wa = (display || screen.getPrimaryDisplay()).workArea;
+  const effMinW = Math.min(MIN_MAIN_WIDTH, wa.width);
+  const effMinH = Math.min(MIN_MAIN_HEIGHT, wa.height);
+  const width = Math.max(effMinW, Math.min(snapDip(rawBounds.width || 1240), wa.width));
+  const height = Math.max(effMinH, Math.min(snapDip(rawBounds.height || 820), wa.height));
+  const maxX = wa.x + Math.max(0, wa.width - width);
+  const maxY = wa.y + Math.max(0, wa.height - height);
+  const fallbackX = wa.x + Math.round((wa.width - width) / 2);
+  const fallbackY = wa.y + Math.round((wa.height - height) / 2);
+  const rawX = typeof rawBounds.x === "number" ? Math.round(rawBounds.x) : fallbackX;
+  const rawY = typeof rawBounds.y === "number" ? Math.round(rawBounds.y) : fallbackY;
+  return {
+    x: Math.max(wa.x, Math.min(rawX, maxX)),
+    y: Math.max(wa.y, Math.min(rawY, maxY)),
+    width,
+    height,
+    minWidth: effMinW,
+    minHeight: effMinH,
+  };
+}
+
+function saveMainWindowBoundsNow() {
+  if (!mainWindow || mainWindow.isDestroyed() || mainDragState?.active) return;
+  try {
+    const isMax = mainWindow.isMaximized();
+    const raw = isMax && typeof mainWindow.getNormalBounds === "function"
+      ? mainWindow.getNormalBounds()
+      : mainWindow.getBounds();
+    const display = screen.getDisplayMatching(raw);
+    const key = getMonitorKey(display);
+    const clamped = clampMainBoundsToWorkArea(raw, display);
+    const store = loadWindowBoundsStore();
+    store.monitors = store.monitors && typeof store.monitors === "object" ? store.monitors : {};
+    store.lastMonitorKey = key;
+    store.monitors[key] = {
+      x: clamped.x,
+      y: clamped.y,
+      width: clamped.width,
+      height: clamped.height,
+      maximized: isMax,
+    };
+    fs.mkdirSync(path.dirname(getWindowBoundsStorePath()), { recursive: true });
+    fs.writeFileSync(getWindowBoundsStorePath(), JSON.stringify(store, null, 2), "utf8");
+  } catch {
+    // Non-fatal persistence safeguard
+  }
+}
+
+function scheduleSaveMainWindowBounds() {
+  clearTimeout(windowBoundsSaveTimer);
+  windowBoundsSaveTimer = setTimeout(saveMainWindowBoundsNow, 180);
+}
+
+function reclampMainWindowToScreen() {
+  if (!mainWindow || mainWindow.isDestroyed() || mainWindow.isMaximized() || mainDragState?.active || isReclampingBounds) return;
+  const b = mainWindow.getBounds();
+  const display = screen.getDisplayMatching(b);
+  const clamped = clampMainBoundsToWorkArea(b, display);
+  mainWindow.setMinimumSize(clamped.minWidth, clamped.minHeight);
+  if (b.x !== clamped.x || b.y !== clamped.y || b.width !== clamped.width || b.height !== clamped.height) {
+    isReclampingBounds = true;
+    try {
+      mainWindow.setBounds({ x: clamped.x, y: clamped.y, width: clamped.width, height: clamped.height }, false);
+    } finally {
+      isReclampingBounds = false;
+    }
+  }
+}
+
 function createWorkspaceWindow() {
   clearTimeout(mainWindowDestroyTimer);
   if (mainWindow && !mainWindow.isDestroyed()) {
+    reclampMainWindowToScreen();
     if (!HEADLESS_TEST) {
       mainWindow.show();
       mainWindow.focus();
@@ -133,14 +228,29 @@ function createWorkspaceWindow() {
     return;
   }
 
-  const wa = screen.getPrimaryDisplay().workArea;
-  const initW = snapDip(Math.min(1240, Math.max(760, wa.width - 40)));
-  const initH = snapDip(Math.min(820, Math.max(520, wa.height - 40)));
+  const displays = screen.getAllDisplays();
+  const store = loadWindowBoundsStore();
+  let targetDisplay = screen.getPrimaryDisplay();
+  if (store.lastMonitorKey) {
+    const matched = displays.find((d) => getMonitorKey(d) === store.lastMonitorKey);
+    if (matched) targetDisplay = matched;
+  }
+  const key = getMonitorKey(targetDisplay);
+  const saved = store.monitors?.[key];
+  const wa = targetDisplay.workArea;
+  const defaultBounds = {
+    width: Math.min(1240, Math.max(Math.min(MIN_MAIN_WIDTH, wa.width), wa.width - 40)),
+    height: Math.min(820, Math.max(Math.min(MIN_MAIN_HEIGHT, wa.height), wa.height - 40)),
+  };
+  const initial = clampMainBoundsToWorkArea(saved || defaultBounds, targetDisplay);
+
   mainWindow = new BrowserWindow({
-    width: initW,
-    height: initH,
-    minWidth: 740,
-    minHeight: 500,
+    x: initial.x,
+    y: initial.y,
+    width: initial.width,
+    height: initial.height,
+    minWidth: initial.minWidth,
+    minHeight: initial.minHeight,
     show: !HEADLESS_TEST,
     frame: false,
     titleBarStyle: "hidden",
@@ -155,6 +265,9 @@ function createWorkspaceWindow() {
       backgroundThrottling: true,
     },
   });
+  if (saved?.maximized && !HEADLESS_TEST) {
+    mainWindow.maximize();
+  }
 
   mainWindow.loadURL(getAppUrl("workspace"));
 
@@ -163,6 +276,7 @@ function createWorkspaceWindow() {
       mainWindow.webContents.send("monday:window-visibility", !hidden);
     }
     if (hidden) {
+      saveMainWindowBoundsNow();
       clearTimeout(mainWindowDestroyTimer);
       mainWindowDestroyTimer = setTimeout(() => {
         if (mainWindow && !mainWindow.isDestroyed() && !mainWindow.isVisible() && mainWindowCloseToTray && !isQuitting) {
@@ -180,12 +294,19 @@ function createWorkspaceWindow() {
     }).catch(() => {});
   };
 
+  mainWindow.on("move", () => { reclampMainWindowToScreen(); scheduleSaveMainWindowBounds(); });
+  mainWindow.on("resize", () => { reclampMainWindowToScreen(); scheduleSaveMainWindowBounds(); });
+  mainWindow.on("moved", () => { reclampMainWindowToScreen(); scheduleSaveMainWindowBounds(); });
+  mainWindow.on("resized", () => { reclampMainWindowToScreen(); scheduleSaveMainWindowBounds(); });
+  mainWindow.on("maximize", scheduleSaveMainWindowBounds);
+  mainWindow.on("unmaximize", scheduleSaveMainWindowBounds);
   mainWindow.on("hide", () => syncMainVisibility(true));
   mainWindow.on("minimize", () => syncMainVisibility(true));
   mainWindow.on("show", () => syncMainVisibility(false));
   mainWindow.on("restore", () => syncMainVisibility(false));
 
   mainWindow.on("close", (e) => {
+    saveMainWindowBoundsNow();
     if (!isQuitting && mainWindowCloseToTray) {
       e.preventDefault();
       mainWindow.hide();
@@ -496,7 +617,10 @@ app.whenReady().then(() => {
   }
 
   for (const evt of ["display-metrics-changed", "display-added", "display-removed"]) {
-    screen.on(evt, () => positionNotchWindow());
+    screen.on(evt, () => {
+      positionNotchWindow();
+      reclampMainWindowToScreen();
+    });
   }
 
   globalShortcut.register("CommandOrControl+Shift+M", () => triggerPushToTalk());

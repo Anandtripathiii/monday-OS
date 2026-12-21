@@ -59,3 +59,4 @@ client_secret*.json
 /docs/perf/*.csv
 /docs/perf/*_chromium_trace.json
 /docs/perf/*_pyspy.json
+/docs/proof/layout/*.png
