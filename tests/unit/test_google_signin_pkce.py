@@ -259,5 +259,7 @@ def test_calendar_login_hint_and_signout_disconnect_options(tmp_path: Path, monk
     assert so_keep["signed_out"] is True and so_keep["disconnected_apps"] is False
 
     # Missing config -> API returns missing_setup cleanly (never fake success)
+    if cfg_file.exists():
+        cfg_file.unlink()
     res_missing = client.post("/api/v1/account/google/start").json()
     assert res_missing["started"] is False and res_missing["missing_setup"] is True

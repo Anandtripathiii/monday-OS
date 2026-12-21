@@ -65,6 +65,14 @@ def enforce_confirmation_policy(
         p_act = str(pp.get("action") or "").lower().strip()
         if p_act in RISKY_CONFIRM_ACTIONS:
             return True
+        if pt in ("connectors.gmail", "connectors.outlook") and p_act in ("send", "send_mail"):
+            return True
+        if pt == "connectors.obsidian" and p_act in ("write", "append", "delete"):
+            return True
+        if pt == "connectors.coding_cli":
+            return True
+        if pt == "calendar.manage" and p_act == "delete":
+            return True
         if pt in ("desktop.shutdown", "desktop.restart", "desktop.lock", "shutdown_restart") and p_act != "sleep":
             return True
 

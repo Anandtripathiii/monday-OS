@@ -1,4 +1,4 @@
-const { app, BrowserWindow, Tray, Menu, globalShortcut, ipcMain, Notification, shell, screen } = require("electron");
+const { app, BrowserWindow, Tray, Menu, globalShortcut, ipcMain, Notification, shell, screen, dialog } = require("electron");
 const path = require("path");
 const { execFile, spawn } = require("child_process");
 const fs = require("fs");
@@ -670,6 +670,27 @@ app.whenReady().then(() => {
   });
 
   ipcMain.handle("monday:toggle-notch", async () => createNotchWindow());
+
+  ipcMain.handle("monday:pick-directory", async () => {
+    const res = await dialog.showOpenDialog(mainWindow || undefined, {
+      properties: ["openDirectory", "createDirectory"],
+      title: "Select your Obsidian Vault folder",
+    });
+    return res.canceled ? "" : (res.filePaths[0] || "");
+  });
+
+  ipcMain.handle("monday:open-external", async (_event, rawUrl) => {
+    try {
+      const parsed = new URL(String(rawUrl || ""));
+      if (parsed.protocol === "https:" || parsed.protocol === "http:") {
+        await shell.openExternal(parsed.href);
+        return true;
+      }
+    } catch {
+      // ignore invalid URL
+    }
+    return false;
+  });
 
   ipcMain.handle("monday:managed-connection", async (event, id, action) => {
     if (event.sender !== mainWindow?.webContents || event.senderFrame !== event.sender.mainFrame

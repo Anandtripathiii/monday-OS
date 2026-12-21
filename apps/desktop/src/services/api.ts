@@ -201,15 +201,35 @@ export const mondayApi = {
   toggleReminder: (id: string) => req<any>(`/reminders/${id}/toggle`, { method: "POST" }),
   deleteReminder: (id: string) => req<any>(`/reminders/${id}`, { method: "DELETE" }),
   listCalendarEvents: (upcoming = false) => req<{ events: any[]; status: any }>(`/calendar/events?upcoming=${upcoming}`),
-  createCalendarEvent: (payload: { title: string; start_at?: string; end_at?: string; description?: string; location?: string; all_day?: boolean }) =>
+  createCalendarEvent: (payload: { title: string; start_at?: string; end_at?: string; description?: string; location?: string; all_day?: boolean; source?: string }) =>
     req<any>("/calendar/events", { method: "POST", body: JSON.stringify(payload) }),
+  updateCalendarEvent: (id: string, payload: { title?: string; start_at?: string; end_at?: string; description?: string; location?: string; all_day?: boolean }) =>
+    req<any>(`/calendar/events/${id}`, { method: "PATCH", body: JSON.stringify(payload) }),
   deleteCalendarEvent: (id: string) => req<any>(`/calendar/events/${id}`, { method: "DELETE" }),
   googleCalendarStatus: () => req<any>("/calendar/google/status"),
   setGoogleCalendarCreds: (payload: Record<string, any>) =>
     req<any>("/calendar/google/credentials", { method: "POST", body: JSON.stringify(payload) }),
   connectGoogleCalendar: () => req<any>("/calendar/google/connect", { method: "POST" }),
   disconnectGoogleCalendar: () => req<any>("/calendar/google/disconnect", { method: "POST" }),
-  syncGoogleCalendar: () => req<any>("/calendar/google/sync", { method: "POST" }),
+  syncGoogleCalendar: (forceFull = false) => req<any>(`/calendar/google/sync?force_full=${forceFull}`, { method: "POST" }),
+  microsoftStatus: () => req<any>("/account/microsoft/status"),
+  saveMicrosoftConfig: (client_id: string) => req<any>("/account/microsoft/config", { method: "POST", body: JSON.stringify({ client_id }) }),
+  startMicrosoftOAuth: () => req<any>("/account/microsoft/start", { method: "POST" }),
+  testMicrosoft: () => req<any>("/account/microsoft/test", { method: "POST" }),
+  disconnectMicrosoft: () => req<any>("/account/microsoft/disconnect", { method: "POST" }),
+  getComposioConfig: () => req<any>("/connectors/composio"),
+  saveComposioConfig: (payload: { api_key?: string; auth_configs?: Record<string, string> }) =>
+    req<any>("/connectors/composio", { method: "POST", body: JSON.stringify(payload) }),
+  runAllConnectorTests: () => req<any>("/connectors/run-tests", { method: "POST" }),
+  getConnectorDetail: (id: string) => req<any>(`/connectors/${encodeURIComponent(id)}`),
+  saveConnectorConfig: (id: string, payload: Record<string, any>) =>
+    req<any>(`/connectors/${encodeURIComponent(id)}/config`, { method: "POST", body: JSON.stringify(payload) }),
+  connectConnector: (id: string, payload?: { mode?: string; force_consent?: boolean }) =>
+    req<any>(`/connectors/${encodeURIComponent(id)}/connect`, { method: "POST", body: JSON.stringify(payload || {}) }),
+  composioLinkApp: (id: string) => req<any>(`/connectors/${encodeURIComponent(id)}/composio/link`, { method: "POST" }),
+  composioStatusApp: (id: string) => req<any>(`/connectors/${encodeURIComponent(id)}/composio/status`),
+  testConnector: (id: string) => req<any>(`/connectors/${encodeURIComponent(id)}/test`, { method: "POST" }),
+  disconnectConnector: (id: string) => req<any>(`/connectors/${encodeURIComponent(id)}/disconnect`, { method: "POST" }),
   listExpenses: (category?: string) =>
     req<{ summary: any; items: any[] }>(`/expenses${category ? `?category=${encodeURIComponent(category)}` : ""}`),
   createExpense: (payload: { amount: number; merchant: string; currency?: string; tx_type?: string; category?: string; note?: string }) =>

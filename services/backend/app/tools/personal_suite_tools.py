@@ -38,6 +38,48 @@ def build_personal_suite_tools(
             res = await calendar_service.sync_now()
             return {"action": "sync", **res}
 
+        if action in ("update", "move"):
+            eid = str(params.get("id") or "")
+            from_q = str(params.get("from_time") or "").strip().lower()
+            title_q = str(params.get("title") or "").strip().lower()
+            all_evs = calendar_service.list_events(limit=80)
+            if not eid:
+                for ev in all_evs:
+                    if title_q and title_q in ev["title"].lower():
+                        eid = ev["id"]
+                        break
+                    if from_q:
+                        hh_mm = ev["start_at"][11:16]
+                        hr = int(hh_mm[:2]) if hh_mm[:2].isdigit() else -1
+                        if from_q in hh_mm or (f"{hr % 12 or 12}" in from_q and ((hr >= 12 and "pm" in from_q) or (hr < 12 and "am" in from_q) or ("pm" not in from_q and "am" not in from_q))):
+                            eid = ev["id"]
+                            break
+            if not eid:
+                return {"action": action, "updated": False, "reason": "No matching calendar event found to update."}
+            target_ev = calendar_service.get_event(eid) or {}
+            new_start = str(params.get("start_at") or params.get("to_time") or "")
+            if new_start and ("pm" in new_start.lower() or "am" in new_start.lower()) and len(new_start) <= 10:
+                import re as _re
+                m = _re.search(r"(\d{1,2})(?::(\d{2}))?\s*(am|pm)", new_start.lower())
+                if m:
+                    hh = int(m.group(1))
+                    mm = int(m.group(2) or 0)
+                    if m.group(3) == "pm" and hh < 12:
+                        hh += 12
+                    elif m.group(3) == "am" and hh == 12:
+                        hh = 0
+                    base_date = (target_ev.get("start_at") or utc_now_iso())[:10]
+                    new_start = f"{base_date}T{hh:02d}:{mm:02d}:00"
+            res = await calendar_service.update_event(
+                eid,
+                title=params.get("new_title") or (params.get("title") if params.get("new_title") else None),
+                start_at=new_start or None,
+                end_at=params.get("end_at"),
+                location=params.get("location"),
+                description=params.get("description"),
+            )
+            return {"action": action, **res}
+
         if action == "delete":
             eid = str(params.get("id") or "")
             if not eid:
@@ -51,8 +93,11 @@ def build_personal_suite_tools(
             res = await calendar_service.delete_event(eid)
             return {"action": "delete", **res}
 
-        events = calendar_service.list_events(upcoming_only=True, limit=15)
-        await ctx.progress(1, 1, f"Loaded {len(events)} upcoming event(s)")
+        events = calendar_service.list_events(upcoming_only=True, limit=40)
+        date_filter = str(params.get("date") or "").strip()
+        if date_filter:
+            events = [e for e in events if str(e.get("start_at", "")).startswith(date_filter)]
+        await ctx.progress(1, 1, f"Loaded {len(events)} event(s)")
         return {"action": "list", "events": events, "status": calendar_service.get_status()}
 
     async def verify_cal(params: dict[str, Any], result: dict[str, Any]) -> dict[str, Any]:
@@ -144,13 +189,17 @@ def build_personal_suite_tools(
             name="calendar.manage",
             category="calendar",
             description="Manage events in MONDAY Calendar with Google Calendar synchronization.",
-            supported_operations=["create", "list", "delete", "sync"],
-            keywords=["google calendar", "sync calendar", "my calendar", "calendar events"],
+            supported_operations=["create", "update", "move", "list", "delete", "sync"],
+            keywords=["google calendar", "sync calendar", "my calendar", "calendar events", "move my", "tomorrow calendar"],
             input_schema={
                 "type": "object",
                 "properties": {
-                    "action": {"type": "string", "enum": ["create", "list", "delete", "sync"]},
+                    "action": {"type": "string", "enum": ["create", "update", "move", "list", "delete", "sync"]},
+                    "id": {"type": "string"},
                     "title": {"type": "string"},
+                    "from_time": {"type": "string"},
+                    "to_time": {"type": "string"},
+                    "date": {"type": "string"},
                     "start_at": {"type": "string"},
                     "end_at": {"type": "string"},
                     "description": {"type": "string"},

@@ -252,13 +252,13 @@ Decisions log:
 - [x] 2.4 Layout proof across 11 pages x 4 widths (900/1100/1400/1920) x 3 scalings (100%/125%/150%) x 3 sidebar states (`docs/proof/layout/layout_matrix_summary.json`: `252` checks, `0` failures; PNGs gitignored).
 
 ### Task 3 — Connect Every App (Google first, then the rest)
-- [~] 3.1/3.2 Unify `GoogleAccountService` (incremental consent, allowed scopes only, Credential Manager tokens, real API test calls, revoke on disconnect).
-- [ ] 3.3 Rebuild Calendar page top bar, real two-way `syncToken` Google Calendar sync, Day/Week/Month, voice edits.
-- [ ] 3.4 Microsoft 365 / Outlook PKCE OAuth, Entra Developer Setup screen, Calendar/Mail/Contacts tools.
-- [ ] 3.5 Real live-checked Apps page (Composio + direct PKCE + CLI + API-key + Obsidian), agent confirmations.
-- [ ] 3.6 Task 3 app status table, allowed-scopes guard test, "Run all tests", and masked proofs.
+- [x] 3.1/3.2 Unified `GoogleAccountService` (`google_account.py`) reusing saved Desktop OAuth client (removed env-var gate), incremental consent (`include_granted_scopes=true`, `login_hint`, PKCE), allowed scopes only (`gmail.readonly/compose/send`, `calendar.events`, `documents`, `tasks`, `drive.file`), per-`sub` Windows Credential Manager tokens, `invalid_grant` reconnect detection, real per-API health checks + Cloud enable links, and token revocation on disconnect.
+- [x] 3.3 Rebuilt Calendar page top bar (single Google & Outlook chips, `Allow Calendar access`, explicit `Google Calendar` / `Outlook Calendar` / `Local calendar` source), real two-way `syncToken` sync (with 410 reset & 5-min visible auto-sync), Day/Week/Month views, click-to-edit, drag-to-move, Confirm delete, and voice actions.
+- [x] 3.4 Implemented Microsoft 365 / Outlook PKCE (`microsoft_account.py`: `User.Read`, `offline_access`, `Calendars.ReadWrite`, `Mail.Read`, `Mail.Send`) + Entra Developer Setup screen + Graph Calendar/Mail/test endpoints & tools.
+- [x] 3.5 Wired all 21 Apps page rows (`connector_hub.py`, `ConnectorSetup.tsx`, `AppsHubView`) with live status checks, Composio Managed setup + key storage in Settings > Advanced, Direct PKCE setup, Claude Code/Codex CLI detection/login/confirmed execution, Grok/Manus/Circleback/Cue/Ara API-key routes (honest reporting for Cue/Ara), Obsidian vault folder picker, and Python-enforced Confirm/Edit/Cancel on send/delete/write/CLI tools.
+- [x] 3.6 Added strict Google allowed-scopes source scanner test & unit suite (`test_google_scopes_and_connectors.py`), `"Run all tests"` diagnostics button (`Settings > Advanced > Connectors`), and Electron proof (`test_connectors_background.cjs` testing 21 connectors, `docs/proof/connectors/`).
 
 ### Task 4 — Top Notch Hover Bump
-- [ ] 4.1/4.2 120x10px resting bump with subtle unread glow, 250ms hot-zone dwell reveal -> 440x72 -> reply/confirm, 600ms retract, 3-state visibility setting.
+- [~] 4.1/4.2 120x10px resting bump with subtle unread glow, 250ms hot-zone dwell reveal -> 440x72 -> reply/confirm, 600ms retract, 3-state visibility setting (`Reveal on hover` default, `Always revealed`, `Hidden`), active-monitor tracking.
 - [ ] 4.3 Frame sequence captures, real pointer dwell vs fly-by test, idle CPU/GPU measurement.
 

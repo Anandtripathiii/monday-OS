@@ -466,6 +466,10 @@ _PREF_MIGRATIONS = [
     ("team_shared_words_json", "TEXT DEFAULT '[]'"),
     ("onboarding_step", "INTEGER DEFAULT 1"),
     ("performance_mode", "TEXT DEFAULT 'balanced'"),
+    ("google_cal_sync_token", "TEXT DEFAULT ''"),
+    ("calendar_default_source", "TEXT DEFAULT 'auto'"),
+    ("obsidian_vault_path", "TEXT DEFAULT ''"),
+    ("top_notch_mode", "TEXT DEFAULT 'hover'"),
 ]
 
 
@@ -509,6 +513,10 @@ class Database:
             if "hide_top_notch" not in existing_cols and "hide_top_capsule" in existing_cols:
                 conn.execute(
                     "UPDATE users_preferences SET hide_top_notch = COALESCE(hide_top_capsule, 0) WHERE id = 'default'"
+                )
+            if "top_notch_mode" not in existing_cols:
+                conn.execute(
+                    "UPDATE users_preferences SET top_notch_mode = CASE WHEN COALESCE(hide_top_notch, 0) = 1 THEN 'hidden' ELSE 'hover' END WHERE id = 'default'"
                 )
             now = utc_now_iso()
             existing = conn.execute("SELECT id FROM users_preferences WHERE id = 'default'").fetchone()

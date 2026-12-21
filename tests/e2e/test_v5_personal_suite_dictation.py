@@ -170,15 +170,16 @@ def test_google_calendar_callback_validates_state_and_waits_for_exchange(tmp_pat
     import httpx
     from urllib.parse import parse_qs, urlsplit
 
-    from app.calendar.google_calendar import GoogleCalendarSyncService
+    from app.auth.google_account import GoogleAccountService
 
     calls = []
 
     def exchange(service, **kwargs):
         calls.append(kwargs["code"])
-        service._oauth_status = {"state": "error", "error": "fixture exchange failure"}
+        service._flow_status = {"state": "error", "app_id": kwargs.get("app_id", "google_calendar"), "error": "fixture exchange failure"}
+        return False, "Google Calendar authorization failed. Return to MONDAY."
 
-    monkeypatch.setattr(GoogleCalendarSyncService, "_exchange_code_sync", exchange)
+    monkeypatch.setattr(GoogleAccountService, "_complete_exchange", exchange)
     client = TestClient(_make_app(tmp_path))
     client.post("/api/v1/calendar/google/credentials", json={"client_id": "fixture-desktop-client"})
     settings = client.get("/api/v1/settings").json()

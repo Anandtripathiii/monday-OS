@@ -8,6 +8,8 @@ contextBridge.exposeInMainWorld("mondayDesktop", {
   setNotchHidden: (hidden) => ipcRenderer.invoke("monday:notch-hidden", Boolean(hidden)),
   updateNotchContext: (ctx) => ipcRenderer.invoke("monday:notch-context", ctx),
   toggleNotch: () => ipcRenderer.invoke("monday:toggle-notch"),
+  pickDirectory: () => ipcRenderer.invoke("monday:pick-directory"),
+  openExternal: (url) => ipcRenderer.invoke("monday:open-external", url),
   checkCodingCli: (id) => ipcRenderer.invoke("monday:check-coding-cli", id),
   checkCodingCliAuth: (id) => ipcRenderer.invoke("monday:check-coding-cli-auth", id),
   managedConnection: (id, action) => ipcRenderer.invoke("monday:managed-connection", id, action),

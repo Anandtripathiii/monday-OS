@@ -604,9 +604,12 @@ interface AppCatalogEntry {
   name: string;
   description: string;
   is_connected: boolean;
+  state?: string;
+  status_label?: string;
+  route?: string;
 }
 
-export const AppsHubView: React.FC<{ onOpenCalendar: () => void; onSupport: (section: "docs" | "feedback") => void }> = ({ onOpenCalendar, onSupport }) => {
+export const AppsHubView: React.FC<{ onOpenCalendar?: () => void; onSupport: (section: "docs" | "feedback") => void }> = ({ onSupport }) => {
   const [apps, setApps] = useState<AppCatalogEntry[]>([]);
   const [loadState, setLoadState] = useState<"loading" | "ready" | "error">("loading");
   const [loadError, setLoadError] = useState("");
@@ -670,7 +673,7 @@ export const AppsHubView: React.FC<{ onOpenCalendar: () => void; onSupport: (sec
         </div>
       )}
 
-      {setupApp && <ConnectorSetup {...setupApp} onClose={() => setSetupApp(null)} />}
+      {setupApp && <ConnectorSetup {...setupApp} onClose={() => { setSetupApp(null); reload(); }} onUpdated={reload} />}
       {loadState === "loading" && <p role="status" className="card">Loading apps…</p>}
       {loadState === "error" && (
         <div role="alert" className="card">
@@ -680,26 +683,28 @@ export const AppsHubView: React.FC<{ onOpenCalendar: () => void; onSupport: (sec
       )}
       {loadState === "ready" && (
         <>
-          {([["Connection saved", true], ["Available", false]] as const).map(([label, saved]) => {
+          {([["Connected", true], ["Available", false]] as const).map(([label, saved]) => {
             const entries = apps.filter((app) => app.is_connected === saved);
             return (
               <section key={label} className="app-store-section" aria-label={label}>
                 <h2>{label}</h2>
-                {entries.length === 0 ? <p>{saved ? "No saved connections." : "No apps in this list."}</p> : (
+                {entries.length === 0 ? <p>{saved ? "No connected apps yet." : "All apps connected."}</p> : (
                   <div className="app-store-grid">
                     {entries.map((app) => (
-                      <div key={app.id} data-app-id={app.id} className="card app-store-row">
+                      <div key={app.id} data-app-id={app.id} data-state={app.state || (saved ? "connected" : "needs_setup")} className="card app-store-row">
                         <AppStoreMark id={app.id} name={app.name} />
                         <div className="app-store-copy">
                           <strong>{app.name}</strong>
                           <span className="app-store-description" title={app.description}>{app.description}</span>
-                          <small>{saved ? "Saved authorization · live check required" : app.id === "calendar" ? "Not connected" : "Needs setup"}</small>
+                          <small>{app.status_label || (saved ? "Connected" : "Needs setup")}</small>
                         </div>
-                        <button className="btn" aria-label={`${saved ? "Manage" : "Set up"} ${app.name}`} onClick={() => {
-                          if (app.id === "calendar") onOpenCalendar();
-                          else setSetupApp({ id: app.id, name: app.name });
-                        }}>{saved ? "Manage" : "Set up"}</button>
-                        {app.id === "calendar" && <button className="btn" onClick={() => setSetupApp({ id: "google_calendar", name: app.name })}>Managed setup</button>}
+                        <button
+                          className={`btn ${app.state === "reconnect_needed" ? "btn-primary" : ""}`}
+                          aria-label={`${saved ? "Manage" : "Set up"} ${app.name}`}
+                          onClick={() => setSetupApp({ id: app.id, name: app.name })}
+                        >
+                          {app.state === "reconnect_needed" ? "Reconnect" : saved ? "Manage" : "Set up"}
+                        </button>
                       </div>
                     ))}
                   </div>

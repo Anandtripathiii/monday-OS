@@ -1,12 +1,15 @@
-import React, { useState } from "react";
+import React, { useMemo, useState } from "react";
 import {
   Calendar,
   Check,
   CheckSquare,
+  ChevronLeft,
+  ChevronRight,
   Cloud,
   CloudOff,
   Cpu,
   MessageSquareText,
+  Pencil,
   Plus,
   RefreshCw,
   Sparkles,
@@ -193,81 +196,189 @@ export const CalendarView: React.FC<
     return local.toISOString().slice(0, 16);
   });
   const [location, setLocation] = useState("");
-  const [showCreds, setShowCreds] = useState(false);
+  const [sourceChoice, setSourceChoice] = useState<string>(String(calStatus?.default_source || "auto"));
+  const [viewMode, setViewMode] = useState<"day" | "week" | "month">("week");
+  const [anchorDate, setAnchorDate] = useState<Date>(() => {
+    const d = new Date();
+    d.setHours(0, 0, 0, 0);
+    return d;
+  });
   const [syncMsg, setSyncMsg] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [editingEv, setEditingEv] = useState<any | null>(null);
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [dragEventId, setDragEventId] = useState<string | null>(null);
+  const [outlookSetupOpen, setOutlookSetupOpen] = useState(false);
+  const [msClientId, setMsClientId] = useState(String(calStatus?.microsoft?.client_id || ""));
+
+  const ms = calStatus?.microsoft || {};
 
   const addEvent = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!title.trim() || !startAt) return;
-    const res = await mondayApi.createCalendarEvent({
-      title: title.trim(), start_at: new Date(startAt).toISOString(), location: location.trim(),
+    setBusy(true);
+    try {
+      const res = await mondayApi.createCalendarEvent({
+        title: title.trim(),
+        start_at: new Date(startAt).toISOString(),
+        location: location.trim(),
+        source: sourceChoice,
+      });
+      setTitle("");
+      setLocation("");
+      setSyncMsg(
+        res.source === "local"
+          ? "Saved to Local calendar."
+          : res.sync_status === "synced"
+            ? `Added & synced to ${res.source === "outlook" ? "Outlook" : "Google"} Calendar.`
+            : `Saved locally (${res.google_push_error || "pending push on next sync"}).`
+      );
+      await onRefresh();
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const moveEventToDate = async (ev: any, targetDateStr: string, targetHour?: number) => {
+    if (!ev || !ev.start_at) return;
+    const oldStart = new Date(ev.start_at);
+    const oldEnd = ev.end_at ? new Date(ev.end_at) : new Date(oldStart.getTime() + 3600_000);
+    const durationMs = Math.max(1800_000, oldEnd.getTime() - oldStart.getTime());
+    const [yy, mm, dd] = targetDateStr.split("-").map(Number);
+    const nextStart = new Date(oldStart);
+    nextStart.setFullYear(yy, mm - 1, dd);
+    if (typeof targetHour === "number") {
+      nextStart.setHours(targetHour, 0, 0, 0);
+    }
+    const nextEnd = new Date(nextStart.getTime() + durationMs);
+    await mondayApi.updateCalendarEvent(ev.id, {
+      start_at: nextStart.toISOString(),
+      end_at: nextEnd.toISOString(),
     });
-    setTitle("");
-    setLocation("");
-    setSyncMsg(
-      res.sync_status === "synced"
-        ? "Event added & pushed live to Google Calendar."
-        : calStatus?.connected
-          ? `Saved locally (${res.google_push_error || "pending push"}).`
-          : "Added to MONDAY Calendar (will push once Google Calendar is connected)."
-    );
+    setSyncMsg(`Moved "${ev.title}" to ${targetDateStr}.`);
     await onRefresh();
   };
 
+  const dateKey = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+
+  const weekDays = useMemo(() => {
+    const start = new Date(anchorDate);
+    start.setDate(start.getDate() - start.getDay());
+    return Array.from({ length: 7 }, (_, i) => {
+      const d = new Date(start);
+      d.setDate(start.getDate() + i);
+      return d;
+    });
+  }, [anchorDate]);
+
+  const monthDays = useMemo(() => {
+    const first = new Date(anchorDate.getFullYear(), anchorDate.getMonth(), 1);
+    const start = new Date(first);
+    start.setDate(1 - first.getDay());
+    return Array.from({ length: 35 }, (_, i) => {
+      const d = new Date(start);
+      d.setDate(start.getDate() + i);
+      return d;
+    });
+  }, [anchorDate]);
+
+  const stepAnchor = (dir: -1 | 1) => {
+    const d = new Date(anchorDate);
+    if (viewMode === "day") d.setDate(d.getDate() + dir);
+    else if (viewMode === "week") d.setDate(d.getDate() + dir * 7);
+    else d.setMonth(d.getMonth() + dir);
+    setAnchorDate(d);
+  };
+
+  const eventsForDay = (dk: string) =>
+    events.filter((ev) => String(ev.start_at || "").slice(0, 10) === dk);
+
+  const gLabel = calStatus?.reconnect_needed
+    ? "Google Calendar: Reconnect needed"
+    : calStatus?.connected
+      ? `Google Calendar: connected as ${calStatus.email || "Google user"}`
+      : "Google Calendar: Not connected";
+
+  const msLabel = ms?.connected
+    ? `Outlook: connected as ${ms.email || "Microsoft 365"}`
+    : ms?.state === "reconnect_needed"
+      ? "Outlook: Reconnect needed"
+      : "Outlook: Not connected";
+
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
-      <div className="card">
+      <div className="card" style={{ display: "flex", flexDirection: "column", gap: 12 }}>
         <AnimatedHeading
-          title="Calendar & Google Sync"
-          subtitle="Any event added here automatically pushes to your connected Google Calendar."
+          title="Calendar"
+          subtitle="Two-way sync with Google Calendar, Outlook, or your Local calendar."
           right={
-            <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-              <span className={`badge ${calStatus?.connected ? "badge-accent" : ""}`}>
-                {calStatus?.connected ? <Cloud size={12} /> : <CloudOff size={12} />}
-                {calStatus?.connected ? `Connected${calStatus.email ? `: ${calStatus.email}` : ""}` : "Not Connected"}
-              </span>
-              {calStatus?.connected && (
+            <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
+              <select
+                className="input"
+                aria-label="Default calendar source"
+                style={{ width: "auto", minWidth: 155 }}
+                value={sourceChoice}
+                onChange={async (e) => {
+                  const val = e.target.value;
+                  setSourceChoice(val);
+                  await mondayApi.setGoogleCalendarCreds({ default_source: val });
+                  await onRefresh();
+                }}
+              >
+                <option value="auto">Auto (Connected)</option>
+                <option value="google" disabled={!calStatus?.connected}>Google Calendar</option>
+                <option value="outlook" disabled={!ms?.connected}>Outlook Calendar</option>
+                <option value="local">Local calendar</option>
+              </select>
+              {(calStatus?.connected || ms?.connected) && (
                 <button
                   className="btn"
+                  disabled={busy}
                   onClick={async () => {
-                    const r = await mondayApi.syncGoogleCalendar();
-                    setSyncMsg(`Synced: pushed ${r.pushed}, pulled ${r.pulled}.${r.errors?.length ? ` (${r.errors[0]})` : ""}`);
-                    await onRefresh();
+                    setBusy(true);
+                    try {
+                      const r = await mondayApi.syncGoogleCalendar();
+                      setSyncMsg(`Synced (${r.mode || "incremental"}): pushed ${r.pushed}, pulled ${r.pulled}.${r.errors?.length ? ` ${r.errors[0]}` : ""}`);
+                      await onRefresh();
+                    } finally {
+                      setBusy(false);
+                    }
                   }}
                 >
-                  <RefreshCw size={13} /> Sync Now
+                  <RefreshCw size={13} /> Refresh
                 </button>
               )}
-              <button className="btn btn-primary" onClick={() => setShowCreds((s) => !s)}>
-                {calStatus?.connected ? "Connection Settings" : "Connect Google Calendar"}
-              </button>
             </div>
           }
         />
 
-        {showCreds && (
-          <div className="sub-tile" style={{ marginBottom: 14, display: "flex", flexDirection: "column", gap: 10 }}>
+        {/* Single Google Calendar status chip & Outlook status chip below it */}
+        <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+          <div className="sub-tile" style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
+            <span className={`badge ${calStatus?.connected ? "badge-accent" : ""}`} data-cal-chip="google">
+              {calStatus?.connected ? <Cloud size={12} /> : <CloudOff size={12} />} {gLabel}
+            </span>
             <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-              <button
-                className="btn btn-primary"
-                onClick={async () => {
-                  try {
-                    const result = await mondayApi.connectGoogleCalendar();
-                    setSyncMsg(result.started ? "Complete Google sign-in in your browser." : result.reason);
-                    await onRefresh();
-                  } catch (error) {
-                    setSyncMsg(error instanceof Error ? error.message : "Sign-in could not start.");
-                  }
-                }}
-              >
-                Sign in with Google
-              </button>
-              <button className="btn" onClick={() => setSyncMsg("Outlook sign-in requires the Microsoft Graph integration.")}>
-                Connect Outlook
-              </button>
-              {calStatus?.connected && (
+              {(!calStatus?.connected || calStatus?.reconnect_needed) ? (
                 <button
-                  className="btn btn-danger"
+                  className="btn btn-primary"
+                  disabled={busy}
+                  onClick={async () => {
+                    setBusy(true);
+                    try {
+                      const res = await mondayApi.connectGoogleCalendar();
+                      setSyncMsg(res.started ? "Approve Google Calendar access in your browser." : (res.error || res.reason || "Could not start Google consent."));
+                      await onRefresh();
+                    } finally {
+                      setBusy(false);
+                    }
+                  }}
+                >
+                  {calStatus?.reconnect_needed ? "Reconnect" : "Allow Calendar access"}
+                </button>
+              ) : (
+                <button
+                  className="btn"
                   onClick={async () => {
                     await mondayApi.disconnectGoogleCalendar();
                     setSyncMsg("Disconnected Google Calendar.");
@@ -279,36 +390,284 @@ export const CalendarView: React.FC<
               )}
             </div>
           </div>
+
+          <div className="sub-tile" style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
+            <span className={`badge ${ms?.connected ? "badge-accent" : ""}`} data-cal-chip="outlook">
+              {ms?.connected ? <Cloud size={12} /> : <CloudOff size={12} />} {msLabel}
+            </span>
+            <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+              {!ms?.connected ? (
+                <button
+                  className="btn"
+                  onClick={() => {
+                    if (ms?.has_client_id) {
+                      void mondayApi.startMicrosoftOAuth().then((r) => {
+                        setSyncMsg(r.started ? "Approve Microsoft 365 access in your browser." : (r.error || "Failed to start Outlook sign-in."));
+                      });
+                    } else {
+                      setOutlookSetupOpen((s) => !s);
+                    }
+                  }}
+                >
+                  {ms?.has_client_id ? "Connect Outlook" : "Setup Outlook"}
+                </button>
+              ) : (
+                <button className="btn" onClick={() => mondayApi.disconnectMicrosoft().then(onRefresh)}>
+                  Disconnect
+                </button>
+              )}
+            </div>
+          </div>
+        </div>
+
+        {outlookSetupOpen && !ms?.connected && (
+          <div className="sub-tile" style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+            <div style={{ fontSize: 12.5, fontWeight: 600 }}>Microsoft Entra Desktop Setup</div>
+            <div style={{ fontSize: 12, color: "var(--text-secondary)" }}>
+              Entra admin center &gt; App registrations &gt; New registration &gt; &ldquo;Accounts in any organizational directory and personal Microsoft accounts&rdquo; &gt; Mobile &amp; desktop redirect <code className="mono">http://localhost</code> &gt; Scopes: User.Read, offline_access, Calendars.ReadWrite, Mail.Read, Mail.Send.
+            </div>
+            <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+              <input className="input mono" style={{ flex: 1, minWidth: 220 }} placeholder="Application (client) ID..." value={msClientId} onChange={(e) => setMsClientId(e.target.value)} />
+              <button
+                className="btn btn-primary"
+                onClick={async () => {
+                  await mondayApi.saveMicrosoftConfig(msClientId);
+                  setOutlookSetupOpen(false);
+                  const r = await mondayApi.startMicrosoftOAuth();
+                  setSyncMsg(r.started ? "Approve Outlook access in browser." : (r.error || "Saved client ID."));
+                  await onRefresh();
+                }}
+              >
+                Save &amp; Connect
+              </button>
+            </div>
+          </div>
         )}
 
-        {syncMsg && <div className="badge badge-accent" style={{ marginBottom: 12 }}>{syncMsg}</div>}
+        {syncMsg && <div className="badge badge-accent">{syncMsg}</div>}
 
         <form onSubmit={addEvent} style={{ display: "flex", flexWrap: "wrap", gap: 8, alignItems: "center" }}>
           <input className="input" style={{ flex: "1 1 200px", minWidth: 0 }} placeholder="Event title (e.g. Dentist, Project Demo)..." value={title} onChange={(e) => setTitle(e.target.value)} />
           <input className="input mono" style={{ flex: "0 1 190px", minWidth: 0 }} type="datetime-local" value={startAt} onChange={(e) => setStartAt(e.target.value)} />
           <input className="input" style={{ flex: "1 1 170px", minWidth: 0 }} placeholder="Location / Meet link (optional)" value={location} onChange={(e) => setLocation(e.target.value)} />
-          <button className="btn btn-primary" type="submit">
+          <button className="btn btn-primary" type="submit" disabled={busy}>
             <Plus size={14} /> Add Event
           </button>
         </form>
       </div>
 
-      <div className="card">
-        <h3 style={{ marginTop: 0, fontSize: 15, fontWeight: 600 }}>Scheduled Events ({events.length})</h3>
-        <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+      {editingEv && (
+        <div className="card" style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+          <div style={{ fontSize: 14, fontWeight: 600 }}>Edit Event</div>
+          <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
+            <input className="input" style={{ flex: "1 1 200px" }} value={editingEv.title} onChange={(e) => setEditingEv({ ...editingEv, title: e.target.value })} />
+            <input className="input mono" style={{ flex: "0 1 210px" }} type="datetime-local" value={String(editingEv.start_at || "").slice(0, 16)} onChange={(e) => setEditingEv({ ...editingEv, start_at: e.target.value })} />
+            <input className="input" style={{ flex: "1 1 180px" }} placeholder="Location" value={editingEv.location || ""} onChange={(e) => setEditingEv({ ...editingEv, location: e.target.value })} />
+          </div>
+          <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+            <button
+              className="btn btn-primary"
+              onClick={async () => {
+                await mondayApi.updateCalendarEvent(editingEv.id, {
+                  title: editingEv.title,
+                  start_at: editingEv.start_at,
+                  location: editingEv.location,
+                });
+                setEditingEv(null);
+                await onRefresh();
+              }}
+            >
+              <Check size={13} /> Save Changes
+            </button>
+            <button className="btn" onClick={() => setEditingEv(null)}>Cancel</button>
+          </div>
+        </div>
+      )}
+
+      <div className="card" style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
+          <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+            <button className="btn" aria-label="Previous" onClick={() => stepAnchor(-1)}><ChevronLeft size={14} /></button>
+            <button className="btn" onClick={() => { const d = new Date(); d.setHours(0, 0, 0, 0); setAnchorDate(d); }}>Today</button>
+            <button className="btn" aria-label="Next" onClick={() => stepAnchor(1)}><ChevronRight size={14} /></button>
+            <span style={{ fontWeight: 600, fontSize: 14 }}>
+              {anchorDate.toLocaleDateString(undefined, { month: "long", year: "numeric" })}
+            </span>
+          </div>
+          <div style={{ display: "flex", gap: 6 }}>
+            {(["day", "week", "month"] as const).map((vm) => (
+              <button
+                key={vm}
+                className={viewMode === vm ? "btn btn-primary" : "btn"}
+                onClick={() => setViewMode(vm)}
+              >
+                {vm.charAt(0).toUpperCase() + vm.slice(1)}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        {viewMode === "day" && (
+          <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+            <div style={{ fontSize: 13, fontWeight: 600, color: "var(--text-secondary)" }}>
+              {anchorDate.toDateString()} (Drag events onto hours to reschedule)
+            </div>
+            {Array.from({ length: 14 }, (_, idx) => idx + 7).map((hr) => {
+              const dk = dateKey(anchorDate);
+              const slotEvs = eventsForDay(dk).filter((ev) => {
+                const h = Number(String(ev.start_at || "").slice(11, 13));
+                return h === hr;
+              });
+              return (
+                <div
+                  key={hr}
+                  className="sub-tile"
+                  onDragOver={(e) => e.preventDefault()}
+                  onDrop={() => {
+                    const ev = events.find((x) => x.id === dragEventId);
+                    if (ev) void moveEventToDate(ev, dk, hr);
+                    setDragEventId(null);
+                  }}
+                  style={{ display: "flex", gap: 12, alignItems: "center", minHeight: 42 }}
+                >
+                  <span className="mono" style={{ width: 52, fontSize: 12, color: "var(--text-muted)" }}>{String(hr).padStart(2, "0")}:00</span>
+                  <div style={{ flex: 1, display: "flex", gap: 8, flexWrap: "wrap" }}>
+                    {slotEvs.map((ev) => (
+                      <span
+                        key={ev.id}
+                        draggable
+                        onDragStart={() => setDragEventId(ev.id)}
+                        className="badge badge-accent"
+                        style={{ cursor: "grab", gap: 6 }}
+                        onClick={() => setEditingEv(ev)}
+                      >
+                        {ev.title} ({ev.source === "google" ? "Google" : ev.source === "outlook" ? "Outlook" : "Local"})
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
+
+        {viewMode === "week" && (
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 130px), 1fr))", gap: 8 }}>
+            {weekDays.map((d) => {
+              const dk = dateKey(d);
+              const dayEvs = eventsForDay(dk);
+              return (
+                <div
+                  key={dk}
+                  className="sub-tile"
+                  onDragOver={(e) => e.preventDefault()}
+                  onDrop={() => {
+                    const ev = events.find((x) => x.id === dragEventId);
+                    if (ev) void moveEventToDate(ev, dk);
+                    setDragEventId(null);
+                  }}
+                  style={{ display: "flex", flexDirection: "column", gap: 6, minHeight: 110 }}
+                >
+                  <div style={{ fontSize: 12, fontWeight: 600 }}>
+                    {d.toLocaleDateString(undefined, { weekday: "short", day: "numeric" })}
+                  </div>
+                  {dayEvs.map((ev) => (
+                    <div
+                      key={ev.id}
+                      draggable
+                      onDragStart={() => setDragEventId(ev.id)}
+                      onClick={() => setEditingEv(ev)}
+                      style={{
+                        padding: "6px 8px",
+                        borderRadius: 8,
+                        border: "1px solid var(--border)",
+                        background: "var(--surface)",
+                        cursor: "pointer",
+                        fontSize: 12,
+                      }}
+                    >
+                      <div style={{ fontWeight: 600 }}>{ev.title}</div>
+                      <div className="mono" style={{ fontSize: 11, color: "var(--text-muted)" }}>
+                        {String(ev.start_at).slice(11, 16)} · {ev.source === "google" ? "Google" : ev.source === "outlook" ? "Outlook" : "Local"}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              );
+            })}
+          </div>
+        )}
+
+        {viewMode === "month" && (
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(7, minmax(0, 1fr))", gap: 6 }}>
+            {monthDays.map((d) => {
+              const dk = dateKey(d);
+              const dayEvs = eventsForDay(dk);
+              return (
+                <div
+                  key={dk}
+                  className="sub-tile"
+                  onDragOver={(e) => e.preventDefault()}
+                  onDrop={() => {
+                    const ev = events.find((x) => x.id === dragEventId);
+                    if (ev) void moveEventToDate(ev, dk);
+                    setDragEventId(null);
+                  }}
+                  style={{ padding: 6, minHeight: 68, opacity: d.getMonth() === anchorDate.getMonth() ? 1 : 0.45 }}
+                >
+                  <div className="mono" style={{ fontSize: 11, fontWeight: 600 }}>{d.getDate()}</div>
+                  {dayEvs.slice(0, 3).map((ev) => (
+                    <div
+                      key={ev.id}
+                      draggable
+                      onDragStart={() => setDragEventId(ev.id)}
+                      onClick={() => setEditingEv(ev)}
+                      style={{ fontSize: 11, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", cursor: "pointer", color: "var(--accent)" }}
+                    >
+                      {ev.title}
+                    </div>
+                  ))}
+                </div>
+              );
+            })}
+          </div>
+        )}
+
+        <div style={{ display: "flex", flexDirection: "column", gap: 8, marginTop: 4 }}>
+          <div style={{ fontSize: 13.5, fontWeight: 600 }}>Upcoming ({events.length})</div>
           {events.map((ev) => (
-            <div key={ev.id} className="sub-tile" style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12 }}>
+            <div key={ev.id} className="sub-tile" style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
               <div>
                 <div style={{ fontWeight: 600, fontSize: 14 }}>{ev.title}</div>
                 <div className="mono" style={{ fontSize: 12, color: "var(--text-secondary)", marginTop: 2 }}>
-                  {ev.start_at.slice(0, 16).replace("T", " ")} {ev.location ? `• ${ev.location}` : ""}
+                  {String(ev.start_at).slice(0, 16).replace("T", " ")} {ev.location ? `• ${ev.location}` : ""}
                 </div>
               </div>
-              <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+              <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+                <span className="badge">{ev.source === "google" ? "Google Calendar" : ev.source === "outlook" ? "Outlook" : "Local calendar"}</span>
                 <span className={`badge ${ev.sync_status === "synced" ? "badge-accent" : ""}`}>{ev.sync_status}</span>
-                <button className="btn btn-danger" style={{ padding: "5px 8px" }} onClick={() => mondayApi.deleteCalendarEvent(ev.id).then(onRefresh)}>
-                  <Trash2 size={13} />
+                <button className="btn" style={{ padding: "5px 8px" }} aria-label={`Edit ${ev.title}`} onClick={() => setEditingEv(ev)}>
+                  <Pencil size={13} />
                 </button>
+                {confirmDeleteId === ev.id ? (
+                  <div style={{ display: "flex", gap: 6 }}>
+                    <button
+                      className="btn btn-danger"
+                      onClick={async () => {
+                        await mondayApi.deleteCalendarEvent(ev.id);
+                        setConfirmDeleteId(null);
+                        await onRefresh();
+                      }}
+                    >
+                      Confirm Delete
+                    </button>
+                    <button className="btn" onClick={() => setConfirmDeleteId(null)}>Cancel</button>
+                  </div>
+                ) : (
+                  <button className="btn btn-danger" style={{ padding: "5px 8px" }} aria-label={`Delete ${ev.title}`} onClick={() => setConfirmDeleteId(ev.id)}>
+                    <Trash2 size={13} />
+                  </button>
+                )}
               </div>
             </div>
           ))}

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 import base64
 import json
 import os
@@ -19,8 +20,9 @@ from app.ai.trainer import LoRAFineTuner
 from app.ai.tuned_router import TunedCommandRouter
 from app.ai.tuner import HumanTuningEngine
 from app.api.managed_connections import router as managed_connections_router
-from app.auth import GoogleSignInService
+from app.auth import GoogleAccountService, GoogleSignInService, MicrosoftAccountService
 from app.calendar import GoogleCalendarSyncService
+from app.integrations.connector_hub import ConnectorHubService
 from app.core.config import Settings, get_settings
 from app.core.cred_store import read_json_secret, store_json_secret, wipe_all_known_secrets
 from app.core.events import EventBus
@@ -45,6 +47,7 @@ from app.tools.filesystem_tool import build_filesystem_tools
 from app.tools.monday_control_tools import build_monday_control_tools
 from app.tools.notes_reminders_tool import build_notes_reminders_tools
 from app.tools.notification_tools import build_notification_tools
+from app.tools.connector_tools import build_connector_tools
 from app.tools.personal_suite_tools import build_personal_suite_tools
 from app.tools.registry import ToolRegistry
 from app.tools.spreadsheet_tool import build_spreadsheet_tool
@@ -222,6 +225,9 @@ class SettingsPatchRequest(BaseModel):
     team_shared_words_json: str | None = None
     onboarding_step: int | None = None
     performance_mode: str | None = None
+    calendar_default_source: str | None = None
+    obsidian_vault_path: str | None = None
+    top_notch_mode: str | None = None
 
 
 class UserTaskCreateRequest(BaseModel):
@@ -241,11 +247,22 @@ class CalendarEventCreateRequest(BaseModel):
     location: str = ""
     all_day: bool = False
     reminder_minutes: int = 15
+    source: str = "auto"
+
+
+class CalendarEventUpdateRequest(BaseModel):
+    title: str | None = None
+    start_at: str | None = None
+    end_at: str | None = None
+    description: str | None = None
+    location: str | None = None
+    all_day: bool | None = None
 
 
 class GoogleCalCredentialsRequest(BaseModel):
     client_id: str | None = None
     client_secret: str | None = None
+    default_source: str | None = None
     refresh_token: str | None = None
     access_token: str | None = None
     email: str | None = None
@@ -324,7 +341,21 @@ def create_app(custom_settings: Settings | None = None) -> FastAPI:
     )
     speech_service = SpeechService(voice_machine, event_bus=event_bus)
     google_signin = GoogleSignInService(db=db, event_bus=event_bus, repo_root=settings.repo_root)
-    calendar_service = GoogleCalendarSyncService(db=db, event_bus=event_bus)
+    google_account = GoogleAccountService(db=db, event_bus=event_bus, signin_service=google_signin)
+    microsoft_account = MicrosoftAccountService(db=db, event_bus=event_bus, repo_root=settings.repo_root)
+    calendar_service = GoogleCalendarSyncService(
+        db=db,
+        event_bus=event_bus,
+        google_account=google_account,
+        microsoft_account=microsoft_account,
+    )
+    connector_hub = ConnectorHubService(
+        db=db,
+        event_bus=event_bus,
+        repo_root=settings.repo_root,
+        google_account=google_account,
+        microsoft_account=microsoft_account,
+    )
     expense_manager = ExpenseManager(db=db, event_bus=event_bus)
     tuning_engine = HumanTuningEngine(db=db)
     lora_trainer = LoRAFineTuner(settings.db_path.parent / "adapters")
@@ -356,6 +387,14 @@ def create_app(custom_settings: Settings | None = None) -> FastAPI:
     for tool in build_notification_tools(db=db, event_bus=event_bus, notif_service=notif_service, permission_engine=permission_engine):
         registry.register(tool)
     for tool in build_personal_suite_tools(db=db, event_bus=event_bus, calendar_service=calendar_service, expense_manager=expense_manager):
+        registry.register(tool)
+    for tool in build_connector_tools(
+        db=db,
+        event_bus=event_bus,
+        google_account=google_account,
+        microsoft_account=microsoft_account,
+        connector_hub=connector_hub,
+    ):
         registry.register(tool)
 
     orchestrator = Orchestrator(
@@ -522,7 +561,11 @@ def create_app(custom_settings: Settings | None = None) -> FastAPI:
             root_logger.addHandler(rot)
             root_logger.setLevel(logging.INFO)
 
-        google_signin.set_event_loop(asyncio.get_running_loop())
+        loop = asyncio.get_running_loop()
+        google_signin.set_event_loop(loop)
+        google_account.set_event_loop(loop)
+        microsoft_account.set_event_loop(loop)
+        connector_hub.set_event_loop(loop)
         orchestrator.start_watchers()
         notif_service.start_watchers()
 
@@ -570,6 +613,20 @@ def create_app(custom_settings: Settings | None = None) -> FastAPI:
 
             app.state._idle_unloader_task = asyncio.create_task(_idle_model_unloader())
 
+            async def _calendar_auto_sync() -> None:
+                try:
+                    while True:
+                        await asyncio.sleep(300.0)
+                        if app.state.monday.get("main_window_hidden"):
+                            continue
+                        st = calendar_service.get_status()
+                        if st.get("auto_sync") and (st.get("connected") or (st.get("microsoft") or {}).get("connected")):
+                            await calendar_service.sync_now()
+                except asyncio.CancelledError:
+                    pass
+
+            app.state._cal_sync_task = asyncio.create_task(_calendar_auto_sync())
+
         if voice_machine.wake_enabled and not voice_machine.mic_muted and not os.getenv("PYTEST_CURRENT_TEST"):
             await voice_daemon.start()
 
@@ -578,7 +635,12 @@ def create_app(custom_settings: Settings | None = None) -> FastAPI:
         unloader = getattr(app.state, "_idle_unloader_task", None)
         if unloader and not unloader.done():
             unloader.cancel()
+        cal_task = getattr(app.state, "_cal_sync_task", None)
+        if cal_task and not cal_task.done():
+            cal_task.cancel()
         google_signin._stop_server_and_timer()
+        google_account._shutdown_locked()
+        microsoft_account._shutdown_locked()
         ducker.restore()
         hotkey_monitor.stop()
         await tuned_router.stop()
@@ -1141,6 +1203,19 @@ def create_app(custom_settings: Settings | None = None) -> FastAPI:
             location=req.location,
             all_day=req.all_day,
             reminder_minutes=req.reminder_minutes,
+            source=req.source,
+        )
+
+    @app.patch("/api/v1/calendar/events/{event_id}")
+    async def update_calendar_event(event_id: str, req: CalendarEventUpdateRequest) -> dict[str, Any]:
+        return await calendar_service.update_event(
+            event_id,
+            title=req.title,
+            start_at=req.start_at,
+            end_at=req.end_at,
+            description=req.description,
+            location=req.location,
+            all_day=req.all_day,
         )
 
     @app.delete("/api/v1/calendar/events/{event_id}")
@@ -1156,6 +1231,7 @@ def create_app(custom_settings: Settings | None = None) -> FastAPI:
         return calendar_service.configure_credentials(
             client_id=req.client_id,
             client_secret=req.client_secret,
+            default_source=req.default_source,
             refresh_token=req.refresh_token,
             access_token=req.access_token,
             email=req.email,
@@ -1170,8 +1246,28 @@ def create_app(custom_settings: Settings | None = None) -> FastAPI:
         return calendar_service.disconnect()
 
     @app.post("/api/v1/calendar/google/sync")
-    async def sync_google_calendar() -> dict[str, Any]:
-        return await calendar_service.sync_now()
+    async def sync_google_calendar(force_full: bool = False) -> dict[str, Any]:
+        return await calendar_service.sync_now(force_full=force_full)
+
+    @app.post("/api/v1/account/microsoft/config")
+    def save_microsoft_config(payload: dict[str, Any]) -> dict[str, Any]:
+        return microsoft_account.save_client_config(str(payload.get("client_id") or ""))
+
+    @app.get("/api/v1/account/microsoft/status")
+    def get_microsoft_status() -> dict[str, Any]:
+        return microsoft_account.get_status()
+
+    @app.post("/api/v1/account/microsoft/start")
+    def start_microsoft_oauth() -> dict[str, Any]:
+        return microsoft_account.start_oauth_pkce()
+
+    @app.post("/api/v1/account/microsoft/test")
+    async def test_microsoft_connection() -> dict[str, Any]:
+        return await microsoft_account.test_connection()
+
+    @app.post("/api/v1/account/microsoft/disconnect")
+    def disconnect_microsoft() -> dict[str, Any]:
+        return microsoft_account.disconnect()
 
     @app.get("/api/v1/expenses")
     def list_expenses_endpoint(category: str | None = None) -> dict[str, Any]:
@@ -1209,7 +1305,7 @@ def create_app(custom_settings: Settings | None = None) -> FastAPI:
 
     @app.post("/api/v1/expenses/scan-gmail")
     async def scan_gmail_expenses_endpoint() -> dict[str, Any]:
-        res = await expense_manager.scan_gmail_receipts()
+        res = await expense_manager.scan_gmail_receipts(google_account=google_account)
         return {**res, "summary": expense_manager.summary()}
 
     @app.delete("/api/v1/expenses/{expense_id}")
@@ -1803,23 +1899,73 @@ def create_app(custom_settings: Settings | None = None) -> FastAPI:
 
     @app.get("/api/v1/apps-hub")
     def list_apps_hub(category: str = "all", connected_only: bool = False) -> list[dict[str, Any]]:
-        rows = db.fetch_all("SELECT * FROM app_integrations ORDER BY category DESC, connected DESC, name ASC")
-        out = []
-        for r in rows:
-            if category in ("official", "custom") and r.get("category") != category:
-                continue
-            connected = r["id"] == "calendar" and calendar_service.get_status()["connected"]
-            if connected_only and not connected:
-                continue
-            out.append({
-                **r,
-                "connected": int(connected),
-                "is_connected": connected,
-                "enabled": bool(r.get("enabled", 1)),
-                "beta": bool(r.get("beta")),
-                "coming_soon": bool(r.get("coming_soon")),
-            })
-        return out
+        return connector_hub.list_apps_live(category=category, connected_only=connected_only)
+
+    @app.get("/api/v1/connectors/composio")
+    def get_composio_config() -> dict[str, Any]:
+        return connector_hub.get_composio_status()
+
+    @app.post("/api/v1/connectors/composio")
+    def save_composio_config(payload: dict[str, Any]) -> dict[str, Any]:
+        return connector_hub.save_composio_key(
+            payload.get("api_key"),
+            auth_configs=payload.get("auth_configs"),
+        )
+
+    @app.post("/api/v1/connectors/run-tests")
+    async def run_all_connector_tests() -> dict[str, Any]:
+        return await asyncio.to_thread(connector_hub.run_all_tests_sync)
+
+    @app.get("/api/v1/connectors/{app_id}")
+    def get_connector_detail(app_id: str) -> dict[str, Any]:
+        return connector_hub.get_connector_detail(app_id)
+
+    @app.post("/api/v1/connectors/{app_id}/config")
+    def save_connector_config(app_id: str, payload: dict[str, Any]) -> dict[str, Any]:
+        aid = app_id.strip().lower()
+        if aid == "obsidian":
+            return connector_hub.save_obsidian_vault(str(payload.get("vault_path") or ""))
+        if aid == "outlook":
+            microsoft_account.save_client_config(str(payload.get("client_id") or ""))
+            return connector_hub.get_connector_detail("outlook")
+        if aid in ("grok", "manus", "circleback", "cue", "ara"):
+            return connector_hub.save_api_key(aid, str(payload.get("api_key") or ""))
+        return connector_hub._save_direct_app_config(aid, payload)
+
+    @app.post("/api/v1/connectors/{app_id}/connect")
+    def connect_app_connector(app_id: str, payload: dict[str, Any] | None = None) -> dict[str, Any]:
+        aid = app_id.strip().lower()
+        mode = str((payload or {}).get("mode") or "").lower()
+        force = bool((payload or {}).get("force_consent", False))
+        if aid in ("gmail", "calendar", "google_calendar", "drive", "docs", "google_tasks"):
+            return google_account.start_app_consent(canonical_google_app_id(aid), force_consent=force)
+        if aid == "outlook" and mode != "composio":
+            return microsoft_account.start_oauth_pkce()
+        if aid in ("claude_code", "codex"):
+            return connector_hub.start_cli_login(aid)
+        if mode == "composio":
+            return connector_hub.start_composio_link(aid)
+        return connector_hub.start_direct_pkce(aid)
+
+    @app.post("/api/v1/connectors/{app_id}/composio/link")
+    def composio_link_app(app_id: str) -> dict[str, Any]:
+        return connector_hub.start_composio_link(app_id.strip().lower())
+
+    @app.get("/api/v1/connectors/{app_id}/composio/status")
+    def composio_status_app(app_id: str) -> dict[str, Any]:
+        return connector_hub.check_composio_status(app_id.strip().lower())
+
+    @app.post("/api/v1/connectors/{app_id}/test")
+    async def test_app_connector(app_id: str) -> dict[str, Any]:
+        return await asyncio.to_thread(connector_hub.test_connector_sync, app_id)
+
+    @app.post("/api/v1/connectors/{app_id}/disconnect")
+    def disconnect_app_connector(app_id: str) -> dict[str, Any]:
+        return connector_hub.disconnect_connector(app_id)
+
+    @app.post("/api/v1/connectors/{app_id}/cli/stop")
+    def stop_cli_connector_task(app_id: str) -> dict[str, Any]:
+        return connector_hub.stop_cli_prompt(app_id.strip().lower())
 
     @app.post("/api/v1/apps-hub/custom")
     def add_custom_app_integration(payload: dict[str, Any]) -> dict[str, Any]:
@@ -2037,6 +2183,9 @@ def create_app(custom_settings: Settings | None = None) -> FastAPI:
     @app.post("/api/v1/account/sign-out")
     def sign_out_account(payload: dict[str, Any] | None = None) -> dict[str, Any]:
         disconnect_apps = bool((payload or {}).get("disconnect_apps", True))
+        if disconnect_apps:
+            google_account.disconnect_all()
+            microsoft_account.disconnect()
         res = google_signin.sign_out(disconnect_apps=disconnect_apps)
         wiped = wipe_all_known_secrets() if disconnect_apps else 0
         if disconnect_apps:

@@ -218,8 +218,43 @@ class ExpenseManager:
         )
         return {"expense": row, "created": created}
 
-    async def scan_gmail_receipts(self) -> dict[str, Any]:
-        """Scan recent Gmail transaction receipts using connected gmail plugin CLI if available."""
+    async def scan_gmail_receipts(self, google_account: Any | None = None) -> dict[str, Any]:
+        """Scan recent Gmail transaction receipts using connected Google Gmail OAuth or gmail CLI."""
+        if google_account is not None:
+            token = await google_account.get_valid_access_token("gmail")
+            if token:
+                import httpx
+                try:
+                    async with httpx.AsyncClient(timeout=12.0) as client:
+                        resp = await client.get(
+                            "https://gmail.googleapis.com/gmail/v1/users/me/messages",
+                            headers={"Authorization": f"Bearer {token}"},
+                            params={"q": "debited OR spent OR receipt OR order OR upi", "maxResults": 12},
+                        )
+                        if resp.status_code == 200:
+                            msgs = (resp.json() or {}).get("messages") or []
+                            imported = 0
+                            scanned = 0
+                            for item in msgs:
+                                mid = item.get("id")
+                                if not mid:
+                                    continue
+                                mr = await client.get(
+                                    f"https://gmail.googleapis.com/gmail/v1/users/me/messages/{mid}",
+                                    headers={"Authorization": f"Bearer {token}"},
+                                    params={"format": "metadata", "metadataHeaders": ["Subject", "From"]},
+                                )
+                                if mr.status_code == 200:
+                                    scanned += 1
+                                    mdata = mr.json() or {}
+                                    hdrs = {h.get("name", ""): h.get("value", "") for h in ((mdata.get("payload") or {}).get("headers") or [])}
+                                    snippet = f"{hdrs.get('Subject', '')} {mdata.get('snippet', '')}".strip()
+                                    res = await self.ingest_message_text(snippet, sender=str(hdrs.get("From") or "Gmail"), source="gmail")
+                                    if res and res.get("created"):
+                                        imported += 1
+                            return {"ok": True, "scanned": scanned, "imported": imported}
+                except Exception as exc:
+                    return {"ok": False, "imported": 0, "reason": str(exc)}
         try:
             proc = subprocess.run(
                 ["gmail", "search", "debited OR spent OR receipt OR order OR upi", "--max", "12", "--json"],

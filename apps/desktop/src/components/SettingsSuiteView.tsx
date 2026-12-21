@@ -45,6 +45,11 @@ export const SettingsSuiteView: React.FC<Props> = ({
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [deletePhrase, setDeletePhrase] = useState("");
   const [accountMsg, setAccountMsg] = useState("");
+  const [composioCfg, setComposioCfg] = useState<any>(null);
+  const [composioKey, setComposioKey] = useState("");
+  const [composioMsg, setComposioMsg] = useState("");
+  const [testRunOut, setTestRunOut] = useState<any>(null);
+  const [runningTests, setRunningTests] = useState(false);
   const [routerStatus, setRouterStatus] = useState<any>(null);
   const [credStatus, setCredStatus] = useState<any>(null);
   const [googleStatus, setGoogleStatus] = useState<any>(null);
@@ -64,6 +69,7 @@ export const SettingsSuiteView: React.FC<Props> = ({
     mondayApi.getCredentialStatus().then(setCredStatus).catch(() => {});
     mondayApi.googleSignInStatus().then(setGoogleStatus).catch(() => {});
     mondayApi.getSystemPerformance().then(setPerfInfo).catch(() => {});
+    mondayApi.getComposioConfig().then(setComposioCfg).catch(() => {});
   };
 
   useEffect(() => {
@@ -90,6 +96,89 @@ export const SettingsSuiteView: React.FC<Props> = ({
         {subTab === "advanced" && (
           <>
             <GoogleSignInSetup onStatusChanged={async () => { reloadAuthStatus(); await onRefresh(); }} />
+            <div className="card" style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+                <div>
+                  <div style={{ fontSize: 14, fontWeight: 600 }}>Connectors (Composio &amp; Diagnostics)</div>
+                  <div style={{ fontSize: 12, color: "var(--text-secondary)" }}>
+                    {composioCfg?.pricing_note || "Composio API key powers managed OAuth for Slack, Notion, Linear, Jira, Spotify, and X."}
+                  </div>
+                </div>
+                <span className={`badge ${composioCfg?.has_key ? "badge-accent" : ""}`}>
+                  {composioCfg?.has_key ? "Composio Key Saved" : "No Composio Key"}
+                </span>
+              </div>
+              <ol style={{ margin: 0, paddingLeft: 18, fontSize: 12, color: "var(--text-secondary)" }}>
+                {(composioCfg?.steps || [
+                  "Create a free account at app.composio.dev and copy a Project API Key.",
+                  "Paste it below to store securely in Windows Credential Manager.",
+                ]).map((s: string) => <li key={s}>{s}</li>)}
+              </ol>
+              <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+                <input
+                  className="input mono"
+                  type="password"
+                  style={{ flex: 1, minWidth: 220 }}
+                  placeholder={composioCfg?.has_key ? "Composio key saved (paste to update)" : "Paste Composio project API key..."}
+                  value={composioKey}
+                  onChange={(e) => setComposioKey(e.target.value)}
+                />
+                <button
+                  className="btn btn-primary"
+                  onClick={async () => {
+                    const res = await mondayApi.saveComposioConfig({ api_key: composioKey });
+                    setComposioCfg(res);
+                    setComposioKey("");
+                    setComposioMsg(res.has_key ? "Saved Composio key to Windows Credential Manager." : "Cleared Composio key.");
+                  }}
+                >
+                  Save Key
+                </button>
+                <button
+                  className="btn"
+                  onClick={() => (window as any).mondayDesktop?.openExternal?.("https://app.composio.dev/settings")}
+                >
+                  Open Composio
+                </button>
+              </div>
+              {composioMsg && <div className="badge badge-accent">{composioMsg}</div>}
+
+              <div style={{ borderTop: "1px solid var(--border)", paddingTop: 10, display: "flex", flexDirection: "column", gap: 8 }}>
+                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+                  <div style={{ fontSize: 13, fontWeight: 600 }}>Connector Live Tests (Read-Only)</div>
+                  <button
+                    className="btn"
+                    disabled={runningTests}
+                    onClick={async () => {
+                      setRunningTests(true);
+                      try {
+                        const res = await mondayApi.runAllConnectorTests();
+                        setTestRunOut(res);
+                      } finally {
+                        setRunningTests(false);
+                      }
+                    }}
+                  >
+                    <RefreshCw size={13} /> {runningTests ? "Running tests..." : "Run all tests"}
+                  </button>
+                </div>
+                {testRunOut && (
+                  <div className="sub-tile" style={{ display: "flex", flexDirection: "column", gap: 6, maxHeight: 240, overflowY: "auto" }}>
+                    <div style={{ fontSize: 12, fontWeight: 600 }}>
+                      Passed {testRunOut.passed} of {testRunOut.total} connector check(s)
+                    </div>
+                    {(testRunOut.results || []).map((r: any) => (
+                      <div key={r.id} style={{ display: "flex", justifyContent: "space-between", gap: 8, fontSize: 12 }}>
+                        <span style={{ fontWeight: 500 }}>{r.name}</span>
+                        <span style={{ color: r.ok ? "var(--success)" : "var(--text-secondary)" }}>
+                          {r.ok ? "Pass" : "Unconnected"} — {r.message}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </div>
             {children}
           </>
         )}
