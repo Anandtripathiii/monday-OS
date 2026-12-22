@@ -953,13 +953,10 @@ export default function App() {
                   </div>
                   <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
                     <button className="btn" onClick={() => (window as any).mondayDesktop?.toggleSidePanel?.(true)}>
-                      Open Side Panel (Alt+`)
+                      Quick History (Alt+`)
                     </button>
                     <button className="btn" onClick={toggleWakeListening}>
-                      {voice.wake_enabled ? "Turn off wake listening" : "Enable wake listening"}
-                    </button>
-                    <button className="btn" onClick={() => setShowOnboarding(true)}>
-                      Setup Guide
+                      {voice.wake_enabled ? "Wake Word: On" : "Wake Word: Off"}
                     </button>
                   </div>
                 </div>
@@ -967,24 +964,24 @@ export default function App() {
                 {/* Both Shortcut Cards */}
                 <div className="grid-2">
                   <div className="card" style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12 }}>
-                    <div>
-                      <div style={{ fontSize: 11.5, color: "var(--accent)", fontWeight: 600 }}>DICTATION SHORTCUT</div>
+                    <div style={{ minWidth: 0 }}>
+                      <div style={{ fontSize: 11.5, color: "var(--accent-text, var(--accent))", fontWeight: 600 }}>DICTATION SHORTCUT</div>
                       <div style={{ fontSize: 15, fontWeight: 600, marginTop: 3 }}>Type Anywhere with Voice</div>
-                      <div style={{ fontSize: 12, color: "var(--text-secondary)", marginTop: 3 }}>
+                      <div style={{ fontSize: 12, color: "var(--text-secondary)", marginTop: 3, overflowWrap: "anywhere" }}>
                         Hold <span className="mono">{settings.shortcut_dictation || "LeftCtrl+LeftShift"}</span> or double-tap for hands-free
                       </div>
                     </div>
-                    <button className="btn" onClick={() => setTab("dictation")}>Clean-up</button>
+                    <button className="btn" onClick={() => setTab("dictation")}>Dictation</button>
                   </div>
                   <div className="card" style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12 }}>
-                    <div>
-                      <div style={{ fontSize: 11.5, color: "var(--accent)", fontWeight: 600 }}>AGENT SHORTCUT</div>
+                    <div style={{ minWidth: 0 }}>
+                      <div style={{ fontSize: 11.5, color: "var(--accent-text, var(--accent))", fontWeight: 600 }}>AGENT SHORTCUT</div>
                       <div style={{ fontSize: 15, fontWeight: 600, marginTop: 3 }}>Ask or Run Desktop Actions</div>
-                      <div style={{ fontSize: 12, color: "var(--text-secondary)", marginTop: 3 }}>
+                      <div style={{ fontSize: 12, color: "var(--text-secondary)", marginTop: 3, overflowWrap: "anywhere" }}>
                         Hold <span className="mono">{settings.shortcut_agent || "LeftCtrl+LeftAlt"}</span> or say &ldquo;{settings.wake_word || "Monday"}&rdquo;
                       </div>
                     </div>
-                    <button className="btn" onClick={() => setTab("agent")}>Voices</button>
+                    <button className="btn" onClick={() => setTab("agent")}>Agent</button>
                   </div>
                 </div>
 
@@ -1010,8 +1007,8 @@ export default function App() {
                           : wfMode === "thinking"
                             ? "Understanding..."
                             : voice.wake_enabled
-                              ? `Ready — say "${settings.wake_word || "Monday"}" or type below`
-                              : "Standing by — click Orb or Enable Mic to speak"}
+                              ? `Listening for "${settings.wake_word || "Monday"}" — or use this command box`
+                              : `Standing by — click the Orb or press ${settings.shortcut_agent || "LeftCtrl+LeftAlt"}`}
                     </div>
                     {partialTranscript && (
                       <div style={{ fontSize: 14, color: "var(--accent)", marginTop: 6, fontStyle: "italic" }}>
@@ -1055,35 +1052,27 @@ export default function App() {
                   </form>
                 </div>
 
-                  <div className="card" style={{ display: "flex", flexDirection: "column", justifyContent: "space-between", gap: 8 }}>
-                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-                      <span style={{ fontSize: 11.5, color: "var(--accent)", fontWeight: 600 }}>
-                        TUTORIAL ({tutorialIdx + 1}/{tutorials.length})
-                      </span>
-                      <div style={{ display: "flex", gap: 4 }}>
-                        <button className="btn" style={{ padding: "3px 6px" }} onClick={() => setTutorialIdx((i) => (i - 1 + tutorials.length) % tutorials.length)}>
-                          <ChevronLeft size={13} />
-                        </button>
-                        <button className="btn" style={{ padding: "3px 6px" }} onClick={() => setTutorialIdx((i) => (i + 1) % tutorials.length)}>
-                          <ChevronRight size={13} />
-                        </button>
+                  <div className="card" style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
+                      <span style={{ fontSize: 12.5, fontWeight: 600 }}>Recent Activity</span>
+                      <button className="btn" style={{ padding: "4px 10px", fontSize: 12 }} onClick={() => setTab("history")}>
+                        View History
+                      </button>
+                    </div>
+                    {tasks.length === 0 ? (
+                      <div style={{ fontSize: 12.5, color: "var(--text-secondary)" }}>
+                        Recent commands and completed actions appear here.
                       </div>
-                    </div>
-                    <div>
-                      <div style={{ fontSize: 13.5, fontWeight: 600 }}>{tutorials[tutorialIdx].title}</div>
-                      <div style={{ fontSize: 11.5, color: "var(--text-secondary)", marginTop: 3 }}>{tutorials[tutorialIdx].desc}</div>
-                    </div>
-                    <button
-                      className="btn"
-                      style={{ alignSelf: "flex-start", padding: "5px 10px", fontSize: 12 }}
-                      onClick={() => {
-                        const t = tutorials[tutorialIdx].targetTab;
-                        if (t) setTab(t);
-                        else (window as any).mondayDesktop?.toggleSidePanel?.(true);
-                      }}
-                    >
-                      {tutorials[tutorialIdx].actionLabel}
-                    </button>
+                    ) : (
+                      <div style={{ display: "grid", gap: 6 }}>
+                        {tasks.slice(0, 4).map((t: any) => (
+                          <div key={t.id} className="sub-tile" style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10 }}>
+                            <span style={{ fontSize: 12.5, overflowWrap: "anywhere", whiteSpace: "normal" }}>{t.raw_command}</span>
+                            <span className="badge">{t.state}</span>
+                          </div>
+                        ))}
+                      </div>
+                    )}
                   </div>
 
                 <div className="grid-3">
@@ -1534,8 +1523,9 @@ export default function App() {
                       <label style={{ fontSize: 12.5, color: "var(--text-secondary)" }}>
                         Theme
                         <select className="input" value={settings.theme || "dark"} onChange={(e) => patchAndApply({ theme: e.target.value })} style={{ marginTop: 4 }}>
-                          <option value="dark">Frosted Dark (#101010)</option>
-                          <option value="light">Frosted Light</option>
+                          <option value="dark">Coral Black Dark</option>
+                          <option value="light">Soft Light</option>
+                          <option value="auto">Auto (System)</option>
                         </select>
                       </label>
                       <label style={{ fontSize: 12.5, color: "var(--text-secondary)" }}>
@@ -1582,7 +1572,7 @@ export default function App() {
                         label="Launch at Windows startup"
                       />
                       <button className="btn" onClick={() => setShowOnboarding(true)}>
-                        Re-open Setup Guide
+                        Replay Welcome Walkthrough
                       </button>
                     </div>
                   )}

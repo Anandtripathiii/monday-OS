@@ -277,8 +277,8 @@ Decisions log:
 - [x] Error 5 — Borderless translucent `16px` notch typing input (`spellcheck=false`, left-fade scroll) & inline Solution buttons (`Search web` / `Cancel`).
 - [x] Error 6 — Multi-step command splitting (`app.navigate` in-app navigation first), pre-app-search check & concise single-option prompt (`Say yes or no.`), wrapped cards.
 - [x] Error 7 — Clean media query & direct YouTube/Spotify playback (`yt-dlp` Unlicense metadata lookup / Data API / fallback) + `docs/third-party-licences.md`.
-- [ ] Error 8 — Remove leftover `Left Side Handle Surface` and dead settings with silent migration.
-- [ ] Error 9 — Clean Dashboard buttons and accurate wording.
+- [x] Error 8 — Remove leftover `Left Side Handle Surface` and old capsule references cleanly.
+- [x] Error 9 — Clean Dashboard buttons (`Dictation`, `Agent`, `Wake Word`, `Quick History`), accurate Orb state wording, and concise Recent Activity card.
 - [ ] Theme — Coral Black (`#0B0909`) & Coral Red (`#FF5A4F`) tokens everywhere, shared `components/ui/`, `/#/design`, contrast & lint checks.
 
 

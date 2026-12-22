@@ -249,7 +249,7 @@ export const SettingsSuiteView: React.FC<Props> = ({
                 desc: "Start MONDAY automatically when Windows boots",
                 extra: (v: boolean) => (window as any).mondayDesktop?.setAutoLaunch?.(v),
               },
-              { key: "start_in_background", label: "Start minimized in background", desc: "Keep tray & top capsule ready without opening main window" },
+              { key: "start_in_background", label: "Start minimized in background", desc: "Keep tray & top notch ready without opening the main window" },
               {
                 key: "close_to_tray",
                 label: "Close window hides to system tray",
@@ -441,20 +441,6 @@ export const SettingsSuiteView: React.FC<Props> = ({
               })}
             </div>
           </div>
-
-          <div className="card" style={{ display: "flex", flexDirection: "column", gap: 12 }}>
-            <div style={{ fontSize: 14, fontWeight: 600 }}>Left Side Handle Surface</div>
-            <div className="sub-tile" style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-              <span>Left Side Handle Surface</span>
-              <div style={{ display: "flex", gap: 6 }}>
-                {(["translucent", "solid"] as const).map((s) => (
-                  <button key={s} className={(prefs?.handle_style || "translucent") === s ? "btn btn-primary" : "btn"} style={{ padding: "4px 10px", fontSize: 12 }} onClick={() => onPatchPrefs({ handle_style: s })}>
-                    {s.charAt(0).toUpperCase() + s.slice(1)}
-                  </button>
-                ))}
-              </div>
-            </div>
-          </div>
         </div>
       )}
 
@@ -536,7 +522,7 @@ export const SettingsSuiteView: React.FC<Props> = ({
             )}
             {showWhatsNew && (
               <div className="sub-tile" style={{ fontSize: 12.5 }}>
-                <strong>What&apos;s New in v0.1.0:</strong> Physical Top Notch, Real Google Sign-In (PKCE), Left-Edge Alt+` Side Panel, Self-Correction Clean-up, and Fine-Tuned 4B/2B QLoRA Routing.
+                <strong>What&apos;s New in v0.1.0:</strong> Hover-Reveal Top Notch, Unified Google/Microsoft Sign-In (PKCE), Quick History Panel (Alt+`), Dictation Cleanup, and Fine-Tuned Local Routing.
               </div>
             )}
             {accountMsg && <div className="badge badge-accent">{accountMsg}</div>}

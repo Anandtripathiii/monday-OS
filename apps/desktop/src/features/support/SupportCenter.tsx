@@ -3,7 +3,7 @@ import { Dialog } from "../../components/ui/Dialog";
 import { getRendererBridge } from "../../services/ipc";
 
 const topics = [
-  { title: "Getting started", text: "Open Dashboard to see your current shortcut settings. Use Setup Guide to review microphone permissions and try dictation cleanup." },
+  { title: "Getting started", text: "Open Dashboard to view your current shortcuts, talk to MONDAY, or check recent activity. Open Settings from your profile menu to test your microphone." },
   { title: "Shortcuts", text: "Open Settings from the profile menu to review Dictation Mode and Agent Mode assignments. Alt+` cycles through recent conversations. Ctrl+Shift+X stops current work." },
   { title: "Dictation", text: "Choose None, Light, or Full Polish on the Dictation page. Use spelling rules for names and replacements for phrases you use often." },
   { title: "Agent", text: "Ask a question in the dashboard or capsule. Review a pending action and choose Confirm, Edit, or Cancel." },
