@@ -14,22 +14,26 @@
   },
   "theme": {
     "light": {
-      "background": "#F7F8FA",
+      "background": "#FBF7F6",
+      "sidebar": "#F3ECEA",
       "surface": "#FFFFFF",
-      "primaryAccent": "#315C55",
-      "secondaryAccent": "#DDE9E5",
-      "primaryText": "#182522",
-      "secondaryText": "#687773",
-      "border": "#E1E7E4"
+      "raised": "#F6EFED",
+      "primaryAccent": "#D23B32",
+      "secondaryAccent": "rgba(210, 59, 50, 0.10)",
+      "primaryText": "#1E1514",
+      "secondaryText": "#7A6C69",
+      "border": "rgba(60, 20, 15, 0.10)"
     },
     "dark": {
-      "background": "#101614",
-      "surface": "#19221F",
-      "primaryAccent": "#8FC5B5",
-      "secondaryAccent": "#263A34",
-      "primaryText": "#F0F5F2",
-      "secondaryText": "#A1B2AB",
-      "border": "#303E38"
+      "background": "#0B0909",
+      "sidebar": "#100D0D",
+      "surface": "#171313",
+      "raised": "#201A1A",
+      "primaryAccent": "#FF5A4F",
+      "secondaryAccent": "rgba(255, 90, 79, 0.14)",
+      "primaryText": "#F6F1EF",
+      "secondaryText": "#A39A97",
+      "border": "rgba(255, 235, 230, 0.08)"
     }
   }
 }

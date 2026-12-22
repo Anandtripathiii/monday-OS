@@ -21,6 +21,7 @@ from app.ai.tuned_router import TunedCommandRouter
 from app.ai.tuner import HumanTuningEngine
 from app.api.managed_connections import router as managed_connections_router
 from app.auth import GoogleAccountService, GoogleSignInService, MicrosoftAccountService
+from app.auth.google_account import canonical_google_app_id
 from app.calendar import GoogleCalendarSyncService
 from app.integrations.connector_hub import ConnectorHubService
 from app.core.config import Settings, get_settings

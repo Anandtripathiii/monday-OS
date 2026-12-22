@@ -1,5 +1,26 @@
 @import "./design/tokens.css";
+@import "./components/ui/ui.css";
 @import "./features/notch/notch.css";
+
+::selection {
+  background: var(--accent-selection);
+  color: var(--text);
+}
+
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: var(--scrollbar-thumb);
+  border-radius: 999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: var(--scrollbar-thumb-hover);
+}
 
 * {
   box-sizing: border-box;
@@ -230,7 +251,7 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
 }
 
 .sub-tile {
-  background: rgba(255, 255, 255, 0.025);
+  background: var(--surface-subtle);
   border: 1px solid var(--border);
   border-radius: 12px;
   padding: 11px 13px;
@@ -245,7 +266,7 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
 }
 
 [data-theme="light"] .sub-tile {
-  background: rgba(0, 0, 0, 0.02);
+  background: var(--surface-subtle);
 }
 
 .grid-2 {
@@ -300,33 +321,34 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
 
 .btn-primary {
   background: var(--accent);
-  color: #111214;
+  color: var(--on-accent);
   border-color: var(--accent);
   font-weight: 600;
 }
 
 .btn-primary:hover:not(:disabled) {
-  filter: brightness(1.07);
-  border-color: var(--accent);
-  box-shadow: none;
+  background: var(--accent-hover);
+  border-color: var(--accent-hover);
+  box-shadow: 0 6px 20px var(--accent-glow);
   transform: none;
 }
 
 .btn-danger {
-  background: rgba(239, 68, 68, 0.14);
-  color: #FCA5A5;
-  border-color: rgba(239, 68, 68, 0.40);
+  background: var(--danger-soft);
+  color: var(--danger-text);
+  border-color: var(--danger);
 }
 
 .btn-danger:hover:not(:disabled) {
-  background: rgba(239, 68, 68, 0.22);
+  background: var(--danger);
+  color: var(--on-danger);
   border-color: var(--danger);
   box-shadow: none;
   transform: none;
 }
 
-/* Signature Amber Dotted Status Line + Ring + Custom Chrome */
-.amber-dot-line {
+/* Signature Coral Dotted Status Line + Ring + Custom Chrome */
+.coral-dot-line {
   width: 34px;
   height: 6px;
   background-image: radial-gradient(circle, var(--accent) 1.5px, transparent 1.8px);
@@ -336,7 +358,7 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
   flex-shrink: 0;
 }
 
-.amber-dot-line.live {
+.coral-dot-line.live {
   animation: dotPulse 1.1s ease-in-out infinite;
 }
 
@@ -345,10 +367,10 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
   50% { opacity: 1; }
 }
 
-.amber-ring-icon {
+.coral-ring-icon {
   border-radius: 50%;
   border: 2.5px solid var(--accent);
-  box-shadow: inset 0 0 0 2px rgba(245, 158, 11, 0.18);
+  box-shadow: inset 0 0 0 2px var(--accent-soft);
   transition: transform 200ms ease, border-color 180ms ease;
 }
 
@@ -392,8 +414,8 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
 }
 
 .win-ctrl-btn.close:hover {
-  background: rgba(239, 68, 68, 0.22);
-  color: #FCA5A5;
+  background: var(--danger-soft);
+  color: var(--danger-text);
 }
 
 .chip-item {
@@ -427,7 +449,7 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
   justify-content: center;
   text-align: center;
   padding: 20px;
-  background: rgba(15, 16, 18, 0.56);
+  background: var(--scrim);
   border-radius: 12px;
 }
 
@@ -452,20 +474,20 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
 
 .badge-accent {
   background: var(--accent-soft);
-  border-color: rgba(215, 25, 33, 0.35);
-  color: var(--accent);
+  border-color: var(--border-hover-accent);
+  color: var(--accent-text);
 }
 
 .badge-warn {
-  background: rgba(245, 158, 11, 0.12);
-  border-color: rgba(245, 158, 11, 0.30);
+  background: var(--accent-soft);
+  border-color: var(--border-hover-accent);
   color: var(--warning);
 }
 
 .badge-danger {
-  background: rgba(239, 68, 68, 0.12);
-  border-color: rgba(239, 68, 68, 0.32);
-  color: var(--danger);
+  background: var(--danger-soft);
+  border-color: var(--danger);
+  color: var(--danger-text);
 }
 
 .input {
@@ -505,7 +527,7 @@ select.input option {
   height: 22px;
   border-radius: 999px;
   border: 1px solid var(--border-strong);
-  background: rgba(128, 128, 128, 0.18);
+  background: var(--switch-off);
   padding: 0;
   cursor: pointer;
   flex-shrink: 0;
@@ -529,7 +551,7 @@ select.input option {
 }
 
 .toggle-pill.on .toggle-thumb {
-  background: #FFFFFF;
+  background: var(--switch-knob);
   transform: translateX(18px);
 }
 
@@ -555,7 +577,7 @@ select.input option {
 }
 
 .notif-pill-high {
-  border-color: rgba(245, 158, 11, 0.45);
+  border-color: var(--border-hover-accent);
   color: var(--warning);
 }
 
@@ -606,7 +628,7 @@ select.input option {
 
 .workspace-dialog { padding: 0; width: min(1000px, calc(100vw - 64px)); max-height: calc(100vh - 64px);
   background: var(--bg); color: var(--text); border: 1px solid var(--border-strong); border-radius: var(--radius-panel); }
-.workspace-dialog::backdrop { background: rgba(0, 0, 0, 0.55); }
+.workspace-dialog::backdrop { background: var(--scrim); }
 .dialog-header { position: sticky; top: 0; z-index: 1; display: flex; align-items: center; justify-content: space-between;
   padding: var(--space-4) var(--space-6); background: var(--bg); border-bottom: 1px solid var(--border); }
 .dialog-header h2 { font-size: 20px; margin: 0; }
@@ -675,7 +697,11 @@ select.input option {
 .sidebar[data-expanded="false"] .nav-btn { justify-content: center; padding: 9px 0; }
 .sidebar[data-expanded="true"] .nav-label { display: inline; }
 .sidebar[data-expanded="true"] .brand-text { display: flex; }
-.sidebar .nav-btn.active { box-shadow: inset 3px 0 var(--accent); }
+.sidebar .nav-btn.active {
+  background: var(--accent-soft);
+  border-color: var(--border-hover-accent);
+  color: var(--text);
+}
 .sidebar .nav-btn:active { transform: scale(.97); }
 
 .app-store-segment[aria-pressed="true"] { background: var(--pressed); color: var(--text); }
@@ -683,7 +709,7 @@ select.input option {
 .app-store-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); gap: var(--space-2); }
 .app-store-row.card { position: relative; display: flex; align-items: center; min-width: 0; gap: var(--space-3); padding: var(--space-2) var(--space-3); overflow: visible; }
 .app-store-mark { flex: 0 0 40px; height: 40px; display: grid; place-items: center; border-radius: var(--radius-control); background: var(--hover); font-weight: 700; }
-.app-store-mark:has(img) { background: var(--mark-plate, #F6F1EF); border: 1px solid var(--border); }
+.app-store-mark:has(img) { background: var(--mark-plate); border: 1px solid var(--border); }
 .app-store-copy { flex: 1; min-width: 0; display: grid; }
 .app-store-description { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: var(--text-secondary); font-size: 12.5px; }
 .app-store-copy small { color: var(--text-secondary); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }

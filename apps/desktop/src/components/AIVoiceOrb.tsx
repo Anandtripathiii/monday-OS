@@ -1,5 +1,6 @@
 import React, { useEffect, useRef } from "react";
 import type { AudioBands } from "../services/api";
+import { CORAL_DARK_TOKENS, readCssToken, rgbaFromHex } from "../design/theme";
 
 export interface OrbProps {
   voiceState: string;
@@ -33,7 +34,7 @@ export const AIVoiceOrb: React.FC<OrbProps> = ({
   isSpeaking = false,
   voiceGender = "female",
   size = 112,
-  accentColor = "#D71921",
+  accentColor,
   orbStyle = "neural",
   particleDensity = 0.75,
   lightingIntensity = 0.85,
@@ -167,10 +168,13 @@ export const AIVoiceOrb: React.FC<OrbProps> = ({
       const cy = size / 2;
       const R = size * 0.37;
       const light = Math.max(0.3, Math.min(1.4, p.lightingIntensity || 0.85));
-      const red = p.accentColor && p.accentColor !== "#8FC5B5" ? p.accentColor : "#D71921";
+      const accentHex = readCssToken("--accent", CORAL_DARK_TOKENS.accent);
+      const red = p.accentColor || accentHex;
+      const chassisHex = readCssToken("--notch", CORAL_DARK_TOKENS.notch);
+      const inkHex = readCssToken("--notch-text", CORAL_DARK_TOKENS.text);
 
-      // 1. Matte Black Hardware Chassis Sphere
-      ctx.fillStyle = "#08080A";
+      // 1. Matte Coral-Black Hardware Chassis Sphere
+      ctx.fillStyle = chassisHex;
       ctx.beginPath();
       ctx.arc(cx, cy, R * 1.12, 0, Math.PI * 2);
       ctx.fill();
@@ -178,7 +182,7 @@ export const AIVoiceOrb: React.FC<OrbProps> = ({
       ctx.strokeStyle =
         st === "listening" || st === "wake_word_detected" || st === "error" || p.notificationPulse
           ? red
-          : "rgba(255, 255, 255, 0.22)";
+          : rgbaFromHex(inkHex, 0.22);
       ctx.lineWidth = Math.max(1, size * 0.015);
       ctx.beginPath();
       ctx.arc(cx, cy, R * 1.12, 0, Math.PI * 2);
@@ -201,7 +205,7 @@ export const AIVoiceOrb: React.FC<OrbProps> = ({
             ctx.fillStyle =
               st === "listening" && ring === 1 && i % 2 === 0
                 ? red
-                : `rgba(245, 245, 247, ${alpha.toFixed(2)})`;
+                : rgbaFromHex(inkHex, Number(alpha.toFixed(2)));
             ctx.beginPath();
             ctx.arc(x, y, dotR, 0, Math.PI * 2);
             ctx.fill();
@@ -209,31 +213,31 @@ export const AIVoiceOrb: React.FC<OrbProps> = ({
         }
       }
 
-      // 3. Concentric Nothing Glyph LED Arcs (segmented hardware indicators driven by bands)
+      // 3. Concentric Hardware Glyph LED Arcs driven by FFT bands
       const arcConfigs =
         st === "disabled"
-          ? [{ r: 0.94, a0: 0, span: Math.PI * 1.9, col: "rgba(255,255,255,0.16)", w: 1.4 }]
+          ? [{ r: 0.94, a0: 0, span: Math.PI * 1.9, col: rgbaFromHex(inkHex, 0.16), w: 1.4 }]
           : st === "understanding" || st === "thinking" || st === "executing"
             ? [
-                { r: 0.96, a0: t * 2.6, span: Math.PI * 0.72, col: "#F5F5F7", w: 2.2 },
+                { r: 0.96, a0: t * 2.6, span: Math.PI * 0.72, col: inkHex, w: 2.2 },
                 { r: 0.96, a0: t * 2.6 + Math.PI, span: Math.PI * 0.55, col: red, w: 2.2 },
-                { r: 0.72, a0: -t * 1.8, span: Math.PI * 0.8, col: "rgba(245,245,247,0.45)", w: 1.5 },
+                { r: 0.72, a0: -t * 1.8, span: Math.PI * 0.8, col: rgbaFromHex(inkHex, 0.45), w: 1.5 },
               ]
             : st === "speaking"
               ? [
-                  { r: 0.96, a0: -0.4 + Math.sin(t * 2) * 0.25, span: Math.PI * (0.45 + smMid * 0.65), col: "#FFFFFF", w: 2.4 },
-                  { r: 0.96, a0: Math.PI - 0.4 + Math.sin(t * 2) * 0.25, span: Math.PI * (0.45 + smHigh * 0.65), col: "#FFFFFF", w: 2.4 },
+                  { r: 0.96, a0: -0.4 + Math.sin(t * 2) * 0.25, span: Math.PI * (0.45 + smMid * 0.65), col: inkHex, w: 2.4 },
+                  { r: 0.96, a0: Math.PI - 0.4 + Math.sin(t * 2) * 0.25, span: Math.PI * (0.45 + smHigh * 0.65), col: inkHex, w: 2.4 },
                   { r: 0.76, a0: t * 1.2, span: Math.PI * (0.5 + smLow * 0.7), col: red, w: 1.8 },
                 ]
               : st === "listening" || st === "wake_word_detected"
                 ? [
                     { r: 0.96, a0: -Math.PI * 0.5 + t * 0.8, span: Math.PI * (0.65 + smLow * 0.75), col: red, w: 2.6 },
-                    { r: 0.96, a0: Math.PI * 0.5 + t * 0.8, span: Math.PI * (0.55 + smMid * 0.75), col: "#F5F5F7", w: 2.2 },
-                    { r: 0.74, a0: -t * 1.1, span: Math.PI * (0.7 + smHigh * 0.6), col: "rgba(255,255,255,0.5)", w: 1.6 },
+                    { r: 0.96, a0: Math.PI * 0.5 + t * 0.8, span: Math.PI * (0.55 + smMid * 0.75), col: inkHex, w: 2.2 },
+                    { r: 0.74, a0: -t * 1.1, span: Math.PI * (0.7 + smHigh * 0.6), col: rgbaFromHex(inkHex, 0.5), w: 1.6 },
                   ]
                 : [
-                    { r: 0.94, a0: t * 0.4, span: Math.PI * 0.42, col: "rgba(245,245,247,0.58)", w: 1.8 },
-                    { r: 0.94, a0: t * 0.4 + Math.PI, span: Math.PI * 0.42, col: "rgba(245,245,247,0.34)", w: 1.8 },
+                    { r: 0.94, a0: t * 0.4, span: Math.PI * 0.42, col: rgbaFromHex(inkHex, 0.58), w: 1.8 },
+                    { r: 0.94, a0: t * 0.4 + Math.PI, span: Math.PI * 0.42, col: rgbaFromHex(inkHex, 0.34), w: 1.8 },
                   ];
 
       ctx.lineCap = "round";
@@ -245,14 +249,14 @@ export const AIVoiceOrb: React.FC<OrbProps> = ({
         ctx.stroke();
       }
 
-      // 4. Center Signature Status Dot / Aperture Core (Recording Red or Ceramic White)
+      // 4. Center Signature Status Dot / Aperture Core
       const coreRadius = Math.max(2.6, size * (0.055 + smAmp * 0.035));
       ctx.fillStyle =
         st === "listening" || st === "wake_word_detected" || st === "error" || p.notificationPulse
           ? red
           : st === "disabled"
-            ? "rgba(255,255,255,0.22)"
-            : "#F5F5F7";
+            ? rgbaFromHex(inkHex, 0.22)
+            : inkHex;
       ctx.beginPath();
       ctx.arc(cx, cy, coreRadius, 0, Math.PI * 2);
       ctx.fill();
@@ -261,8 +265,8 @@ export const AIVoiceOrb: React.FC<OrbProps> = ({
       if (pulseDecay > 0.03) {
         const prog = 1 - pulseDecay;
         ctx.strokeStyle = p.notificationPulse || st === "wake_word_detected"
-          ? `rgba(215, 25, 33, ${(pulseDecay * 0.85).toFixed(2)})`
-          : `rgba(245, 245, 247, ${(pulseDecay * 0.7).toFixed(2)})`;
+          ? rgbaFromHex(red, Number((pulseDecay * 0.85).toFixed(2)))
+          : rgbaFromHex(inkHex, Number((pulseDecay * 0.7).toFixed(2)));
         ctx.lineWidth = 1.6;
         ctx.beginPath();
         ctx.arc(cx, cy, R * (1.12 + prog * 0.25), 0, Math.PI * 2);
@@ -282,10 +286,13 @@ export const AIVoiceOrb: React.FC<OrbProps> = ({
     const onVisibility = () => {
       if (!document.hidden) kick();
     };
+    const themeObs = new MutationObserver(() => kick());
+    themeObs.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
     document.addEventListener("visibilitychange", onVisibility);
     kick();
     return () => {
       disposed = true;
+      themeObs.disconnect();
       document.removeEventListener("visibilitychange", onVisibility);
       if (rafId) window.cancelAnimationFrame(rafId);
     };

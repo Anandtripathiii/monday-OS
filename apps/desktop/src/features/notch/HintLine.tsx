@@ -20,7 +20,7 @@ export const HintLine: React.FC<HintLineProps> = ({ shortcutAgent }) => {
         fontSize: 15,
         fontWeight: 500,
         lineHeight: "20px",
-        color: "#8B8D94",
+        color: "var(--notch-text-muted)",
         whiteSpace: "nowrap",
         userSelect: "none",
       }}

@@ -256,7 +256,7 @@ function createWorkspaceWindow() {
     titleBarStyle: "hidden",
     title: "MONDAY",
     icon: path.join(__dirname, "..", "assets", "icon.png"),
-    backgroundColor: "#0F1012",
+    backgroundColor: "#0B0909",
     ...(process.platform === "win32" ? { backgroundMaterial: "acrylic" } : {}),
     webPreferences: {
       preload: path.join(__dirname, "preload.cjs"),

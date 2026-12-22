@@ -95,7 +95,7 @@ export const InsightsView: React.FC<{ insights: any; onRefresh: () => void }> = 
             <div style={{ fontSize: 12.5, color: "var(--text-secondary)", marginTop: 4 }}>
               {sessions} of {threshold} sessions completed ({pct}%)
             </div>
-            <div style={{ width: 240, height: 6, borderRadius: 99, background: "rgba(255,255,255,0.12)", marginTop: 10, overflow: "hidden" }}>
+            <div style={{ width: 240, height: 6, borderRadius: 99, background: "var(--track-muted)", marginTop: 10, overflow: "hidden" }}>
               <div style={{ width: `${pct}%`, height: "100%", background: "var(--accent)" }} />
             </div>
           </div>
@@ -331,7 +331,7 @@ export const DictationSettingsView: React.FC<{
                     </button>
                   ))}
                 </div>
-                <div style={{ padding: "8px 10px", borderRadius: 10, background: "rgba(245,158,11,0.10)", fontSize: 12 }}>
+                <div style={{ padding: "8px 10px", borderRadius: 10, background: "var(--accent-soft)", fontSize: 12 }}>
                   &ldquo;{bubbleSample(cur)}&rdquo;
                 </div>
               </div>
@@ -466,7 +466,7 @@ export const AgentSettingsView: React.FC<{
               >
                 <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
                   <div
-                    className="amber-ring-icon"
+                    className="coral-ring-icon"
                     style={{ width: 32, height: 32, display: "flex", alignItems: "center", justifyContent: "center", fontSize: 12, fontWeight: 700 }}
                   >
                     {v.avatar_initials}

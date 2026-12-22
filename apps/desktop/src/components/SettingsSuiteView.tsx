@@ -412,9 +412,27 @@ export const SettingsSuiteView: React.FC<Props> = ({
             <div style={{ fontSize: 14, fontWeight: 600 }}>Theme Mode (With Mini Previews)</div>
             <div className="grid-3">
               {[
-                { id: "dark", title: "Dark (Default)", bg: "#0F1012", panel: "#17191D", text: "#F4F5F7" },
-                { id: "light", title: "Light", bg: "#F5F5F2", panel: "#FFFFFF", text: "#111214" },
-                { id: "auto", title: "Auto (System)", bg: "linear-gradient(135deg, #0F1012 50%, #F5F5F2 50%)", panel: "#17191D", text: "#F4F5F7" },
+                {
+                  id: "dark",
+                  title: "Dark (Default)",
+                  bg: "var(--preview-dark-bg)",
+                  panel: "var(--preview-dark-panel)",
+                  text: "var(--text)",
+                },
+                {
+                  id: "light",
+                  title: "Light",
+                  bg: "var(--preview-light-bg)",
+                  panel: "var(--preview-light-panel)",
+                  text: "var(--text)",
+                },
+                {
+                  id: "auto",
+                  title: "Auto (System)",
+                  bg: "linear-gradient(135deg, var(--preview-dark-bg) 50%, var(--preview-light-bg) 50%)",
+                  panel: "var(--preview-dark-panel)",
+                  text: "var(--text)",
+                },
               ].map((th) => {
                 const active = (prefs?.theme || "dark") === th.id;
                 return (
@@ -432,7 +450,7 @@ export const SettingsSuiteView: React.FC<Props> = ({
                     }}
                   >
                     <div style={{ height: 54, borderRadius: 8, background: th.bg, border: "1px solid var(--border)", padding: 8, display: "flex", gap: 6, alignItems: "center" }}>
-                      <div style={{ width: 10, height: 10, borderRadius: "50%", border: "2px solid #F59E0B" }} />
+                      <div style={{ width: 10, height: 10, borderRadius: "50%", border: "2px solid var(--accent)" }} />
                       <div style={{ flex: 1, height: 10, borderRadius: 4, background: th.panel }} />
                     </div>
                     <div style={{ fontSize: 13, fontWeight: 600, color: active ? "var(--accent)" : "var(--text)" }}>{th.title}</div>
@@ -579,7 +597,7 @@ export const SettingsSuiteView: React.FC<Props> = ({
 
             {confirmDelete && (
               <div className="sub-tile" data-delete-prompt="true" style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-                <span style={{ fontSize: 12.5, color: "#FCA5A5" }}>
+                <span style={{ fontSize: 12.5, color: "var(--danger-text)" }}>
                   Type <strong>DELETE</strong> below to remove all local chats, history, settings, and tokens for this account.
                 </span>
                 <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>

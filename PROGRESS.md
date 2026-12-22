@@ -269,16 +269,17 @@ Decisions log:
 - Error 7 (`yt-dlp` fallback): Will use optional `yt-dlp` (`Unlicense`) metadata resolution / YouTube Data API when key present and document in `docs/third-party-licences.md`.
 
 ### Checklist
-- [x] Walkthrough baseline (`test_video2_walkthrough.cjs --phase=before`) at 100%, 125%, 150% scaling (`docs/proof/errors2/before/scale-{100,125,150}/`: 2/17 passed, 15 failed reproducing all reported symptoms).
-- [~] Error 1 — Sidebar layout margin/flex push (`64px` collapsed / `240px` expanded), header hamburger inside sidebar only, `400ms` pointer-leave + `blur` collapse (awaiting after-walkthrough proof).
-- [~] Error 2 — Apps page 19 local brand logos, exact factual Part 4 descriptions (`Grok Bot`, `Canvas`, `Ara`, etc.), Google `Allow access`, one primary control + `...` overflow menu per row.
-- [~] Error 3 — Plain setup dialogs (zero `adapter`/`saved entry`/`MCP` jargon), real CLI `Check installation` / `Check sign-in` / `Log in` / `Run a test task` / `Stop`, inline Composio 3-step & Done/Cancel buttons.
-- [x] Error 4 — Calendar verification & remove any leftover Google client errors.
-- [x] Error 5 — Borderless translucent `16px` notch typing input (`spellcheck=false`, left-fade scroll) & inline Solution buttons (`Search web` / `Cancel`).
+- [x] Walkthrough baseline (`test_video2_walkthrough.cjs --phase=before`) at 100%, 125%, 150% scaling (`docs/proof/errors2/before/scale-{100,125,150}/`: `2/17` passed, `15` failed reproducing all reported symptoms).
+- [x] Error 1 — Sidebar layout margin/flex push (`64px` collapsed / `240px` expanded), header hamburger inside sidebar only, `400ms` pointer-leave + `blur` collapse — verified in `test_video2_walkthrough.cjs --phase=after` at `100%` (`23/23`), `125%` (`18/18`), `150%` (`18/18`).
+- [x] Error 2 — Apps page 19 local brand logos (styled fallback tiles for `Ara` & `Cue` only), exact factual Part 4 descriptions (`Grok Bot`, `Canvas`, `Ara`, etc.), Google `Allow access`, one primary control + `...` overflow menu per row — verified at 100%/125%/150%.
+- [x] Error 3 — Plain setup dialogs (zero `adapter`/`saved entry`/`MCP` jargon), real CLI `Check installation` / `Check sign-in` / `Log in` / `Run a test task` / `Stop`, inline Composio 3-step & Done/Cancel buttons, `canonical_google_app_id` import fix — verified at 100%/125%/150% and pytest.
+- [x] Error 4 — Calendar verification (create/move/delete `"MONDAY test"` roundtrip) & zero leftover Google client env errors.
+- [x] Error 5 — Borderless translucent `16px` notch typing input (`spellcheck=false`, `autocomplete="off"`, left-fade scroll) & inline Solution buttons (`Search web` / `Cancel`).
 - [x] Error 6 — Multi-step command splitting (`app.navigate` in-app navigation first), pre-app-search check & concise single-option prompt (`Say yes or no.`), wrapped cards.
 - [x] Error 7 — Clean media query & direct YouTube/Spotify playback (`yt-dlp` Unlicense metadata lookup / Data API / fallback) + `docs/third-party-licences.md`.
 - [x] Error 8 — Remove leftover `Left Side Handle Surface` and old capsule references cleanly.
-- [x] Error 9 — Clean Dashboard buttons (`Dictation`, `Agent`, `Wake Word`, `Quick History`), accurate Orb state wording, and concise Recent Activity card.
-- [ ] Theme — Coral Black (`#0B0909`) & Coral Red (`#FF5A4F`) tokens everywhere, shared `components/ui/`, `/#/design`, contrast & lint checks.
+- [x] Error 9 — Clean Dashboard buttons (`Dictation`, `Agent`, `Wake Word: Off`, `Quick History`), accurate Orb state wording, and concise Recent Activity card.
+- [x] Theme — Coral Black (`#0B0909`) & Coral Red (`#FF5A4F`) tokens everywhere (`design/tokens.css`, `design/theme.ts`), shared `components/ui/` primitives, `/#/design` storybook, recolored icons (`icon.png`/`icon.ico`), `0` hard-coded color violations (`scripts/lint_colors.py`), WCAG contrast audit (`36/36` pairs passing in `docs/proof/theme/contrast_report.json`), Dark/Light/Auto + Storybook captures, and color stability check.
+- [x] Verification suites — `npm run build:ui` (0 errors), `scripts/lint_colors.py` (`0` violations), `scripts/check_contrast.py` (`36/36` passed), `pytest tests/unit/ tests/e2e/ -q` (`38 passed`), `test_video2_walkthrough.cjs --phase=after` (`23/23` @ 100%, `18/18` @ 125%, `18/18` @ 150%).
 
 

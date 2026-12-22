@@ -8,6 +8,7 @@
   "scripts": {
     "dev:ui": "vite --port 5173",
     "check": "tsc --noEmit",
+    "lint:colors": "python ../../scripts/lint_colors.py",
     "build:ui": "tsc && vite build",
     "start": "electron .",
     "pack:dir": "npm run build:ui && electron-builder --win dir",

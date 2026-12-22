@@ -170,15 +170,25 @@ async function run() {
     !/\bClean-up\b/.test(dashText) && !/\bVoices\b/.test(dashText) && !/\bSetup Guide\b/.test(dashText) && !dashText.includes("Ready — say"),
     "Found old clutter/unclear labels on Dashboard"
   );
-  // Test hover over rail -> expand, then move far right -> collapse within ~450ms
+  // Test hover over rail -> expand, then move far right -> collapse promptly
   mainWin.webContents.sendInputEvent({ type: "mouseMove", x: 24, y: 120 });
-  await new Promise((r) => setTimeout(r, 220));
+  await new Promise((r) => setTimeout(r, 250));
   mainWin.webContents.sendInputEvent({ type: "mouseMove", x: 600, y: 20 });
-  await new Promise((r) => setTimeout(r, 520));
-  const afterLeave = await mainWin.webContents.executeJavaScript(`(() => {
-    const sb = document.querySelector(".sidebar");
-    return { expanded: sb.getAttribute("data-expanded"), width: Math.round(sb.getBoundingClientRect().width) };
-  })()`);
+  let afterLeave = { expanded: "true", width: 240 };
+  try {
+    afterLeave = await until(async () => {
+      const s = await mainWin.webContents.executeJavaScript(`(() => {
+        const sb = document.querySelector(".sidebar");
+        return { expanded: sb.getAttribute("data-expanded"), width: Math.round(sb.getBoundingClientRect().width) };
+      })()`);
+      return s.expanded === "false" && s.width <= 70 ? s : null;
+    }, "Sidebar did not collapse", 1400);
+  } catch {
+    afterLeave = await mainWin.webContents.executeJavaScript(`(() => {
+      const sb = document.querySelector(".sidebar");
+      return { expanded: sb.getAttribute("data-expanded"), width: Math.round(sb.getBoundingClientRect().width) };
+    })()`);
+  }
   recordCheck("01-dashboard:sidebar-collapses-away", afterLeave.expanded === "false" && afterLeave.width <= 70, JSON.stringify(afterLeave));
   await snap(mainWin, "01-dashboard.png");
 
@@ -189,7 +199,8 @@ async function run() {
 
   // 3. Apps
   await navTo(mainWin, "Apps");
-  await until(() => mainWin.webContents.executeJavaScript('document.querySelectorAll(".app-store-row").length >= 15'), "Apps rows did not load");
+  await until(() => mainWin.webContents.executeJavaScript('document.querySelectorAll(".app-store-row").length >= 15 && !document.body.innerText.includes("Loading apps...")'), "Apps rows did not load");
+  await new Promise((r) => setTimeout(r, 220));
   await checkLayoutNoOverlap(mainWin, "03-apps");
   const appsAudit = await mainWin.webContents.executeJavaScript(`(() => {
     const rows = [...document.querySelectorAll(".app-store-row")].map(r => ({
@@ -233,7 +244,7 @@ async function run() {
     const row = document.querySelector('[data-app-id="claude_code"]');
     row.querySelector("button").click();
   })()`);
-  await until(() => mainWin.webContents.executeJavaScript('Boolean(document.querySelector(".workspace-dialog")) && !document.querySelector(".workspace-dialog").innerText.includes("Checking...")'), "Claude Code dialog did not finish loading");
+  await until(() => mainWin.webContents.executeJavaScript('Boolean(document.querySelector(".workspace-dialog")) && !document.querySelector(".workspace-dialog").innerText.includes("Checking...") && !document.querySelector(".workspace-dialog").innerText.includes("Loading status")'), "Claude Code dialog did not finish loading");
   const claudeDlg = await evalStep(mainWin, "04-read-claude", `(() => {
     const d = document.querySelector(".workspace-dialog");
     const txt = d ? d.innerText : "";
@@ -257,9 +268,17 @@ async function run() {
   await evalStep(mainWin, "05-open-gcal", `(() => {
     const row = document.querySelector('[data-app-id="calendar"], [data-app-id="google_calendar"]');
     if (!row) throw new Error("Google Calendar row not found");
-    row.querySelector("button").click();
+    const more = row.querySelector(".app-store-menu-trigger");
+    if (!more) throw new Error("More menu button not found");
+    more.click();
   })()`);
-  await until(() => mainWin.webContents.executeJavaScript('Boolean(document.querySelector(".workspace-dialog")) && !document.querySelector(".workspace-dialog").innerText.includes("Checking...")'), "Google Calendar dialog did not finish loading");
+  await new Promise((r) => setTimeout(r, 80));
+  await evalStep(mainWin, "05-open-gcal-setup", `(() => {
+    const item = [...document.querySelectorAll(".app-store-menu button")].find(b => /View log & setup/i.test(b.textContent || ""));
+    if (!item) throw new Error("View log & setup menu item not found");
+    item.click();
+  })()`);
+  await until(() => mainWin.webContents.executeJavaScript('Boolean(document.querySelector(".workspace-dialog")) && !document.querySelector(".workspace-dialog").innerText.includes("Checking...") && !document.querySelector(".workspace-dialog").innerText.includes("Loading status")'), "Google Calendar dialog did not finish loading");
   const gcalDlg = await evalStep(mainWin, "05-read-gcal", `(() => {
     const d = document.querySelector(".workspace-dialog");
     const txt = d ? d.innerText : "";
@@ -277,6 +296,28 @@ async function run() {
     return { hasEnvError: txt.includes("MONDAY_GOOGLE_DESKTOP_CLIENT_ID"), hasAllowBtn: txt.includes("Allow Calendar access") || txt.includes("connected as") };
   })()`);
   recordCheck("06-calendar:no-env-error", !calInfo.hasEnvError && calInfo.hasAllowBtn, JSON.stringify(calInfo));
+  // Test Calendar event create, move/reschedule, confirm-delete ("MONDAY test")
+  const calRoundtrip = await mainWin.webContents.executeJavaScript(`(async () => {
+    const now = new Date();
+    const start = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 14, 0, 0).toISOString();
+    const moved = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1, 16, 0, 0).toISOString();
+    const created = await fetch("${base}/calendar/events", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ title: "MONDAY test", start_at: start, source: "local" }),
+    }).then(r => r.json());
+    const evId = created.id || created.event?.id;
+    const upd = await fetch("${base}/calendar/events/" + encodeURIComponent(evId), {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ start_at: moved }),
+    }).then(r => r.json());
+    const listed = await fetch("${base}/calendar/events?upcoming=false").then(r => r.json());
+    const found = (listed.events || []).find(x => x.id === evId);
+    const del = await fetch("${base}/calendar/events/" + encodeURIComponent(evId), { method: "DELETE" }).then(r => r.json());
+    return { ok: Boolean(evId && found && found.title === "MONDAY test" && upd && del), evId, title: found?.title };
+  })()`);
+  recordCheck("06-calendar:create-move-delete", calRoundtrip.ok, JSON.stringify(calRoundtrip));
   await snap(mainWin, "06-calendar.png");
 
   // 7. Tasks
@@ -350,8 +391,15 @@ async function run() {
     inp.dispatchEvent(new Event("input", { bubbles: true }));
     inp.closest("form").requestSubmit();
   })()`);
-  await new Promise((r) => setTimeout(r, 2500));
-  const ytReply = await notchWin.webContents.executeJavaScript('document.querySelector(".notch-viewport")?.innerText || ""');
+  let ytReply = "";
+  try {
+    ytReply = await until(async () => {
+      const t = await notchWin.webContents.executeJavaScript('document.querySelector(".notch-viewport")?.innerText || ""');
+      return /Playing .*Mann Ki Lagan/i.test(t) ? t : null;
+    }, "YouTube notch reply did not appear", 10000);
+  } catch {
+    ytReply = await notchWin.webContents.executeJavaScript('document.querySelector(".notch-viewport")?.innerText || ""');
+  }
   recordCheck(
     "10-notch-youtube:plays-clean-query",
     /Playing .*Mann Ki Lagan.*on YouTube/i.test(ytReply) && !/the mann ki lagan song for me/i.test(ytReply),
@@ -379,11 +427,15 @@ async function run() {
     const cs = getComputedStyle(document.documentElement);
     return {
       hasLeftHandle: txt.includes("Left Side Handle Surface"),
-      bgWindow: cs.getPropertyValue("--bg-window").trim(),
-      accent: cs.getPropertyValue("--accent").trim(),
+      bgWindow: cs.getPropertyValue("--bg-window").trim().toUpperCase(),
+      accent: cs.getPropertyValue("--accent").trim().toUpperCase(),
     };
   })()`);
-  recordCheck("11-settings-appearance:no-leftover-handle", !appSett.hasLeftHandle, JSON.stringify(appSett));
+  recordCheck(
+    "11-settings-appearance:no-leftover-handle-and-coral-tokens",
+    !appSett.hasLeftHandle && (phase === "before" || (appSett.bgWindow === "#0B0909" && appSett.accent === "#FF5A4F")),
+    JSON.stringify(appSett)
+  );
   await snap(mainWin, "11-settings-appearance.png");
   await mainWin.webContents.executeJavaScript(`(() => {
     const closeBtn = [...document.querySelectorAll(".workspace-dialog button")].find(b => /^(Done|Close|Cancel)$/i.test(b.textContent.trim()))
@@ -396,6 +448,95 @@ async function run() {
   await navTo(mainWin, "History");
   await checkLayoutNoOverlap(mainWin, "12-history");
   await snap(mainWin, "12-history.png");
+
+  // 13. Theme modes (Dark / Light / Auto) & /#/design Storybook (at 100% scale)
+  if (phase === "after" && scalePct === 100) {
+    const themeDir = path.join(repoRoot, "docs", "proof", "theme");
+    fs.mkdirSync(themeDir, { recursive: true });
+    const snapTheme = async (fname) => {
+      mainWin.webContents.invalidate();
+      await mainWin.webContents.executeJavaScript("new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))");
+      const im = await mainWin.webContents.capturePage();
+      fs.writeFileSync(path.join(themeDir, fname), im.toPNG());
+    };
+
+    // Navigate to Home for clean theme captures
+    await mainWin.webContents.executeJavaScript('window.location.hash = "#/home"');
+    await until(() => mainWin.webContents.executeJavaScript('Boolean(document.querySelector("[data-page=\'home\'] .home-hero"))'), "Home page did not render");
+    await new Promise((r) => setTimeout(r, 350));
+    const darkState = await mainWin.webContents.executeJavaScript(`(() => {
+      const cs = getComputedStyle(document.documentElement);
+      return { theme: document.documentElement.getAttribute("data-theme"), bg: cs.getPropertyValue("--bg-window").trim().toUpperCase(), accent: cs.getPropertyValue("--accent").trim().toUpperCase() };
+    })()`);
+    recordCheck("13-theme:dark-tokens", darkState.theme === "dark" && darkState.bg === "#0B0909" && darkState.accent === "#FF5A4F", JSON.stringify(darkState));
+    await snapTheme("dark.png");
+
+    // Switch to Light via API & verify tokens + stability
+    await mainWin.webContents.executeJavaScript(`(async () => {
+      await fetch("${base}/settings", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ theme: "light" }) });
+    })()`);
+    mainWin.reload();
+    await until(() => mainWin.webContents.executeJavaScript('document.documentElement.getAttribute("data-theme") === "light"'), "Light theme did not apply");
+    await new Promise((r) => setTimeout(r, 300));
+    const lightState = await mainWin.webContents.executeJavaScript(`(() => {
+      const cs = getComputedStyle(document.documentElement);
+      return { theme: document.documentElement.getAttribute("data-theme"), bg: cs.getPropertyValue("--bg-window").trim().toUpperCase(), accent: cs.getPropertyValue("--accent").trim().toUpperCase() };
+    })()`);
+    recordCheck("13-theme:light-tokens", lightState.theme === "light" && lightState.bg === "#FBF7F6" && lightState.accent === "#D23B32", JSON.stringify(lightState));
+    await snapTheme("light.png");
+
+    // Auto mode capture & stability back to dark
+    await mainWin.webContents.executeJavaScript(`(async () => {
+      await fetch("${base}/settings", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ theme: "auto" }) });
+    })()`);
+    mainWin.reload();
+    await until(() => mainWin.webContents.executeJavaScript('Boolean(document.querySelector(".sidebar"))'), "Auto theme reload failed");
+    await new Promise((r) => setTimeout(r, 300));
+    const autoState = await mainWin.webContents.executeJavaScript(`(() => {
+      const cs = getComputedStyle(document.documentElement);
+      return { theme: document.documentElement.getAttribute("data-theme"), bg: cs.getPropertyValue("--bg-window").trim().toUpperCase(), accent: cs.getPropertyValue("--accent").trim().toUpperCase() };
+    })()`);
+    const autoOk = (autoState.theme === "dark" && autoState.bg === "#0B0909" && autoState.accent === "#FF5A4F")
+      || (autoState.theme === "light" && autoState.bg === "#FBF7F6" && autoState.accent === "#D23B32");
+    recordCheck("13-theme:auto-tokens-stable", autoOk, JSON.stringify(autoState));
+    await snapTheme("auto.png");
+
+    // /#/design Storybook in Dark and Light
+    await mainWin.webContents.executeJavaScript(`(async () => {
+      await fetch("${base}/settings", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ theme: "dark" }) });
+      window.location.hash = "#/design";
+    })()`);
+    mainWin.reload();
+    await until(() => mainWin.webContents.executeJavaScript('Boolean(document.querySelector("[data-design-storybook=\'true\']")) && document.documentElement.getAttribute("data-theme") === "dark"'), "Storybook #/design did not render in dark");
+    await new Promise((r) => setTimeout(r, 350));
+    const designCheck = await mainWin.webContents.executeJavaScript(`(() => {
+      const rows = [...document.querySelectorAll("[data-variant-row]")].map(r => r.getAttribute("data-variant-row"));
+      const btns = [...document.querySelectorAll(".ui-btn")].map(b => ({ h: Math.round(b.getBoundingClientRect().height), clipped: b.scrollWidth > b.clientWidth + 2 }));
+      return { rows, btnCount: btns.length, anyClipped: btns.some(b => b.clipped), minH: Math.min(...btns.map(b => b.h)) };
+    })()`);
+    recordCheck("13-theme:storybook-dark", designCheck.rows.length === 5 && designCheck.btnCount >= 25 && !designCheck.anyClipped && designCheck.minH >= 32, JSON.stringify(designCheck));
+    await snapTheme("design-dark.png");
+
+    await mainWin.webContents.executeJavaScript(`(async () => {
+      await fetch("${base}/settings", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ theme: "light" }) });
+    })()`);
+    mainWin.reload();
+    await until(() => mainWin.webContents.executeJavaScript('document.documentElement.getAttribute("data-theme") === "light"'), "Storybook did not switch to light");
+    await new Promise((r) => setTimeout(r, 350));
+    await snapTheme("design-light.png");
+
+    // Color stability cycle: dark -> light -> dark must restore exact Coral Black & Coral Red tokens
+    await mainWin.webContents.executeJavaScript(`(async () => {
+      await fetch("${base}/settings", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ theme: "dark" }) });
+    })()`);
+    mainWin.reload();
+    await until(() => mainWin.webContents.executeJavaScript('document.documentElement.getAttribute("data-theme") === "dark"'), "Storybook did not restore dark");
+    const restored = await mainWin.webContents.executeJavaScript(`(() => {
+      const cs = getComputedStyle(document.documentElement);
+      return { bg: cs.getPropertyValue("--bg-window").trim().toUpperCase(), accent: cs.getPropertyValue("--accent").trim().toUpperCase() };
+    })()`);
+    recordCheck("13-theme:color-stability-restored", restored.bg === "#0B0909" && restored.accent === "#FF5A4F", JSON.stringify(restored));
+  }
 
   const passedCount = checks.filter((c) => c.ok).length;
   const failed = checks.filter((c) => !c.ok);

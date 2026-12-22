@@ -124,7 +124,7 @@ export const OnboardingModal: React.FC<Props> = ({ onComplete, shortcutTestKeys 
       style={{
         position: "fixed",
         inset: 0,
-        background: "rgba(10, 11, 14, 0.78)",
+        background: "var(--scrim)",
         backdropFilter: "blur(14px)",
         display: "flex",
         alignItems: "center",
@@ -138,7 +138,7 @@ export const OnboardingModal: React.FC<Props> = ({ onComplete, shortcutTestKeys 
         <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
             <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-              <span className="amber-ring-icon" style={{ width: 12, height: 12, display: "inline-block" }} />
+              <span className="coral-ring-icon" style={{ width: 12, height: 12, display: "inline-block" }} />
               <span className="mono" style={{ fontSize: 11.5, color: "var(--accent)", fontWeight: 600 }}>
                 SETUP · STEP {step} OF 12
               </span>
@@ -159,7 +159,7 @@ export const OnboardingModal: React.FC<Props> = ({ onComplete, shortcutTestKeys 
               </button>
             </div>
           </div>
-          <div style={{ height: 4, borderRadius: 99, background: "rgba(255,255,255,0.08)", overflow: "hidden" }}>
+          <div style={{ height: 4, borderRadius: 99, background: "var(--track-muted)", overflow: "hidden" }}>
             <div
               style={{
                 height: "100%",
@@ -175,7 +175,7 @@ export const OnboardingModal: React.FC<Props> = ({ onComplete, shortcutTestKeys 
         {step === 1 && (
           <div style={{ display: "flex", flexDirection: "column", alignItems: "center", textAlign: "center", gap: 14, padding: "14px 6px" }}>
             <div
-              className="amber-ring-icon"
+              className="coral-ring-icon"
               style={{
                 width: 68,
                 height: 68,

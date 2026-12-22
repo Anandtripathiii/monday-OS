@@ -41,7 +41,7 @@ export const FadeText: React.FC<FadeTextProps> = ({
       role="status"
       aria-live="polite"
       style={{
-        color: urgent ? "#FCA5A5" : "#E6E6E9",
+        color: urgent ? "var(--danger-text)" : "var(--notch-text)",
       }}
     >
       {words.map((word, index) => (
@@ -50,7 +50,7 @@ export const FadeText: React.FC<FadeTextProps> = ({
           className="notch-fade-word"
           style={{
             animationDelay: reducedMotion ? "0ms" : `${Math.min(index, 24) * 48}ms`,
-            color: urgent ? "#FCA5A5" : undefined,
+            color: urgent ? "var(--danger-text)" : undefined,
           }}
         >
           {word}{" "}

@@ -13,9 +13,9 @@
   80% { transform: translateX(2px); }
 }
 @keyframes notchWordFade {
-  0% { opacity: 0; transform: translateY(5px); filter: blur(5px); color: #FFFFFF; }
-  16%, 56% { opacity: 1; transform: translateY(0); filter: blur(0); color: #FFFFFF; }
-  100% { opacity: 1; transform: translateY(0); filter: blur(0); color: #9A9CA3; }
+  0% { opacity: 0; transform: translateY(5px); filter: blur(5px); color: var(--notch-text); }
+  16%, 56% { opacity: 1; transform: translateY(0); filter: blur(0); color: var(--notch-text); }
+  100% { opacity: 1; transform: translateY(0); filter: blur(0); color: var(--notch-text-muted); }
 }
 
 .notch-row-1 .notch-orb {
@@ -55,8 +55,8 @@
   border: 0;
   outline: none;
   box-shadow: none;
-  color: #FFFFFF;
-  caret-color: var(--accent, #F59E0B);
+  color: var(--notch-text);
+  caret-color: var(--accent);
   font-size: 16px;
   font-weight: 500;
   line-height: 22px;
@@ -64,8 +64,8 @@
   padding: 0 10px;
 }
 .notch-type-input {
-  -webkit-mask-image: linear-gradient(to right, transparent 0%, #000000 22px, #000000 100%);
-  mask-image: linear-gradient(to right, transparent 0%, #000000 22px, #000000 100%);
+  -webkit-mask-image: linear-gradient(to right, transparent 0%, var(--notch-mask) 22px, var(--notch-mask) 100%);
+  mask-image: linear-gradient(to right, transparent 0%, var(--notch-mask) 22px, var(--notch-mask) 100%);
 }
 .notch-type-input:focus,
 .notch-type-input:focus-visible {
@@ -74,7 +74,7 @@
   box-shadow: none;
 }
 .notch-edit-input {
-  background: rgba(255, 255, 255, 0.08);
+  background: var(--notch-surface-hover);
   border-radius: 8px;
   padding: 5px 10px;
   text-align: left;
@@ -82,14 +82,14 @@
 }
 .notch-type-input::placeholder,
 .notch-edit-input::placeholder {
-  color: #6B6D75;
+  color: var(--notch-text-faint);
 }
 
 .notch-status-line {
   font-size: 14px;
   font-weight: 500;
   line-height: 20px;
-  color: #8B8D94;
+  color: var(--notch-text-muted);
   text-align: center;
   white-space: nowrap;
   overflow: hidden;
@@ -111,8 +111,8 @@
   justify-content: flex-end;
   white-space: nowrap;
   overflow: hidden;
-  -webkit-mask-image: linear-gradient(to right, transparent 0%, #000000 28px);
-  mask-image: linear-gradient(to right, transparent 0%, #000000 28px);
+  -webkit-mask-image: linear-gradient(to right, transparent 0%, var(--notch-mask) 28px);
+  mask-image: linear-gradient(to right, transparent 0%, var(--notch-mask) 28px);
 }
 .notch-fade-text.is-multi-line {
   display: -webkit-box;
@@ -124,12 +124,12 @@
 .notch-fade-word {
   display: inline-block;
   white-space: pre-wrap;
-  color: #9A9CA3;
+  color: var(--notch-text-muted);
   animation: notchWordFade 2.1s ease-out both;
 }
 .notch-fade-text[data-reduced="true"] .notch-fade-word {
   animation: none !important;
-  color: #E6E6E9;
+  color: var(--notch-text);
 }
 
 .notch-actions {
@@ -143,7 +143,7 @@
   background: transparent;
   border: 0;
   padding: 2px 6px;
-  color: #E6E6E9;
+  color: var(--notch-text);
   font-size: 13px;
   font-weight: 500;
   cursor: pointer;
@@ -151,8 +151,8 @@
   transition: color 120ms ease, background-color 120ms ease;
 }
 .notch-actions button:hover:not(:disabled) {
-  color: #FFFFFF;
-  background: rgba(255, 255, 255, 0.10);
+  color: var(--notch-text);
+  background: var(--notch-surface-hover);
 }
 .notch-actions button:disabled {
   opacity: 0.45;
@@ -172,8 +172,8 @@
   height: 3px;
   transform: translateX(-50%);
   border-radius: 999px;
-  background: var(--accent, #f59e0b);
-  box-shadow: 0 0 10px rgba(245, 158, 11, 0.85);
+  background: var(--accent);
+  box-shadow: 0 0 10px var(--notch-glow);
   pointer-events: none;
   animation: notchBumpPulse 2.4s ease-in-out infinite;
 }

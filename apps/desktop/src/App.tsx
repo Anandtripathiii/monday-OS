@@ -53,6 +53,7 @@ import { TopNotch } from "./features/notch/TopNotch";
 import { OnboardingModal } from "./components/OnboardingModal";
 import { CompactAssistant } from "./components/CompactAssistant";
 import { AnimatedHeading, ToggleSwitch } from "./components/GlassUI";
+import { DesignStorybook } from "./design/DesignStorybook";
 import { AiTuningPanel, CalendarView, DashboardView, ExpensesView, TasksAndRemindersView } from "./components/PersonalSuiteViews";
 import { SidePanel } from "./components/SidePanel";
 import {
@@ -1393,6 +1394,13 @@ export default function App() {
                   </div>
                 </div>
               </div>
+            )}
+
+            {tab === "design" && (
+              <DesignStorybook
+                currentTheme={settings.theme || "dark"}
+                onChangeTheme={(theme) => void patchAndApply({ theme })}
+              />
             )}
 
             {tab === "settings" && (

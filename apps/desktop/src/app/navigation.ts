@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 
 const routes = ["home", "insights", "history", "dictation", "agent", "apps", "dashboard",
-  "calendar", "tasks", "expenses", "notifications", "notes", "settings"] as const;
+  "calendar", "tasks", "expenses", "notifications", "notes", "settings", "design"] as const;
 
 export type NavTab = typeof routes[number];
 

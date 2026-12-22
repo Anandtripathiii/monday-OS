@@ -53,7 +53,7 @@ export const RealAudioWaveform: React.FC<{
         const bg =
           accentColor ||
           (mode === "speaking"
-            ? "#60A5FA"
+            ? "var(--accent-chart-soft)"
             : mode === "listening"
               ? "var(--accent)"
               : mode === "thinking"

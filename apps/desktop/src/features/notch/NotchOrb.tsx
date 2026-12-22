@@ -26,10 +26,10 @@ export const NotchOrb: React.FC<NotchOrbProps> = ({
       : 1;
   const ringStroke =
     state === "error"
-      ? "#EF4444"
+      ? "var(--danger)"
       : state === "listening" || state === "replying" || state === "confirming"
-        ? "#F59E0B"
-        : "#F4F5F7";
+        ? "var(--accent)"
+        : "var(--notch-text)";
 
   return (
     <span
@@ -60,7 +60,7 @@ export const NotchOrb: React.FC<NotchOrbProps> = ({
           cx="12"
           cy="12"
           r="9.25"
-          stroke="rgba(255,255,255,0.22)"
+          stroke="var(--notch-ring-idle)"
           strokeWidth="1.6"
         />
         <path
@@ -71,7 +71,7 @@ export const NotchOrb: React.FC<NotchOrbProps> = ({
         />
         <path
           d="M12 21.25 A 9.25 9.25 0 0 1 3.4 15.4"
-          stroke="rgba(244,245,247,0.55)"
+          stroke="var(--notch-ring-sub)"
           strokeWidth="1.6"
           strokeLinecap="round"
         />

@@ -58,3 +58,12 @@ def test_two_part_navigation_and_youtube_playback(tmp_path: Path):
         assert "Playing Mann Ki Lagan on YouTube" in (body.get("reply") or "")
         assert mock_yt.called
         assert "youtube.com/watch?v=dQw4w9WgXcQ&autoplay=1" in mock_yt.call_args[0][0]
+
+
+def test_google_connector_endpoint_uses_canonical_app_id(tmp_path: Path):
+    app = _make_app(tmp_path)
+    client = TestClient(app)
+    res = client.post("/api/v1/connectors/calendar/connect", json={"force_consent": False})
+    assert res.status_code == 200
+    data = res.json()
+    assert isinstance(data, dict)

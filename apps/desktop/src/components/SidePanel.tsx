@@ -128,8 +128,8 @@ export const SidePanel: React.FC<Props> = ({ activeConversationId, onSelectConve
 
   const panelSurfaceStyle: React.CSSProperties =
     handleStyle === "solid"
-      ? { background: "#14161A", backdropFilter: "none" }
-      : { background: "rgba(18, 20, 24, 0.86)", backdropFilter: "blur(18px)" };
+      ? { background: "var(--sidepanel-solid)", backdropFilter: "none" }
+      : { background: "var(--sidepanel-glass)", backdropFilter: "blur(var(--glass-blur))" };
 
   if (!expanded) {
     return (
@@ -146,7 +146,7 @@ export const SidePanel: React.FC<Props> = ({ activeConversationId, onSelectConve
           height: 96,
           margin: "2px 0 0 2px",
           borderRadius: "0 12px 12px 0",
-          border: "1px solid rgba(255,255,255,0.18)",
+          border: "1px solid var(--border-strong)",
           borderLeft: "none",
           display: "flex",
           flexDirection: "column",
@@ -154,7 +154,7 @@ export const SidePanel: React.FC<Props> = ({ activeConversationId, onSelectConve
           justifyContent: "center",
           gap: 6,
           cursor: "pointer",
-          color: "#F59E0B",
+          color: "var(--accent)",
           ...panelSurfaceStyle,
         }}
       >
@@ -163,7 +163,7 @@ export const SidePanel: React.FC<Props> = ({ activeConversationId, onSelectConve
             width: 4,
             height: 28,
             borderRadius: 99,
-            background: "repeating-linear-gradient(to bottom, #F59E0B 0 3px, transparent 3px 6px)",
+            background: "repeating-linear-gradient(to bottom, var(--accent) 0 3px, transparent 3px 6px)",
           }}
         />
         <ChevronRight size={12} />
@@ -206,18 +206,18 @@ export const SidePanel: React.FC<Props> = ({ activeConversationId, onSelectConve
           width: "100%",
           height: "100%",
           borderRadius: 14,
-          border: "1px solid rgba(255,255,255,0.14)",
+          border: "1px solid var(--border-strong)",
           padding: 12,
           display: "flex",
           flexDirection: "column",
           gap: 10,
-          color: "#F4F5F7",
+          color: "var(--text)",
           ...panelSurfaceStyle,
         }}
       >
         <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 6 }}>
           <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-            <span className="amber-ring-icon" style={{ width: 12, height: 12, display: "inline-block" }} />
+            <span className="coral-ring-icon" style={{ width: 12, height: 12, display: "inline-block" }} />
             <span style={{ fontSize: 13, fontWeight: 600 }}>History</span>
             {loadError && <button className="btn" role="alert" title={loadError} onClick={loadConversations}>Reload history</button>}
           </div>
@@ -241,7 +241,7 @@ export const SidePanel: React.FC<Props> = ({ activeConversationId, onSelectConve
         </div>
 
         <div style={{ position: "relative" }}>
-          <Search size={13} style={{ position: "absolute", left: 10, top: 10, color: "#707582" }} />
+          <Search size={13} style={{ position: "absolute", left: 10, top: 10, color: "var(--text-faint)" }} />
           <input
             ref={searchRef}
             aria-label="Search conversations"
@@ -249,7 +249,7 @@ export const SidePanel: React.FC<Props> = ({ activeConversationId, onSelectConve
             value={search}
             onChange={(e) => { setSearch(e.target.value); setSelectedIdx(0); }}
             placeholder="Search tasks & chats..."
-            style={{ paddingLeft: 30, fontSize: 12.5, background: "rgba(255,255,255,0.05)" }}
+            style={{ paddingLeft: 30, fontSize: 12.5, background: "var(--bg-raised)" }}
           />
         </div>
 
@@ -268,7 +268,7 @@ export const SidePanel: React.FC<Props> = ({ activeConversationId, onSelectConve
                 Workspace
               </button>
             </div>
-            <div style={{ fontSize: 12.5, fontWeight: 600, color: "#F59E0B" }}>{activeConv.title}</div>
+            <div style={{ fontSize: 12.5, fontWeight: 600, color: "var(--accent-text)" }}>{activeConv.title}</div>
             <div style={{ flex: 1, overflowY: "auto", display: "flex", flexDirection: "column", gap: 6 }}>
               {(activeConv.messages || []).map((m: any) => (
                 <div
@@ -276,12 +276,12 @@ export const SidePanel: React.FC<Props> = ({ activeConversationId, onSelectConve
                   style={{
                     padding: "7px 9px",
                     borderRadius: 10,
-                    background: m.role === "user" ? "rgba(245,158,11,0.14)" : "rgba(255,255,255,0.05)",
+                    background: m.role === "user" ? "var(--accent-soft)" : "var(--bg-raised)",
                     fontSize: 12,
                     lineHeight: 1.4,
                   }}
                 >
-                  <div style={{ fontSize: 10, color: "#A4A8B3", marginBottom: 2 }}>
+                  <div style={{ fontSize: 10, color: "var(--text-muted)", marginBottom: 2 }}>
                     {m.role === "user" ? "You" : "MONDAY"}
                   </div>
                   {m.content}
@@ -306,7 +306,7 @@ export const SidePanel: React.FC<Props> = ({ activeConversationId, onSelectConve
             {(["Today", "Yesterday", "Earlier"] as const).map((grp) =>
               grouped[grp].length > 0 ? (
                 <div key={grp}>
-                  <div style={{ fontSize: 11, fontWeight: 600, color: "#707582", marginBottom: 5 }}>{grp}</div>
+                  <div style={{ fontSize: 11, fontWeight: 600, color: "var(--text-faint)", marginBottom: 5 }}>{grp}</div>
                   <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
                     {grouped[grp].map((c) => {
                       const idx = filtered.indexOf(c);
@@ -324,16 +324,16 @@ export const SidePanel: React.FC<Props> = ({ activeConversationId, onSelectConve
                             textAlign: "left",
                             padding: "8px 10px",
                             borderRadius: 10,
-                            border: isSel ? "1px solid #F59E0B" : "1px solid rgba(255,255,255,0.08)",
-                            background: isSel ? "rgba(245,158,11,0.12)" : "rgba(255,255,255,0.03)",
-                            color: "#F4F5F7",
+                            border: isSel ? "1px solid var(--accent)" : "1px solid var(--border)",
+                            background: isSel ? "var(--accent-soft)" : "var(--bg-surface)",
+                            color: "var(--text)",
                             cursor: "pointer",
                           }}
                         >
                           <div style={{ fontSize: 12.5, fontWeight: 500, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
                             {c.title || "Untitled Chat"}
                           </div>
-                          <div style={{ fontSize: 11, color: "#A4A8B3", marginTop: 2 }}>
+                          <div style={{ fontSize: 11, color: "var(--text-muted)", marginTop: 2 }}>
                             {(c.messages || []).length} messages
                           </div>
                         </button>
@@ -344,7 +344,7 @@ export const SidePanel: React.FC<Props> = ({ activeConversationId, onSelectConve
               ) : null
             )}
             {filtered.length === 0 && (
-              <div style={{ fontSize: 12, color: "#707582", textAlign: "center", marginTop: 24 }}>
+              <div style={{ fontSize: 12, color: "var(--text-faint)", textAlign: "center", marginTop: 24 }}>
                 No conversations match yet.
               </div>
             )}

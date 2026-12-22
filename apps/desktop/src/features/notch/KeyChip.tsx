@@ -12,15 +12,15 @@ export const KeyChip: React.FC<KeyChipProps> = ({ label }) => {
         display: "inline-flex",
         alignItems: "center",
         justifyContent: "center",
-        background: "#2A2B30",
-        color: "#E6E6E9",
+        background: "var(--notch-chip-bg)",
+        color: "var(--notch-text)",
         borderRadius: 8,
         fontSize: 12,
         lineHeight: "16px",
         fontWeight: 500,
         padding: "2px 8px",
         fontFamily: "inherit",
-        border: "1px solid rgba(255, 255, 255, 0.08)",
+        border: "1px solid var(--notch-border)",
         letterSpacing: "0.01em",
       }}
     >

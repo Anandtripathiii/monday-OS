@@ -161,7 +161,7 @@ export const NotchShell: React.FC<NotchShellProps> = ({
         <path
           ref={pathRef}
           className="notch-svg-path"
-          fill="#000000"
+          fill="var(--notch)"
           style={{
             pointerEvents: state === "bump" ? "none" : "auto",
             cursor: state === "idle" ? "pointer" : "default",

@@ -156,9 +156,9 @@ export const GoogleSignInSetup: React.FC<GoogleSignInSetupProps> = ({ onStatusCh
       </form>
 
       {saveMsg && <div className="badge badge-accent">{saveMsg}</div>}
-      {status?.error && <div style={{ fontSize: 12, color: "#FCA5A5" }}>{status.error}</div>}
+      {status?.error && <div style={{ fontSize: 12, color: "var(--danger-text)" }}>{status.error}</div>}
       {status?.signed_in && status.profile && (
-        <div style={{ fontSize: 12, color: "var(--success, #22C55E)", display: "flex", alignItems: "center", gap: 6 }}>
+        <div style={{ fontSize: 12, color: "var(--success)", display: "flex", alignItems: "center", gap: 6 }}>
           <ShieldCheck size={14} /> Verified profile: {status.profile.name} ({status.profile.email})
         </div>
       )}
@@ -171,7 +171,7 @@ export const GoogleSignInSetup: React.FC<GoogleSignInSetupProps> = ({ onStatusCh
         >
           <div style={{ fontWeight: 600, color: "var(--text-secondary)", marginBottom: 2 }}>Live Redacted Flow Log</div>
           {status.logs.map((entry, idx) => (
-            <div key={`${entry.ts}:${idx}`} style={{ color: entry.level === "error" ? "#FCA5A5" : "var(--text-secondary)" }}>
+            <div key={`${entry.ts}:${idx}`} style={{ color: entry.level === "error" ? "var(--danger-text)" : "var(--text-secondary)" }}>
               [{entry.ts.slice(11, 19)}] {entry.level.toUpperCase()}: {entry.message}
             </div>
           ))}

@@ -489,7 +489,7 @@ export const TopNotch: React.FC<TopNotchProps> = ({
         <div className="notch-row-1" style={{ display: "flex", alignItems: "center", justifyContent: "space-between", minHeight: 24 }}>
           <NotchOrb state={state} level={orbLevel} reducedMotion={reducedMotion} size={22} />
           {state === "confirming" && (
-            <span className="notch-countdown mono" style={{ fontSize: 11, color: "#8B8D94" }}>
+            <span className="notch-countdown mono" style={{ fontSize: 11, color: "var(--notch-text-muted)" }}>
               {confirmSecondsLeft}s
             </span>
           )}
