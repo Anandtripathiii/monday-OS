@@ -12,6 +12,7 @@ from typing import Any
 
 from rapidfuzz import fuzz, process
 
+from app.core.browser_open import safe_open_browser
 from app.tools.registry import ExecutionContext, ToolDefinition
 
 
@@ -427,9 +428,8 @@ async def universal_app_control(params: dict[str, Any], ctx: ExecutionContext) -
                 break
 
     if not matches and app_query.lower() in COMMON_URLS:
-        import webbrowser
         url = COMMON_URLS[app_query.lower()]
-        webbrowser.open(url)
+        safe_open_browser(url)
         await ctx.progress(2, 2, f"Opened {app_query.title()} in browser")
         return {"status": "done", "app": app_query.title(), "url": url}
 

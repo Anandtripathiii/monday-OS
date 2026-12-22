@@ -13,6 +13,7 @@ from typing import Any
 
 from rapidfuzz import fuzz
 
+from app.core.browser_open import safe_open_browser
 from app.tools.registry import ExecutionContext, ToolDefinition
 
 
@@ -200,7 +201,7 @@ async def _launch_entry(entry: dict[str, Any], url: str | None = None) -> dict[s
         subprocess.Popen(["explorer.exe", f"shell:AppsFolder\\{aid}"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         if url:
             await asyncio.sleep(0.45)
-            webbrowser.open(url)
+            safe_open_browser(url)
         return {"launched": True, "method": "appsfolder", "target": aid}
 
     if os.path.exists(aid):
@@ -210,7 +211,7 @@ async def _launch_entry(entry: dict[str, Any], url: str | None = None) -> dict[s
             os.startfile(aid)  # type: ignore[attr-defined]
             if url:
                 await asyncio.sleep(0.45)
-                webbrowser.open(url)
+                safe_open_browser(url)
         return {"launched": True, "method": "direct_file", "target": aid}
 
     if aid.lower().endswith(".exe") and "\\" not in aid and "/" not in aid:
@@ -603,7 +604,7 @@ async def universal_control_handler(params: dict[str, Any], ctx: ExecutionContex
         }
 
     if action == "open_url" and url:
-        webbrowser.open(url)
+        safe_open_browser(url)
         return {"status": "done", "url": url, "app": "Browser"}
 
     if action == "open_exact" and params.get("app_id"):
@@ -630,12 +631,12 @@ async def universal_control_handler(params: dict[str, Any], ctx: ExecutionContex
         clean_slug = _normalize_app_query(app_name)
         if "." in app_name and " " not in app_name:
             target_url = app_name if app_name.startswith("http") else f"https://{app_name}"
-            webbrowser.open(target_url)
+            safe_open_browser(target_url)
             return {"status": "done", "url": target_url, "app": app_name}
         web_slug = clean_slug or app_name.lower().strip()
         domain_map = {"claude": "https://claude.ai", "chatgpt": "https://chatgpt.com", "gemini": "https://gemini.google.com", "perplexity": "https://www.perplexity.ai", "youtube": "https://www.youtube.com", "gmail": "https://mail.google.com", "github": "https://github.com", "whatsapp": "https://web.whatsapp.com", "netflix": "https://www.netflix.com", "spotify": "https://open.spotify.com"}
         if web_slug in domain_map:
-            webbrowser.open(domain_map[web_slug])
+            safe_open_browser(domain_map[web_slug])
             return {"status": "done", "url": domain_map[web_slug], "app": web_slug.title()}
 
         return {

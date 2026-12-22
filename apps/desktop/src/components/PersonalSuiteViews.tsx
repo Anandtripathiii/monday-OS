@@ -948,7 +948,7 @@ export const AiTuningPanel: React.FC<{ tuning: any; onReload: () => Promise<void
     <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
       <div className="card">
         <AnimatedHeading
-          title="Human AI Q&A Tuning & LoRA Adapter"
+          title="Human AI Q&A Tuning & LoRA Fine-Tuning"
           subtitle="Teach MONDAY how you like questions answered, generate synthetic Q&A pairs, or fine-tune local Qwen2.5 LoRA weights."
           right={
             <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>

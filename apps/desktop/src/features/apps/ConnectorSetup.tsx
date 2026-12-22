@@ -1,7 +1,7 @@
-import driveLogo from "./marks/drive.png";
 import { useEffect, useState } from "react";
 import { mondayApi } from "../../services/api";
 import { Dialog } from "../../components/ui/Dialog";
+import driveLogo from "./marks/drive.png";
 
 export function ConnectorSetup({
   id,
@@ -16,9 +16,14 @@ export function ConnectorSetup({
 }) {
   const [detail, setDetail] = useState<any>(null);
   const [busy, setBusy] = useState(false);
+  const [cliRunning, setCliRunning] = useState(false);
   const [statusMsg, setStatusMsg] = useState("");
+  const [cliOutput, setCliOutput] = useState("");
   const [clientId, setClientId] = useState("");
   const [clientSecret, setClientSecret] = useState("");
+  const [googleClientId, setGoogleClientId] = useState("");
+  const [googleClientSecret, setGoogleClientSecret] = useState("");
+  const [composioKey, setComposioKey] = useState("");
   const [baseUrl, setBaseUrl] = useState("");
   const [apiKey, setApiKey] = useState("");
   const [vaultPath, setVaultPath] = useState("");
@@ -32,7 +37,7 @@ export function ConnectorSetup({
       if (d.base_url && !baseUrl) setBaseUrl(String(d.base_url));
       if (d.vault_path && !vaultPath) setVaultPath(String(d.vault_path));
     } catch (err) {
-      setStatusMsg(err instanceof Error ? err.message : "Could not load connector details.");
+      setStatusMsg(err instanceof Error ? err.message : "Could not load app connection details.");
     }
   };
 
@@ -46,7 +51,7 @@ export function ConnectorSetup({
     const t = window.setInterval(async () => {
       if (Date.now() > pollUntil) {
         setPollUntil(0);
-        setStatusMsg("Sign-in timed out. Click Test after completing browser consent.");
+        setStatusMsg("Sign-in timed out. Click Test after finishing in your browser.");
         return;
       }
       try {
@@ -96,11 +101,48 @@ export function ConnectorSetup({
       setClientSecret("");
       setApiKey("");
       const tested = await mondayApi.testConnector(id);
-      setStatusMsg(tested.message || (tested.ok ? "Test passed." : "Test did not pass."));
+      setStatusMsg(tested.message || (tested.ok ? "Connection verified." : "Connection test did not pass."));
       await loadDetail();
       onUpdated?.();
     } catch (err) {
       setStatusMsg(err instanceof Error ? err.message : "Failed to save configuration.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleSaveGoogleClient = async () => {
+    if (!googleClientId.trim()) return;
+    setBusy(true);
+    setStatusMsg("");
+    try {
+      await mondayApi.saveGoogleSignInConfig({
+        client_id: googleClientId.trim(),
+        client_secret: googleClientSecret.trim() || undefined,
+      });
+      setGoogleClientSecret("");
+      setStatusMsg("Google Desktop Client ID saved. Now click Allow access.");
+      await loadDetail();
+      onUpdated?.();
+    } catch (err) {
+      setStatusMsg(err instanceof Error ? err.message : "Failed to save Google client settings.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleSaveComposioKey = async () => {
+    if (!composioKey.trim()) return;
+    setBusy(true);
+    setStatusMsg("");
+    try {
+      await mondayApi.saveComposioConfig({ api_key: composioKey.trim() });
+      setComposioKey("");
+      setStatusMsg("Composio API key saved. Click Connect to authorize in your browser.");
+      await loadDetail();
+      onUpdated?.();
+    } catch (err) {
+      setStatusMsg(err instanceof Error ? err.message : "Failed to save Composio API key.");
     } finally {
       setBusy(false);
     }
@@ -131,7 +173,7 @@ export function ConnectorSetup({
       });
       if (res.started || res.ok) {
         setPollUntil(Date.now() + 120_000);
-        setStatusMsg(res.command ? `Finish login in terminal (${res.command})...` : "Finish consent in your browser...");
+        setStatusMsg(res.command ? `Finish login in terminal (${res.command})...` : "Finish approval in your browser...");
       } else {
         setStatusMsg(res.error || "Could not start connection.");
       }
@@ -147,13 +189,14 @@ export function ConnectorSetup({
       <div className="support-stack">
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
           <span className={`badge ${detail?.connected ? "badge-accent" : ""}`}>
-            {detail?.status_label || "Checking..."}
+            {detail?.status_label || "Loading status..."}
           </span>
           {detail?.connected && (
             <button
               className="btn btn-danger"
               disabled={busy}
               onClick={async () => {
+                if (!window.confirm(`Disconnect ${name} and remove access?`)) return;
                 setBusy(true);
                 await mondayApi.disconnectConnector(id);
                 await loadDetail();
@@ -167,32 +210,40 @@ export function ConnectorSetup({
           )}
         </div>
 
-        {/* Google Apps Direct Incremental Consent */}
+        {/* Google Apps Direct Incremental Consent (no Composio screen) */}
         {route === "direct_google" && (
           <>
             <p style={{ margin: 0, fontSize: 13, color: "var(--text-secondary)" }}>
-              Uses your saved MONDAY Desktop Google OAuth client and signed-in Google account with incremental scope consent.
+              Uses your Google account to grant {name} access with incremental permissions.
             </p>
+            {!detail?.has_oauth_client && (
+              <div className="sub-tile" style={{ display: "grid", gap: 8 }}>
+                <div style={{ fontSize: 12.5, color: "var(--text-secondary)" }}>
+                  Paste your Google Cloud Desktop OAuth Client ID once to enable one-click Allow access across Gmail, Calendar, Drive, Docs, and Tasks:
+                </div>
+                <div className="grid-2">
+                  <input className="input mono" placeholder="Google Desktop Client ID (.apps.googleusercontent.com)" value={googleClientId} onChange={(e) => setGoogleClientId(e.target.value)} />
+                  <input className="input mono" type="password" placeholder="Client Secret (optional for PKCE)" value={googleClientSecret} onChange={(e) => setGoogleClientSecret(e.target.value)} />
+                </div>
+                <div>
+                  <button className="btn" disabled={busy || !googleClientId.trim()} onClick={() => void handleSaveGoogleClient()}>
+                    Save Google Client ID
+                  </button>
+                </div>
+              </div>
+            )}
             <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
               <button
                 className="btn btn-primary"
                 disabled={busy || !detail?.has_oauth_client}
                 onClick={() => void handleConnect()}
-                title={id === "drive" ? "Connect to Google Drive" : undefined}
+                title={id === "drive" ? "Allow Google Drive access" : undefined}
               >
-                {id === "drive" ? (
-                  <>
-                    <img src={driveLogo} alt="" width={18} height={18} />
-                    {detail?.state === "reconnect_needed" ? "Reconnect Google Drive" : "Allow Google Drive access"}
-                  </>
-                ) : detail?.state === "reconnect_needed" ? (
-                  `Reconnect ${name}`
-                ) : (
-                  `Allow ${name} access`
-                )}
+                {id === "drive" && <img src={driveLogo} alt="" width={18} height={18} />}
+                {detail?.state === "reconnect_needed" ? `Reconnect ${name}` : "Allow access"}
               </button>
               <button className="btn" disabled={busy} onClick={() => void handleTest()}>
-                Test connection
+                Test
               </button>
               {detail?.console_url && (
                 <button className="btn" onClick={() => (window as any).mondayDesktop?.openExternal?.(detail.console_url)}>
@@ -200,11 +251,6 @@ export function ConnectorSetup({
                 </button>
               )}
             </div>
-            {!detail?.has_oauth_client && (
-              <div style={{ fontSize: 12.5, color: "var(--warning)" }}>
-                Save your Google Desktop Client ID once under Settings &gt; Advanced.
-              </div>
-            )}
           </>
         )}
 
@@ -227,7 +273,7 @@ export function ConnectorSetup({
             <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
               <button className="btn" disabled={busy || !clientId.trim()} onClick={() => void handleSaveAndTest()}>Save ID</button>
               <button className="btn btn-primary" disabled={busy || !(clientId.trim() || detail?.client_id)} onClick={() => void handleConnect("microsoft")}>
-                Sign in with Microsoft
+                Connect
               </button>
               {detail?.has_composio_key && (
                 <button className="btn" disabled={busy} onClick={() => void handleConnect("composio")}>
@@ -239,90 +285,200 @@ export function ConnectorSetup({
           </>
         )}
 
-        {/* Composio OR Direct PKCE (Slack, Spotify, Notion, Linear, Jira, X, Canvas) */}
+        {/* Managed (Composio) OR Direct PKCE (Slack, Spotify, Notion, Linear, Jira, X, Canvas) */}
         {(route === "composio_or_direct_pkce" || route === "direct_pkce") && (
           <>
-            {Array.isArray(detail?.steps) && (
-              <ol style={{ margin: 0, paddingLeft: 18, fontSize: 12.5, color: "var(--text-secondary)" }}>
-                {detail.steps.map((s: string) => <li key={s}>{s}</li>)}
-              </ol>
-            )}
             {route === "composio_or_direct_pkce" && (
-              <div className="sub-tile" style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
-                <span style={{ fontSize: 12.5 }}>
-                  {detail?.has_composio_key
-                    ? "Managed route ready (Composio key configured)."
-                    : "Save your Composio API key in Settings > Advanced > Connectors for one-click managed OAuth."}
-                </span>
-                {detail?.has_composio_key && (
-                  <button className="btn btn-primary" disabled={busy} onClick={() => void handleConnect("composio")}>
-                    Connect with Composio
-                  </button>
+              <div className="sub-tile" style={{ display: "grid", gap: 10 }}>
+                {!detail?.has_composio_key ? (
+                  <>
+                    <div style={{ fontSize: 13, fontWeight: 600 }}>Quick Managed Setup (Composio)</div>
+                    <ol style={{ margin: 0, paddingLeft: 18, fontSize: 12.5, color: "var(--text-secondary)" }}>
+                      <li>Open the Composio dashboard (<code className="mono">app.composio.dev</code>) and sign in.</li>
+                      <li>Create or copy your API Key under Settings &gt; API Keys.</li>
+                      <li>Paste the key below, save it, then click Connect to sign in cleanly in your browser.</li>
+                    </ol>
+                    <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+                      <input
+                        className="input mono"
+                        type="password"
+                        style={{ flex: 1, minWidth: 220 }}
+                        placeholder="Paste Composio API key..."
+                        value={composioKey}
+                        onChange={(e) => setComposioKey(e.target.value)}
+                      />
+                      <button className="btn btn-primary" disabled={busy || !composioKey.trim()} onClick={() => void handleSaveComposioKey()}>
+                        Save Key
+                      </button>
+                    </div>
+                  </>
+                ) : (
+                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+                    <span style={{ fontSize: 12.5 }}>Ready for one-click browser sign-in via Composio.</span>
+                    <div style={{ display: "flex", gap: 8 }}>
+                      <button className="btn btn-primary" disabled={busy} onClick={() => void handleConnect("composio")}>
+                        Connect
+                      </button>
+                      <button className="btn" disabled={busy} onClick={() => void handleTest()}>
+                        Test
+                      </button>
+                    </div>
+                  </div>
                 )}
               </div>
             )}
-            <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
-              <code className="mono" style={{ fontSize: 12 }}>Redirect URI: {detail?.redirect_uri || "http://127.0.0.1/callback"}</code>
-              <button className="btn" onClick={() => void handleCopy(detail?.redirect_uri || "http://127.0.0.1/callback")}>Copy URI</button>
-              {detail?.create_url && (
-                <button className="btn" onClick={() => (window as any).mondayDesktop?.openExternal?.(detail.create_url)}>Developer Console</button>
-              )}
-            </div>
-            {id === "canvas" && (
-              <label style={{ fontSize: 12.5 }}>
-                Canvas Base URL
-                <input className="input" value={baseUrl} onChange={(e) => setBaseUrl(e.target.value)} placeholder="https://canvas.instructure.com" />
-              </label>
-            )}
-            <div className="grid-2">
-              <label style={{ fontSize: 12.5 }}>
-                Direct OAuth Client ID
-                <input className="input mono" value={clientId} onChange={(e) => setClientId(e.target.value)} placeholder="OAuth Client ID" />
-              </label>
-              <label style={{ fontSize: 12.5 }}>
-                Client Secret / Token (saved in Credential Manager)
-                <input className="input mono" type="password" value={clientSecret} onChange={(e) => setClientSecret(e.target.value)} placeholder="Secret" />
-              </label>
-            </div>
-            <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-              <button className="btn" disabled={busy} onClick={() => void handleSaveAndTest()}>Save Config</button>
-              <button className="btn btn-primary" disabled={busy || !clientId.trim()} onClick={() => void handleConnect("direct")}>Connect Direct PKCE</button>
-              <button className="btn" disabled={busy} onClick={() => void handleTest()}>Test</button>
-            </div>
+
+            <details open={route === "direct_pkce"}>
+              <summary>{route === "composio_or_direct_pkce" ? "Or connect with your own Developer OAuth App" : `${name} OAuth Setup`}</summary>
+              <div style={{ display: "grid", gap: 10, marginTop: 10 }}>
+                {Array.isArray(detail?.steps) && (
+                  <ol style={{ margin: 0, paddingLeft: 18, fontSize: 12.5, color: "var(--text-secondary)" }}>
+                    {detail.steps.map((s: string) => <li key={s}>{s}</li>)}
+                  </ol>
+                )}
+                <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
+                  <code className="mono" style={{ fontSize: 12 }}>Redirect URI: {detail?.redirect_uri || "http://127.0.0.1/callback"}</code>
+                  <button className="btn" onClick={() => void handleCopy(detail?.redirect_uri || "http://127.0.0.1/callback")}>Copy URI</button>
+                  {detail?.create_url && (
+                    <button className="btn" onClick={() => (window as any).mondayDesktop?.openExternal?.(detail.create_url)}>Developer Console</button>
+                  )}
+                </div>
+                {id === "canvas" && (
+                  <label style={{ fontSize: 12.5 }}>
+                    Canvas Base URL
+                    <input className="input" value={baseUrl} onChange={(e) => setBaseUrl(e.target.value)} placeholder="https://canvas.instructure.com" />
+                  </label>
+                )}
+                <div className="grid-2">
+                  <label style={{ fontSize: 12.5 }}>
+                    Client ID
+                    <input className="input mono" value={clientId} onChange={(e) => setClientId(e.target.value)} placeholder="OAuth Client ID" />
+                  </label>
+                  <label style={{ fontSize: 12.5 }}>
+                    Client Secret / Token (Credential Manager)
+                    <input className="input mono" type="password" value={clientSecret} onChange={(e) => setClientSecret(e.target.value)} placeholder="Secret or token" />
+                  </label>
+                </div>
+                <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+                  <button className="btn" disabled={busy} onClick={() => void handleSaveAndTest()}>Save Config</button>
+                  <button className="btn btn-primary" disabled={busy || !clientId.trim()} onClick={() => void handleConnect("direct")}>Connect Direct</button>
+                  <button className="btn" disabled={busy} onClick={() => void handleTest()}>Test</button>
+                </div>
+              </div>
+            </details>
           </>
         )}
 
-        {/* API Key Providers (Grok, Manus, Circleback, Cue, Ara) */}
+        {/* API Key Providers (Grok Bot, Manus, Circleback, Cue, Ara) */}
         {route === "api_key" && (
           <>
             {detail?.create_url && (
               <div>
                 <button className="btn" onClick={() => (window as any).mondayDesktop?.openExternal?.(detail.create_url)}>
-                  Create {name} API key
+                  Get {name} API key
                 </button>
               </div>
             )}
             <label style={{ fontSize: 12.5 }}>
               Paste your {name} API key (stored in Windows Credential Manager)
-              <input className="input mono" type="password" value={apiKey} onChange={(e) => setApiKey(e.target.value)} placeholder={detail?.has_key ? "Key already stored (paste new key to replace)" : "sk-..."} />
+              <input className="input mono" type="password" value={apiKey} onChange={(e) => setApiKey(e.target.value)} placeholder={detail?.has_key ? "Key stored (paste new key to replace)" : "sk-..."} />
             </label>
             <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
               <button className="btn btn-primary" disabled={busy || !apiKey.trim()} onClick={() => void handleSaveAndTest()}>Save &amp; Test</button>
-              <button className="btn" disabled={busy} onClick={() => void handleTest()}>Test existing key</button>
+              <button className="btn" disabled={busy} onClick={() => void handleTest()}>Test</button>
             </div>
           </>
         )}
 
-        {/* CLI (Claude Code & Codex) */}
+        {/* CLI (Claude Code & Codex): Check installation, Check sign-in, Log in, Run a test task */}
         {route === "cli" && (
           <>
             <div style={{ fontSize: 13, color: "var(--text-secondary)" }}>
-              Detects local CLI binary, checks authentication, launches login terminal, and executes coding tasks with Confirm / Cancel before workspace writes.
+              Verify your local CLI installation, sign-in status, and run a harmless test command. File-editing tasks always ask for confirmation first.
             </div>
+            {(detail?.exe_path || detail?.version) && (
+              <div className="sub-tile" style={{ fontSize: 12 }}>
+                <div><strong>Path:</strong> <span className="mono">{detail.exe_path}</span></div>
+                {detail.version && <div><strong>Version:</strong> <span className="mono">{detail.version}</span></div>}
+              </div>
+            )}
             <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-              <button className="btn" disabled={busy} onClick={() => void handleTest()}>Check install &amp; sign-in</button>
-              <button className="btn btn-primary" disabled={busy || !detail?.installed} onClick={() => void handleConnect()}>Log in in terminal</button>
+              <button
+                className="btn"
+                disabled={busy}
+                onClick={async () => {
+                  setBusy(true);
+                  setStatusMsg("");
+                  try {
+                    const r = await mondayApi.checkCliInstall(id);
+                    setStatusMsg(r.summary || "Checked installation.");
+                    await loadDetail();
+                  } finally {
+                    setBusy(false);
+                  }
+                }}
+              >
+                Check installation
+              </button>
+              <button
+                className="btn"
+                disabled={busy}
+                onClick={async () => {
+                  setBusy(true);
+                  setStatusMsg("");
+                  try {
+                    const r = await mondayApi.checkCliSignin(id);
+                    setStatusMsg(r.summary || "Checked sign-in status.");
+                    await loadDetail();
+                    onUpdated?.();
+                  } finally {
+                    setBusy(false);
+                  }
+                }}
+              >
+                Check sign-in
+              </button>
+              <button
+                className="btn"
+                disabled={busy || !detail?.installed}
+                onClick={() => void handleConnect()}
+              >
+                Log in
+              </button>
+              <button
+                className="btn btn-primary"
+                disabled={busy || cliRunning || !detail?.installed}
+                onClick={async () => {
+                  setCliRunning(true);
+                  setCliOutput("");
+                  setStatusMsg(`Running harmless ${name} test task...`);
+                  try {
+                    const r = await mondayApi.runCliTestTask(id);
+                    setCliOutput(r.output || r.error || "");
+                    setStatusMsg(r.ok ? `${name} test task succeeded — ready to use.` : (r.error || "Test task did not succeed."));
+                    await loadDetail();
+                    onUpdated?.();
+                  } finally {
+                    setCliRunning(false);
+                  }
+                }}
+              >
+                {cliRunning ? "Running test..." : "Run a test task"}
+              </button>
+              {cliRunning && (
+                <button
+                  className="btn btn-danger"
+                  onClick={() => void mondayApi.stopCliTask(id).then(() => { setCliRunning(false); setStatusMsg("Stopped running task."); })}
+                >
+                  Stop
+                </button>
+              )}
             </div>
+            {cliOutput && (
+              <div className="sub-tile mono" style={{ fontSize: 12, whiteSpace: "pre-wrap" }}>
+                <strong>Test output:</strong> {cliOutput}
+              </div>
+            )}
           </>
         )}
 
@@ -355,14 +511,17 @@ export function ConnectorSetup({
           <div className="sub-tile" style={{ maxHeight: 140, overflowY: "auto", fontSize: 11.5 }}>
             <div style={{ fontWeight: 600, marginBottom: 4 }}>Live Connection Log</div>
             {detail.logs.slice(-8).map((entry: any, i: number) => (
-              <div key={i} className="mono" style={{ color: entry.level === "error" ? "#FCA5A5" : "var(--text-secondary)" }}>
+              <div key={i} className="mono" style={{ color: entry.level === "error" ? "var(--danger)" : "var(--text-secondary)" }}>
                 [{String(entry.ts || "").slice(11, 19)}] {entry.message}
               </div>
             ))}
           </div>
         )}
 
-        <button className="btn" onClick={onClose}>Done</button>
+        <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
+          <button className="btn" onClick={onClose}>Cancel</button>
+          <button className="btn btn-primary" onClick={onClose}>Done</button>
+        </div>
       </div>
     </Dialog>
   );

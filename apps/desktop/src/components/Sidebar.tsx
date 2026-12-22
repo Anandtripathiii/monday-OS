@@ -29,6 +29,9 @@ export function Sidebar({ tab, name, avatarUrl, unread, onNavigate, onSettings, 
   const [keyboardOpen, setKeyboardOpen] = useState(false);
   const [pinned, setPinned] = useState(() => localStorage.getItem("monday.sidebar.pinned") === "true");
   const hoverTimer = useRef<number>();
+  const asideRef = useRef<HTMLElement>(null);
+  const pinnedRef = useRef(pinned);
+  pinnedRef.current = pinned;
   const expanded = pinned || hovered || keyboardOpen || profileOpen;
 
   function scheduleHover(open: boolean) {
@@ -59,9 +62,7 @@ export function Sidebar({ tab, name, avatarUrl, unread, onNavigate, onSettings, 
   useEffect(() => {
     function toggle(event: KeyboardEvent) {
       if (event.key === "Escape") {
-        setHovered(false);
-        setKeyboardOpen(false);
-        setProfileOpen(false);
+        collapseTransient();
         return;
       }
       if (!event.ctrlKey || event.altKey || event.shiftKey || event.key.toLowerCase() !== "b" || event.repeat) return;
@@ -73,16 +74,29 @@ export function Sidebar({ tab, name, avatarUrl, unread, onNavigate, onSettings, 
       collapseTransient();
     }
     function handleDocumentLeave() {
-      window.clearTimeout(hoverTimer.current);
-      hoverTimer.current = window.setTimeout(() => setHovered(false), 120);
+      if (!pinnedRef.current) scheduleHover(false);
+    }
+    function handlePointerMove(event: MouseEvent) {
+      if (pinnedRef.current) return;
+      const el = asideRef.current;
+      if (!el) return;
+      const rect = el.getBoundingClientRect();
+      if (event.clientX > rect.right + 4) {
+        setHovered((wasHovered) => {
+          if (wasHovered) scheduleHover(false);
+          return wasHovered;
+        });
+      }
     }
     window.addEventListener("keydown", toggle);
     window.addEventListener("blur", handleWindowBlur);
     document.addEventListener("mouseleave", handleDocumentLeave);
+    window.addEventListener("mousemove", handlePointerMove, { passive: true });
     return () => {
       window.removeEventListener("keydown", toggle);
       window.removeEventListener("blur", handleWindowBlur);
       document.removeEventListener("mouseleave", handleDocumentLeave);
+      window.removeEventListener("mousemove", handlePointerMove);
       window.clearTimeout(hoverTimer.current);
     };
   }, []);
@@ -98,15 +112,14 @@ export function Sidebar({ tab, name, avatarUrl, unread, onNavigate, onSettings, 
     action();
   }
   return (
-    <aside className="sidebar" data-expanded={expanded} data-pinned={pinned}
-      onPointerEnter={() => scheduleHover(true)} onPointerLeave={() => scheduleHover(false)}>
-      <button className="rail-toggle nav-btn" title="Pin sidebar (Ctrl+B)" aria-label="Pin sidebar"
-        aria-expanded={expanded} onClick={togglePinned}><Menu size={17} /></button>
+    <aside ref={asideRef} className="sidebar" data-expanded={expanded} data-pinned={pinned}
+      onPointerEnter={() => { if (!pinned) scheduleHover(true); }}
+      onPointerLeave={() => { if (!pinned) scheduleHover(false); }}>
       <div className="brand-header">
-        <span className="brand-text brand-title"><span className="brand-mark" aria-hidden /> MONDAY</span>
-        <button className="btn sidebar-collapse" aria-label={pinned ? "Unpin sidebar" : "Pin sidebar"} title={pinned ? "Unpin sidebar (Ctrl+B)" : "Pin sidebar (Ctrl+B)"}
-          aria-pressed={pinned} onClick={togglePinned}>
-          <Menu size={16} />
+        {expanded && <span className="brand-text brand-title"><span className="brand-mark" aria-hidden /> MONDAY</span>}
+        <button className="nav-btn sidebar-collapse" aria-label={pinned ? "Unpin sidebar" : "Pin sidebar"} title={pinned ? "Unpin sidebar (Ctrl+B)" : "Pin sidebar (Ctrl+B)"}
+          aria-expanded={expanded} aria-pressed={pinned} onClick={togglePinned}>
+          <Menu size={17} />
         </button>
       </div>
       <nav aria-label="Workspace" className="sidebar-nav">
@@ -114,7 +127,7 @@ export function Sidebar({ tab, name, avatarUrl, unread, onNavigate, onSettings, 
           <div className="sidebar-group" key={group[0].id} data-group={index}>
             {group.map(({ id, name: label, icon: Icon }) => (
               <button key={id} className={`nav-btn ${tab === id ? "active" : ""}`}
-                aria-current={tab === id ? "page" : undefined} title={label} onClick={() => onNavigate(id)}>
+                aria-current={tab === id ? "page" : undefined} title={label} onClick={() => select(() => onNavigate(id))}>
                 <Icon size={17} />
                 <span className="nav-label">{label}</span>
                 {id === "notifications" && unread > 0 && <span className="sidebar-count">{unread}</span>}

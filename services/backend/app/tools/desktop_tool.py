@@ -12,6 +12,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
+from app.core.browser_open import safe_open_browser
 from app.tools.registry import ExecutionContext, ToolDefinition
 
 
@@ -57,13 +58,13 @@ async def launch_app_or_url(params: dict[str, Any], ctx: ExecutionContext) -> di
 
     if site == "youtube" and search_query:
         url = f"https://www.youtube.com/results?search_query={urllib.parse.quote_plus(search_query)}"
-        webbrowser.open(url)
+        safe_open_browser(url)
         await ctx.progress(1, 1, f"Opened YouTube search for '{search_query}'")
         return {"launched": url, "label": f"YouTube search: {search_query}", "kind": "url"}
 
     if site == "google" and search_query:
         url = f"https://www.google.com/search?q={urllib.parse.quote_plus(search_query)}"
-        webbrowser.open(url)
+        safe_open_browser(url)
         await ctx.progress(1, 1, f"Opened Google search for '{search_query}'")
         return {"launched": url, "label": f"Google search: {search_query}", "kind": "url"}
 
@@ -73,7 +74,7 @@ async def launch_app_or_url(params: dict[str, Any], ctx: ExecutionContext) -> di
     label = entry["label"] if entry else raw_target
 
     if target.startswith("http://") or target.startswith("https://"):
-        webbrowser.open(target)
+        safe_open_browser(target)
         await ctx.progress(1, 1, f"Opened {label}")
         return {"launched": target, "label": label, "kind": "url"}
 

@@ -1979,6 +1979,18 @@ def create_app(custom_settings: Settings | None = None) -> FastAPI:
     def disconnect_app_connector(app_id: str) -> dict[str, Any]:
         return connector_hub.disconnect_connector(app_id)
 
+    @app.post("/api/v1/connectors/{app_id}/cli/check-install")
+    def check_cli_install_connector(app_id: str) -> dict[str, Any]:
+        return connector_hub.check_cli_installation(app_id.strip().lower())
+
+    @app.post("/api/v1/connectors/{app_id}/cli/check-signin")
+    def check_cli_signin_connector(app_id: str) -> dict[str, Any]:
+        return connector_hub.check_cli_signin(app_id.strip().lower())
+
+    @app.post("/api/v1/connectors/{app_id}/cli/test-task")
+    async def run_cli_test_task_connector(app_id: str) -> dict[str, Any]:
+        return await connector_hub.run_cli_test_task(app_id.strip().lower())
+
     @app.post("/api/v1/connectors/{app_id}/cli/stop")
     def stop_cli_connector_task(app_id: str) -> dict[str, Any]:
         return connector_hub.stop_cli_prompt(app_id.strip().lower())

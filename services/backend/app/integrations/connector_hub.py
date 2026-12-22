@@ -420,25 +420,105 @@ class ConnectorHubService:
             self._log(app_id, "error", f"Token exchange error: {_redact_text(str(exc))}")
             return False
 
-    def _check_cli(self, app_id: str) -> dict[str, Any]:
+    def check_cli_installation(self, app_id: str) -> dict[str, Any]:
         exe = "claude" if app_id == "claude_code" else "codex"
         bin_path = shutil.which(exe)
         if not bin_path:
-            return {"installed": False, "logged_in": False, "state": "needs_setup", "summary": f"'{exe}' CLI not found on PATH.", "exe_path": ""}
-        args = [bin_path, "auth", "status"] if exe == "claude" else [bin_path, "login", "status"]
+            return {
+                "installed": False,
+                "version": "",
+                "exe_path": "",
+                "summary": f"{exe} CLI is not installed on your PATH.",
+            }
+        version_text = ""
         try:
-            proc = subprocess.run(args, capture_output=True, text=True, timeout=6.0)
+            proc = subprocess.run(
+                [bin_path, "--version"],
+                stdin=subprocess.DEVNULL,
+                capture_output=True,
+                text=True,
+                timeout=5.0,
+            )
+            version_text = (proc.stdout or proc.stderr or "").strip().splitlines()[0] if (proc.stdout or proc.stderr) else ""
+        except Exception as exc:
+            version_text = ""
+            self._log(app_id, "info", f"Version check note: {_redact_text(str(exc))}")
+        summary = f"Installed ({version_text or 'version detected'}) at {bin_path}"
+        self._log(app_id, "ok", summary)
+        return {
+            "installed": True,
+            "version": version_text,
+            "exe_path": bin_path,
+            "summary": summary,
+        }
+
+    def check_cli_signin(self, app_id: str) -> dict[str, Any]:
+        exe = "claude" if app_id == "claude_code" else "codex"
+        inst = self.check_cli_installation(app_id)
+        if not inst["installed"]:
+            return {
+                "installed": False,
+                "logged_in": False,
+                "state": "needs_setup",
+                "summary": inst["summary"],
+                "exe_path": "",
+                "version": "",
+            }
+        bin_path = inst["exe_path"]
+        args = [bin_path, "auth", "status", "--text"] if exe == "claude" else [bin_path, "login", "status"]
+        try:
+            proc = subprocess.run(
+                args,
+                stdin=subprocess.DEVNULL,
+                capture_output=True,
+                text=True,
+                timeout=8.0,
+            )
             out = (proc.stdout or proc.stderr or "").strip()
             low = out.lower()
-            logged_in = proc.returncode == 0 and ("logged in" in low or "authenticated" in low or "active" in low or "not logged" not in low)
-            if "not logged" in low or "unauthenticated" in low or "login required" in low:
+            logged_in = proc.returncode == 0 and (
+                "logged in" in low or "authenticated" in low or "active" in low or "signed in" in low or "not logged" not in low
+            )
+            if "not logged" in low or "unauthenticated" in low or "login required" in low or "logged out" in low:
                 logged_in = False
             if logged_in:
                 self.db.execute("UPDATE app_integrations SET connected = 1, updated_at = ? WHERE id = ?", (utc_now_iso(), app_id))
-                return {"installed": True, "logged_in": True, "state": "connected", "summary": f"{exe} installed and logged in", "exe_path": bin_path, "detail": out[:200]}
-            return {"installed": True, "logged_in": False, "state": "needs_setup", "summary": f"{exe} installed; login required", "exe_path": bin_path, "detail": out[:200]}
+                summary = f"Signed in ({out.splitlines()[0][:100]})" if out else f"{exe} is signed in and ready"
+                self._log(app_id, "ok", summary)
+                return {
+                    "installed": True,
+                    "logged_in": True,
+                    "state": "connected",
+                    "summary": summary,
+                    "exe_path": bin_path,
+                    "version": inst["version"],
+                    "detail": out[:300],
+                }
+            summary = f"{exe} is installed, but not signed in yet. Click Log in."
+            self._log(app_id, "info", summary)
+            return {
+                "installed": True,
+                "logged_in": False,
+                "state": "needs_setup",
+                "summary": summary,
+                "exe_path": bin_path,
+                "version": inst["version"],
+                "detail": out[:300],
+            }
         except Exception as exc:
-            return {"installed": True, "logged_in": False, "state": "needs_setup", "summary": f"Installed at {bin_path}; sign-in unconfirmed ({_redact_text(str(exc))})", "exe_path": bin_path}
+            summary = f"Installed at {bin_path}; sign-in check could not complete ({_redact_text(str(exc))})"
+            self._log(app_id, "error", summary)
+            return {
+                "installed": True,
+                "logged_in": False,
+                "state": "needs_setup",
+                "summary": summary,
+                "exe_path": bin_path,
+                "version": inst["version"],
+            }
+
+    def _check_cli(self, app_id: str) -> dict[str, Any]:
+        return self.check_cli_signin(app_id)
 
     def start_cli_login(self, app_id: str) -> dict[str, Any]:
         exe = "claude" if app_id == "claude_code" else "codex"
@@ -459,19 +539,33 @@ class ConnectorHubService:
         args = [bin_path, "-p", prompt] if exe == "claude" else [bin_path, "exec", prompt]
         await self.event_bus.emit("cli_task_progress", {"app_id": app_id, "status": "running", "line": f"Running {exe} task..."})
         try:
-            proc = await asyncio.create_subprocess_exec(*args, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE)
+            proc = await asyncio.create_subprocess_exec(
+                *args,
+                stdin=asyncio.subprocess.DEVNULL,
+                stdout=asyncio.subprocess.PIPE,
+                stderr=asyncio.subprocess.PIPE,
+            )
             self._cli_procs[app_id] = proc
             stdout_b, stderr_b = await asyncio.wait_for(proc.communicate(), timeout=timeout_sec)
             self._cli_procs.pop(app_id, None)
             out = (stdout_b or b"").decode("utf-8", errors="ignore").strip()
             err = (stderr_b or b"").decode("utf-8", errors="ignore").strip()
-            await self.event_bus.emit("cli_task_progress", {"app_id": app_id, "status": "completed" if proc.returncode == 0 else "error", "line": (out or err)[:200]})
-            return {"ok": proc.returncode == 0, "returncode": proc.returncode, "output": out[:4000], "error": err[:1000]}
+            ok = proc.returncode == 0 and bool(out or not err)
+            if ok:
+                self.db.execute("UPDATE app_integrations SET connected = 1, updated_at = ? WHERE id = ?", (utc_now_iso(), app_id))
+            self._log(app_id, "ok" if ok else "error", (out or err or f"Exit {proc.returncode}")[:200])
+            await self.event_bus.emit("cli_task_progress", {"app_id": app_id, "status": "completed" if ok else "error", "line": (out or err)[:200]})
+            return {"ok": ok, "returncode": proc.returncode, "output": out[:4000], "error": err[:1000]}
         except asyncio.TimeoutError:
             proc = self._cli_procs.pop(app_id, None)
             if proc:
                 proc.kill()
-            return {"ok": False, "error": f"{exe} timed out after {timeout_sec}s."}
+            msg = f"{exe} timed out after {timeout_sec}s."
+            self._log(app_id, "error", msg)
+            return {"ok": False, "error": msg}
+
+    async def run_cli_test_task(self, app_id: str) -> dict[str, Any]:
+        return await self.run_cli_prompt(app_id, "Answer with only the number: what is 2+2?", timeout_sec=35)
 
     def stop_cli_prompt(self, app_id: str) -> dict[str, Any]:
         proc = self._cli_procs.pop(app_id, None)

@@ -13,6 +13,7 @@ import {
   Flag,
   HelpCircle,
   Lock,
+  MoreHorizontal,
   Plus,
   RefreshCw,
   RotateCcw,
@@ -618,12 +619,14 @@ export const AppsHubView: React.FC<{ onOpenCalendar?: () => void; onSupport: (se
   const [cName, setCName] = useState("");
   const [cDesc, setCDesc] = useState("");
   const [setupApp, setSetupApp] = useState<{ id: string; name: string } | null>(null);
+  const [menuOpenId, setMenuOpenId] = useState<string | null>(null);
+  const [rowStatusMsg, setRowStatusMsg] = useState<string>("");
 
   const reload = () => setRetry((value) => value + 1);
 
   useEffect(() => {
     let current = true;
-    setLoadState("loading");
+    if (apps.length === 0) setLoadState("loading");
     mondayApi.listAppsHub(tab).then((result) => {
       if (!current) return;
       if (!Array.isArray(result)) throw new Error("Invalid app catalog response");
@@ -633,11 +636,45 @@ export const AppsHubView: React.FC<{ onOpenCalendar?: () => void; onSupport: (se
       if (!current) return;
       const message = error instanceof Error ? error.message : "The app catalog request failed.";
       setLoadError(message);
-      setLoadState("error");
+      if (apps.length === 0) setLoadState("error");
       logRendererError("Apps", message);
     });
     return () => { current = false; };
   }, [tab, retry]);
+
+  useEffect(() => {
+    if (!menuOpenId) return;
+    const onWinClick = () => setMenuOpenId(null);
+    window.addEventListener("click", onWinClick);
+    return () => window.removeEventListener("click", onWinClick);
+  }, [menuOpenId]);
+
+  const handleRowSwitchOrAction = async (app: AppCatalogEntry) => {
+    setRowStatusMsg("");
+    if (app.is_connected) {
+      if (!window.confirm(`Disconnect ${app.name} and remove access?`)) return;
+      await mondayApi.disconnectConnector(app.id);
+      reload();
+      return;
+    }
+    if (app.route === "direct_google") {
+      try {
+        const res = await mondayApi.connectConnector(app.id, {
+          force_consent: Boolean(app.state === "reconnect_needed"),
+        });
+        if (res.started || res.ok) {
+          setRowStatusMsg(`Approve ${app.name} access in your browser...`);
+          reload();
+        } else {
+          setSetupApp({ id: app.id, name: app.name });
+        }
+      } catch {
+        setSetupApp({ id: app.id, name: app.name });
+      }
+      return;
+    }
+    setSetupApp({ id: app.id, name: app.name });
+  };
 
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
@@ -654,9 +691,11 @@ export const AppsHubView: React.FC<{ onOpenCalendar?: () => void; onSupport: (se
         }
       />
 
+      {rowStatusMsg && <div className="badge badge-accent" role="status">{rowStatusMsg}</div>}
+
       {tab === "custom" && (
         <div className="card" style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-          <input className="input" placeholder="Custom app or webhook name" value={cName} onChange={(e) => setCName(e.target.value)} />
+          <input className="input" placeholder="Custom service or webhook name" value={cName} onChange={(e) => setCName(e.target.value)} />
           <input className="input" placeholder="What should MONDAY do with it?" value={cDesc} onChange={(e) => setCDesc(e.target.value)} />
           <button
             className="btn btn-primary"
@@ -690,23 +729,89 @@ export const AppsHubView: React.FC<{ onOpenCalendar?: () => void; onSupport: (se
                 <h2>{label}</h2>
                 {entries.length === 0 ? <p>{saved ? "No connected apps yet." : "All apps connected."}</p> : (
                   <div className="app-store-grid">
-                    {entries.map((app) => (
-                      <div key={app.id} data-app-id={app.id} data-state={app.state || (saved ? "connected" : "needs_setup")} className="card app-store-row">
-                        <AppStoreMark id={app.id} name={app.name} />
-                        <div className="app-store-copy">
-                          <strong>{app.name}</strong>
-                          <span className="app-store-description" title={app.description}>{app.description}</span>
-                          <small>{app.status_label || (saved ? "Connected" : "Needs setup")}</small>
+                    {entries.map((app) => {
+                      const isGoogle = app.route === "direct_google";
+                      const primaryLabel = saved
+                        ? "Connected"
+                        : app.state === "reconnect_needed"
+                          ? "Reconnect"
+                          : isGoogle
+                            ? "Allow access"
+                            : "Set up";
+                      return (
+                        <div key={app.id} data-app-id={app.id} data-state={app.state || (saved ? "connected" : "needs_setup")} className="card app-store-row">
+                          <AppStoreMark id={app.id} name={app.name} />
+                          <div className="app-store-copy">
+                            <strong>{app.name}</strong>
+                            <span className="app-store-description" title={app.description}>{app.description}</span>
+                            <small>{app.status_label || (saved ? "Connected" : isGoogle ? "Allow access" : "Not connected")}</small>
+                          </div>
+                          <div className="app-store-actions">
+                            {saved ? (
+                              <button
+                                type="button"
+                                role="switch"
+                                aria-checked="true"
+                                aria-label={`Disconnect ${app.name}`}
+                                className="toggle-pill on"
+                                onClick={() => void handleRowSwitchOrAction(app)}
+                              >
+                                <span className="toggle-thumb" />
+                              </button>
+                            ) : (
+                              <button
+                                type="button"
+                                className={`btn ${isGoogle || app.state === "reconnect_needed" ? "btn-primary" : ""}`}
+                                aria-label={`${primaryLabel} ${app.name}`}
+                                onClick={() => void handleRowSwitchOrAction(app)}
+                              >
+                                {primaryLabel}
+                              </button>
+                            )}
+                            <button
+                              type="button"
+                              className="btn app-store-menu-trigger"
+                              aria-label={`More actions for ${app.name}`}
+                              title={`More actions for ${app.name}`}
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setMenuOpenId((cur) => (cur === app.id ? null : app.id));
+                              }}
+                            >
+                              <MoreHorizontal size={15} />
+                            </button>
+                            {menuOpenId === app.id && (
+                              <div className="app-store-menu" role="menu" onClick={(e) => e.stopPropagation()}>
+                                <button type="button" role="menuitem" onClick={async () => {
+                                  setMenuOpenId(null);
+                                  const res = await mondayApi.testConnector(app.id);
+                                  setRowStatusMsg(`${app.name}: ${res.message || (res.ok ? "Test passed." : "Test failed.")}`);
+                                  reload();
+                                }}>Test connection</button>
+                                <button type="button" role="menuitem" onClick={() => {
+                                  setMenuOpenId(null);
+                                  setSetupApp({ id: app.id, name: app.name });
+                                }}>View log &amp; setup</button>
+                                {app.route === "direct_google" || app.state === "reconnect_needed" ? (
+                                  <button type="button" role="menuitem" onClick={() => {
+                                    setMenuOpenId(null);
+                                    void mondayApi.connectConnector(app.id, { force_consent: true }).then(() => reload());
+                                  }}>Reconnect</button>
+                                ) : null}
+                                {saved && (
+                                  <button type="button" role="menuitem" onClick={async () => {
+                                    setMenuOpenId(null);
+                                    if (!window.confirm(`Disconnect ${app.name} and remove access?`)) return;
+                                    await mondayApi.disconnectConnector(app.id);
+                                    reload();
+                                  }}>Disconnect</button>
+                                )}
+                              </div>
+                            )}
+                          </div>
                         </div>
-                        <button
-                          className={`btn ${app.state === "reconnect_needed" ? "btn-primary" : ""}`}
-                          aria-label={`${saved ? "Manage" : "Set up"} ${app.name}`}
-                          onClick={() => setSetupApp({ id: app.id, name: app.name })}
-                        >
-                          {app.state === "reconnect_needed" ? "Reconnect" : saved ? "Manage" : "Set up"}
-                        </button>
-                      </div>
-                    ))}
+                      );
+                    })}
                   </div>
                 )}
               </section>

@@ -262,3 +262,23 @@ Decisions log:
 - [x] 4.1/4.2 120x10px resting bump with subtle unread glow (`0px` text/chips, click-through via `setIgnoreMouseEvents`), 250ms hover dwell over centered 200x4px hot zone -> smooth spring reveal to 440x72px -> reply/confirm expand, 600ms leave retract, 1.5s post-session hold, 3-state visibility setting (`Reveal on hover` default, `Always revealed`, `Hidden`), active-monitor tracking — Implemented in `notchMachine.ts`, `useNotchSize.ts`, `NotchShell.tsx`, `TopNotch.tsx`, `notch.css`, `SettingsSuiteView.tsx`, `main.py`.
 - [x] 4.3 Frame sequence captures, real pointer dwell vs fly-by test, idle CPU/GPU measurement — Passed `test_notch_background.cjs` (`120x10` resting bump, fly-by ignored, `250ms` dwell -> `reveal_0..300ms` -> `440x72`, `600ms` retract, unread glow, listening `440x72`, reply `440x108`, `~120 fps` / `7.02 ms` avg frame, `0%` renderer & appMetrics idle CPU, `100%/125%/150%` DPI scale checks) and `pytest tests/unit/ tests/e2e/ -q` (`35 passed`).
 
+## Error Video 2 Fixes & Coral Black/Red Theme Overhaul
+
+Decisions log:
+- Error 2 (Remaining fallback tiles): Bundled 19 local brand SVGs/PNGs (`Simple Icons` + publisher marks) and kept styled letter fallback tiles only for `Ara` and `Cue` where no standalone downloadable official logo exists.
+- Error 7 (`yt-dlp` fallback): Will use optional `yt-dlp` (`Unlicense`) metadata resolution / YouTube Data API when key present and document in `docs/third-party-licences.md`.
+
+### Checklist
+- [x] Walkthrough baseline (`test_video2_walkthrough.cjs --phase=before`) at 100%, 125%, 150% scaling (`docs/proof/errors2/before/scale-{100,125,150}/`: 2/17 passed, 15 failed reproducing all reported symptoms).
+- [~] Error 1 — Sidebar layout margin/flex push (`64px` collapsed / `240px` expanded), header hamburger inside sidebar only, `400ms` pointer-leave + `blur` collapse (awaiting after-walkthrough proof).
+- [~] Error 2 — Apps page 19 local brand logos, exact factual Part 4 descriptions (`Grok Bot`, `Canvas`, `Ara`, etc.), Google `Allow access`, one primary control + `...` overflow menu per row.
+- [~] Error 3 — Plain setup dialogs (zero `adapter`/`saved entry`/`MCP` jargon), real CLI `Check installation` / `Check sign-in` / `Log in` / `Run a test task` / `Stop`, inline Composio 3-step & Done/Cancel buttons.
+- [ ] Error 4 — Calendar verification & remove any leftover Google client errors.
+- [ ] Error 5 — Borderless translucent `16px` notch typing input (`spellcheck=false`, left-fade scroll).
+- [ ] Error 6 — Multi-step command splitting (in-app navigation first), pre-app-search check & concise single-option prompt, wrapped cards.
+- [ ] Error 7 — Clean media query & direct YouTube/Spotify playback + `docs/third-party-licences.md`.
+- [ ] Error 8 — Remove leftover `Left Side Handle Surface` and dead settings with silent migration.
+- [ ] Error 9 — Clean Dashboard buttons and accurate wording.
+- [ ] Theme — Coral Black (`#0B0909`) & Coral Red (`#FF5A4F`) tokens everywhere, shared `components/ui/`, `/#/design`, contrast & lint checks.
+
+

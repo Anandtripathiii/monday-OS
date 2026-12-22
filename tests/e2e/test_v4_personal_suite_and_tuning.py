@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from datetime import datetime, timedelta
 from pathlib import Path
 from unittest.mock import AsyncMock, patch
 
@@ -26,10 +27,14 @@ def test_google_calendar_tasks_dashboard_expenses_and_ai_tuning(tmp_path: Path):
     app = _make_app(tmp_path)
     client = TestClient(app)
 
+    d1 = (datetime.now() + timedelta(days=1)).strftime("%Y-%m-%d")
+    d2 = (datetime.now() + timedelta(days=2)).strftime("%Y-%m-%d")
+    d3 = (datetime.now() + timedelta(days=3)).strftime("%Y-%m-%d")
+
     # 1. Google Calendar push when connected + local pending push when disconnected
     ev_local = client.post(
         "/api/v1/calendar/events",
-        json={"title": "Design Critique", "start_at": "2026-12-20T14:00:00+05:30", "location": "Studio"},
+        json={"title": "Design Critique", "start_at": f"{d1}T14:00:00+05:30", "location": "Studio"},
     ).json()
     assert ev_local["sync_status"] == "local_only"
 
@@ -43,7 +48,7 @@ def test_google_calendar_tasks_dashboard_expenses_and_ai_tuning(tmp_path: Path):
     with patch.object(cal_svc, "_push_event_to_google", new=AsyncMock(return_value=("gcal_ev_999", None))):
         ev_pushed = client.post(
             "/api/v1/calendar/events",
-            json={"title": "Investor Sync", "start_at": "2026-12-21T11:00:00+05:30"},
+            json={"title": "Investor Sync", "start_at": f"{d2}T11:00:00+05:30"},
         ).json()
         assert ev_pushed["sync_status"] == "synced"
         assert ev_pushed["google_event_id"] == "gcal_ev_999"
@@ -51,7 +56,7 @@ def test_google_calendar_tasks_dashboard_expenses_and_ai_tuning(tmp_path: Path):
         # 2. Personal Task Manager + Calendar deadline sync
         t_res = client.post(
             "/api/v1/user-tasks",
-            json={"title": "Submit project report", "priority": "high", "due_at": "2026-12-22T17:00:00+05:30", "sync_calendar": True},
+            json={"title": "Submit project report", "priority": "high", "due_at": f"{d3}T17:00:00+05:30", "sync_calendar": True},
         ).json()
     assert t_res["status"] == "todo"
     assert t_res["calendar_event_id"] != ""

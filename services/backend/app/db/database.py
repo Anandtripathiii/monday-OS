@@ -562,27 +562,27 @@ class Database:
                     (now[:10], now),
                 )
             seeded_apps = [
-                ("gmail", "Gmail", "official", "Read inbox, parse purchase receipts, and draft replies.", 0, 1, 0, 0, "https://developers.google.com/gmail/api"),
-                ("calendar", "Google Calendar", "official", "Two-way schedule sync and event reminders.", 0, 1, 0, 0, "https://developers.google.com/calendar"),
-                ("drive", "Google Drive", "official", "Search and attach Drive files to prompts and drafts.", 0, 0, 1, 1, "https://developers.google.com/drive"),
-                ("docs", "Google Docs", "official", "Summarize and draft structured Google Docs.", 0, 0, 1, 1, "https://developers.google.com/docs"),
-                ("spotify", "Spotify", "official", "Control tracks, playlists, and media ducking.", 0, 1, 1, 0, "https://developer.spotify.com"),
-                ("slack", "Slack", "official", "Draft work channel updates in Work Chat tone.", 0, 0, 1, 1, "https://api.slack.com"),
-                ("notion", "Notion", "official", "Save dictated notes and action items into Notion.", 0, 0, 1, 1, "https://developers.notion.com"),
-                ("outlook", "Microsoft Outlook", "official", "Email drafting and calendar lookup for Outlook.", 0, 0, 1, 1, "https://learn.microsoft.com/graph"),
-                ("google_tasks", "Google Tasks", "official", "Sync tasks and reminders seamlessly.", 0, 0, 1, 1, "https://developers.google.com/tasks"),
-                ("linear", "Linear", "official", "Turn spoken bugs into Linear issues.", 0, 0, 1, 1, "https://developers.linear.app"),
-                ("obsidian", "Obsidian", "official", "Write local vault notes and daily markdown logs.", 0, 1, 0, 0, "https://obsidian.md"),
-                ("x", "X", "official", "Draft concise posts and threads cleanly.", 0, 0, 1, 1, "https://developer.x.com"),
-                ("canvas", "Canvas LMS", "official", "Track assignments and upcoming deadlines.", 0, 0, 1, 1, "https://canvas.instructure.com"),
-                ("jira", "Jira", "official", "Draft tickets and sprint notes from speech.", 0, 0, 1, 1, "https://developer.atlassian.com"),
-                ("claude_code", "Claude Code", "official", "Dictate structured prompts directly into terminal coding.", 0, 1, 1, 0, "https://docs.anthropic.com"),
-                ("codex", "Codex", "official", "Hands-free code prompt generation.", 0, 0, 1, 1, "https://platform.openai.com"),
-                ("grok", "Grok", "official", "Alternate model backend connector.", 0, 0, 1, 1, "https://docs.x.ai"),
-                ("manus", "Manus", "official", "Delegate long web research tasks.", 0, 0, 1, 1, "https://manus.im"),
-                ("circleback", "Circleback", "official", "Sync meeting transcripts and action items.", 0, 0, 1, 1, "https://circleback.ai"),
-                ("cue", "Cue", "official", "Ambient note capture integration.", 0, 0, 1, 1, "https://cue.so"),
-                ("ara", "Ara", "official", "Mobile voice shortcut companion.", 0, 0, 1, 1, "https://ara.ai"),
+                ("gmail", "Gmail", "official", "Send, read, and manage emails.", 0, 1, 0, 0, "https://developers.google.com/gmail/api"),
+                ("calendar", "Google Calendar", "official", "View and create calendar events.", 0, 1, 0, 0, "https://developers.google.com/calendar"),
+                ("drive", "Google Drive", "official", "Manage files and spreadsheets.", 0, 0, 1, 1, "https://developers.google.com/drive"),
+                ("docs", "Google Docs", "official", "Open, write, polish and tidy your Google Docs.", 0, 0, 1, 1, "https://developers.google.com/docs"),
+                ("google_tasks", "Google Tasks", "official", "See your list, check things off, and add tasks.", 0, 0, 1, 1, "https://developers.google.com/tasks"),
+                ("outlook", "Outlook", "official", "Email, calendar, and contacts in Microsoft 365.", 0, 0, 1, 1, "https://learn.microsoft.com/graph"),
+                ("slack", "Slack", "official", "Read and send messages.", 0, 0, 1, 1, "https://api.slack.com"),
+                ("spotify", "Spotify", "official", "Play your playlists and liked songs, save music.", 0, 1, 1, 0, "https://developer.spotify.com"),
+                ("notion", "Notion", "official", "Manage pages and databases.", 0, 0, 1, 1, "https://developers.notion.com"),
+                ("linear", "Linear", "official", "Create, manage, and track issues.", 0, 0, 1, 1, "https://developers.linear.app"),
+                ("jira", "Jira", "official", "Create, update, search, and manage Jira issues.", 0, 0, 1, 1, "https://developer.atlassian.com"),
+                ("obsidian", "Obsidian", "official", "Read, create, and append vault notes.", 0, 1, 0, 0, "https://obsidian.md"),
+                ("x", "X (Twitter)", "official", "Post, search, and engage on X.", 0, 0, 1, 1, "https://developer.x.com"),
+                ("canvas", "Canvas", "official", "View courses and assignments.", 0, 0, 1, 1, "https://canvas.instructure.com"),
+                ("claude_code", "Claude Code", "official", "Give Claude Code tasks by voice.", 0, 1, 1, 0, "https://docs.anthropic.com"),
+                ("codex", "Codex", "official", "Run coding tasks with the Codex app or CLI by voice.", 0, 0, 1, 1, "https://platform.openai.com"),
+                ("manus", "Manus", "official", "Have Manus do tasks for you by voice.", 0, 0, 1, 1, "https://manus.im"),
+                ("grok", "Grok Bot", "official", "Talk to your Grok Bot AI teammates by voice.", 0, 0, 1, 1, "https://docs.x.ai"),
+                ("cue", "Cue", "official", "Give your Cue agents jobs by voice.", 0, 0, 1, 1, "https://cue.so"),
+                ("circleback", "Circleback", "official", "Ask about your meetings, get prepped for the next one.", 0, 0, 1, 1, "https://circleback.ai"),
+                ("ara", "Ara", "official", "Conversational voice companion mode in Grok.", 0, 0, 1, 1, "https://grok.com"),
             ]
             for aid, name, cat, desc, conn_st, en_st, beta, soon, doc in seeded_apps:
                 if not conn.execute("SELECT id FROM app_integrations WHERE id = ?", (aid,)).fetchone():
@@ -592,6 +592,11 @@ class Database:
                         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, '{}', ?)
                         """,
                         (aid, name, cat, desc, conn_st, en_st, beta, soon, doc, now),
+                    )
+                else:
+                    conn.execute(
+                        "UPDATE app_integrations SET name = ?, description = ?, docs_url = ? WHERE id = ?",
+                        (name, desc, doc, aid),
                     )
 
     def fetch_one(self, query: str, params: tuple[Any, ...] = ()) -> dict[str, Any] | None:

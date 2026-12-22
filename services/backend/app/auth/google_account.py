@@ -213,12 +213,15 @@ class GoogleAccountService:
             else:
                 state = "connected"
                 summary = f"Connected as {bundle_email}" if bundle_email else "Connected"
-        elif not cid:
+        elif not cid and not email:
             state = "needs_setup"
-            summary = "Desktop Google OAuth client not saved yet."
+            summary = "Allow access after saving your Google Desktop Client ID once."
+        elif not cid and email:
+            state = "ready_to_allow"
+            summary = f"Signed in as {email} — click Allow access"
         else:
-            state = "not_connected"
-            summary = f"Signed in as {email}. Allow access to enable." if email else "Not connected"
+            state = "ready_to_allow"
+            summary = f"Signed in as {email} — click Allow access" if email else "Click Allow access to connect Google"
 
         return {
             "app_id": canon,
