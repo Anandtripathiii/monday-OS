@@ -25,6 +25,12 @@ export interface NotchPreview {
   raw_command: string;
 }
 
+export interface NotchSolution {
+  id: string;
+  problem: string;
+  solutions: Array<{ id: string; label: string }>;
+}
+
 export interface TopNotchProps {
   voiceState: string;
   audioLevel: number;
@@ -42,8 +48,10 @@ export interface TopNotchProps {
   hidden?: boolean;
   reducedMotion?: boolean;
   preview: NotchPreview | null;
+  solution?: NotchSolution | null;
   onSendCommand: (text: string) => Promise<void>;
   onResolvePreview: (action: "confirm" | "edit" | "cancel", edited?: string) => Promise<void>;
+  onResolveSolution?: (solutionId: string, optionId: string) => Promise<void>;
 }
 
 const POST_REPLY_HOLD_MS = 3000;
@@ -67,8 +75,10 @@ export const TopNotch: React.FC<TopNotchProps> = ({
   hidden = false,
   reducedMotion = false,
   preview,
+  solution = null,
   onSendCommand,
   onResolvePreview,
+  onResolveSolution,
 }) => {
   const [typingOpen, setTypingOpen] = useState(false);
   const [typingText, setTypingText] = useState("");
@@ -151,7 +161,7 @@ export const TopNotch: React.FC<TopNotchProps> = ({
 
   // Wait 3s AFTER both reply AND speech output finish, then fade out and shrink
   useEffect(() => {
-    if (!showingReply || isSpeaking || preview) return;
+    if (!showingReply || isSpeaking || preview || solution) return;
     clearShrinkTimers();
     shrinkTimersRef.current.hold = window.setTimeout(() => {
       setFadingOut(true);
@@ -231,7 +241,7 @@ export const TopNotch: React.FC<TopNotchProps> = ({
 
   // Resolve core active state before bump vs idle decision
   const activeNotchState: NotchState = (() => {
-    if (preview) return "confirming";
+    if (preview || solution) return "confirming";
     if (timeoutNotice) return "replying";
     if (showingError || voiceState === "error") return "error";
     if (showingReply || isSpeaking) return "replying";
@@ -334,7 +344,9 @@ export const TopNotch: React.FC<TopNotchProps> = ({
   const bodyText =
     state === "confirming" && preview
       ? preview.summary
-      : timeoutNotice
+      : state === "confirming" && solution
+        ? solution.problem
+        : timeoutNotice
         ? timeoutNotice
         : state === "error"
           ? activeText || "Something went wrong."
@@ -493,7 +505,9 @@ export const TopNotch: React.FC<TopNotchProps> = ({
                 ref={inputRef}
                 className="notch-type-input"
                 aria-label="Ask MONDAY"
-                placeholder="Type a command and press Enter..."
+                spellCheck={false}
+                autoComplete="off"
+                placeholder="Type a command and press Enter"
                 value={typingText}
                 onChange={(e) => setTypingText(e.target.value)}
                 onKeyDown={(e) => {
@@ -534,6 +548,47 @@ export const TopNotch: React.FC<TopNotchProps> = ({
               reducedMotion={reducedMotion}
               urgent={state === "error"}
             />
+          )}
+
+          {state === "confirming" && !preview && solution && (
+            <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+              <FadeText text={displayReply} reducedMotion={reducedMotion} />
+              <div className="notch-actions" role="group" aria-label="Decision options">
+                {(solution.solutions || []).slice(0, 3).map((opt) => (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    disabled={confirmBusy}
+                    onClick={async () => {
+                      if (!onResolveSolution || confirmBusy) return;
+                      setConfirmBusy(true);
+                      try {
+                        await onResolveSolution(solution.id, opt.id);
+                      } finally {
+                        setConfirmBusy(false);
+                      }
+                    }}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+                <button
+                  type="button"
+                  disabled={confirmBusy}
+                  onClick={async () => {
+                    if (!onResolveSolution || confirmBusy) return;
+                    setConfirmBusy(true);
+                    try {
+                      await onResolveSolution(solution.id, "cancel");
+                    } finally {
+                      setConfirmBusy(false);
+                    }
+                  }}
+                >
+                  Cancel
+                </button>
+              </div>
+            </div>
           )}
 
           {state === "confirming" && preview && (

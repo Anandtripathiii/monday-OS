@@ -444,6 +444,17 @@ export default function App() {
                 hideInRecordings: p.hide_in_recordings,
               });
             }
+          } else if (msg.type === "app_navigate") {
+            const targetTab = String(msg.payload?.tab || "").toLowerCase();
+            const sub = String(msg.payload?.settings_subtab || "").toLowerCase();
+            if (targetTab === "settings") {
+              setTab("settings");
+              if (sub === "general" || sub === "appearance" || sub === "account") {
+                setSettingsSubTab(sub);
+              }
+            } else if (targetTab) {
+              setTab(targetTab as NavTab);
+            }
           } else if (msg.type === "action_preview_requested") {
             setPendingPreview(msg.payload);
           } else if (msg.type === "action_preview_resolved") {
@@ -656,8 +667,13 @@ export default function App() {
         }
         reducedMotion={prefersReducedMotion(settings)}
         preview={pendingPreview}
+        solution={pendingSolutions[0] || null}
         onSendCommand={(cmd) => sendCommand(cmd, "island")}
         onResolvePreview={resolvePreview}
+        onResolveSolution={async (solId, optId) => {
+          await mondayApi.resolveSolution(solId, optId);
+          setPendingSolutions((prev) => prev.filter((s) => s.id !== solId));
+        }}
       />
     );
   }
@@ -837,7 +853,7 @@ export default function App() {
               </div>
               {pendingSolutions.map((s) => (
                 <div key={s.id} style={{ padding: "8px 0", borderTop: "1px solid var(--border)" }}>
-                  <div style={{ fontWeight: 500, fontSize: 14 }}>{s.problem}</div>
+                  <div style={{ fontWeight: 500, fontSize: 14, overflowWrap: "anywhere", whiteSpace: "pre-wrap" }}>{s.problem}</div>
                   {s.why && (
                     <div style={{ fontSize: 12.5, color: "var(--text-secondary)", marginTop: 4 }}>
                       Why: {s.why}
@@ -1146,6 +1162,8 @@ export default function App() {
                             maxWidth: "82%",
                             fontSize: 13.5,
                             lineHeight: 1.5,
+                            overflowWrap: "anywhere",
+                            whiteSpace: "pre-wrap",
                           }}
                         >
                           <div style={{ fontSize: 11, fontWeight: 600, color: "var(--text-muted)", marginBottom: 2 }}>

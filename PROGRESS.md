@@ -273,10 +273,10 @@ Decisions log:
 - [~] Error 1 — Sidebar layout margin/flex push (`64px` collapsed / `240px` expanded), header hamburger inside sidebar only, `400ms` pointer-leave + `blur` collapse (awaiting after-walkthrough proof).
 - [~] Error 2 — Apps page 19 local brand logos, exact factual Part 4 descriptions (`Grok Bot`, `Canvas`, `Ara`, etc.), Google `Allow access`, one primary control + `...` overflow menu per row.
 - [~] Error 3 — Plain setup dialogs (zero `adapter`/`saved entry`/`MCP` jargon), real CLI `Check installation` / `Check sign-in` / `Log in` / `Run a test task` / `Stop`, inline Composio 3-step & Done/Cancel buttons.
-- [ ] Error 4 — Calendar verification & remove any leftover Google client errors.
-- [ ] Error 5 — Borderless translucent `16px` notch typing input (`spellcheck=false`, left-fade scroll).
-- [ ] Error 6 — Multi-step command splitting (in-app navigation first), pre-app-search check & concise single-option prompt, wrapped cards.
-- [ ] Error 7 — Clean media query & direct YouTube/Spotify playback + `docs/third-party-licences.md`.
+- [x] Error 4 — Calendar verification & remove any leftover Google client errors.
+- [x] Error 5 — Borderless translucent `16px` notch typing input (`spellcheck=false`, left-fade scroll) & inline Solution buttons (`Search web` / `Cancel`).
+- [x] Error 6 — Multi-step command splitting (`app.navigate` in-app navigation first), pre-app-search check & concise single-option prompt (`Say yes or no.`), wrapped cards.
+- [x] Error 7 — Clean media query & direct YouTube/Spotify playback (`yt-dlp` Unlicense metadata lookup / Data API / fallback) + `docs/third-party-licences.md`.
 - [ ] Error 8 — Remove leftover `Left Side Handle Surface` and dead settings with silent migration.
 - [ ] Error 9 — Clean Dashboard buttons and accurate wording.
 - [ ] Theme — Coral Black (`#0B0909`) & Coral Red (`#FF5A4F`) tokens everywhere, shared `components/ui/`, `/#/design`, contrast & lint checks.

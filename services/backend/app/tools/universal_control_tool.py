@@ -39,6 +39,23 @@ _PROTECTED_PROCESSES = {
 }
 
 
+_NON_APP_HINT_RE = re.compile(
+    r"\b(?:course|sem|semester|syllabus|lecture|tutorial|notes|exam|question|paper|"
+    r"how\s+to|what\s+is|who\s+is|where\s+is|why\s+|meaning|lyrics|definition|pdf|ppt|video|song)\b",
+    re.IGNORECASE,
+)
+
+
+def looks_like_non_app_query(app_name: str) -> bool:
+    clean = re.sub(r"\s+", " ", (app_name or "").strip())
+    words = [w for w in clean.split(" ") if w]
+    if len(words) >= 4:
+        return True
+    if len(words) >= 2 and _NON_APP_HINT_RE.search(clean):
+        return True
+    return False
+
+
 def _is_noise_entry(name: str, app_id: str, kind: str) -> bool:
     if not name or not app_id:
         return True
@@ -623,6 +640,17 @@ async def universal_control_handler(params: dict[str, Any], ctx: ExecutionContex
         return {"status": "done", "app": app_name, "app_id": str(params["app_id"]), "launch_method": lres.get("method")}
 
     # action == "open": Universal discovery across ALL installed apps on the PC
+    if looks_like_non_app_query(app_name):
+        return {
+            "status": "needs_solution",
+            "problem": "I couldn't find an app called that. Search the web for it?",
+            "why": "",
+            "how": "",
+            "solutions": [
+                {"id": "search_web", "label": "Search web", "tool": "web.open_search", "params": {"query": app_name}},
+            ],
+        }
+
     apps = await discover_all_apps()
     matches = match_any_app(app_name, apps, limit=4)
 
@@ -641,11 +669,11 @@ async def universal_control_handler(params: dict[str, Any], ctx: ExecutionContex
 
         return {
             "status": "needs_solution",
-            "problem": f"I searched all {len(apps)} installed apps on your PC and didn't find a confident match for '{app_name}'.",
-            "why": "The name may differ locally, or it might be a web app.",
-            "how": "I can open a web search for it instead.",
+            "problem": "I couldn't find an app called that. Search the web for it?",
+            "why": "",
+            "how": "",
             "solutions": [
-                {"id": "search_web", "label": f"Search web for '{app_name}'", "tool": "windows.universal_control", "params": {"action": "open_url", "url": f"https://www.google.com/search?q={urllib.parse.quote_plus(app_name)}"}},
+                {"id": "search_web", "label": "Search web", "tool": "web.open_search", "params": {"query": app_name}},
             ],
         }
 

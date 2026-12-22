@@ -772,6 +772,9 @@ class Orchestrator:
             if wait_for_completion:
                 await job
                 task = self.task_manager.get_task(task["id"]) or task
+                recent = self._recent_replies.get(cid) or []
+                if recent:
+                    return {"conversation_id": cid, "intent": parsed.intent, "reply": recent[-1], "task": task}
 
             return {"conversation_id": cid, "intent": parsed.intent, "reply": parsed.response_text, "task": task}
         finally:
@@ -1025,7 +1028,18 @@ class Orchestrator:
                 parts.append(f"{result['ram_free_gb']}/{result.get('ram_total_gb')} GB RAM free.")
             return " ".join(parts)
 
+        if tool_name == "app.navigate":
+            return f"Opened {result.get('label', result.get('tab', 'page'))}."
+
+        if tool_name == "desktop.media_play":
+            return str(result.get("reply") or "Playing your requested media.")
+
+        if tool_name == "web.open_search":
+            return f"Opened web search for {result.get('query', 'your topic')}."
+
         if tool_name == "desktop.launch":
+            if result.get("reply"):
+                return str(result["reply"])
             return f"Opened {result.get('label', result.get('launched'))}."
 
         if tool_name == "web.research":
@@ -1136,8 +1150,12 @@ class Orchestrator:
                         verification=last_verification,
                     )
                     await self.event_bus.emit("solution_requested", sol_doc)
-                    opts_text = ", ".join(f"Option {i + 1}: {s['label']}" for i, s in enumerate(sol_doc["solutions"][:3]))
-                    spoken_msg = f"{sol_doc['problem']} {opts_text}. Say the option number or cancel."
+                    sols = sol_doc.get("solutions") or []
+                    if len(sols) == 1:
+                        spoken_msg = f"{sol_doc['problem']} Say yes or no."
+                    else:
+                        opts_text = ", ".join(f"Option {i + 1}: {s['label']}" for i, s in enumerate(sols[:3]))
+                        spoken_msg = f"{sol_doc['problem']} {opts_text}. Say the option number or cancel."
                     await self._emit_assistant_reply(conversation_id, spoken_msg, language=language, task_id=task_id, speak=speak, return_to_listening=True)
                     return
 

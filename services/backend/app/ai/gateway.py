@@ -597,6 +597,12 @@ class AIGateway:
         return {"raw_command": cmd}
 
     def _split_compound_clauses(self, cmd: str) -> list[str]:
+        if re.match(
+            r"^(?:open|launch|go to)\s+(?:youtube|yt|spotify|youtube music|google)\s+and\s+(?:play|listen|stream|search)\b",
+            cmd.strip(),
+            re.IGNORECASE,
+        ):
+            return [cmd.strip()]
         parts = re.split(
             r"\s*(?:\band\s+then\b|\bthen\b|\bafter\s+that\b|\baur\s+phir\b|;|,\s+and\s+|\band\s+(?=(?:start|open|launch|call|play|close|focus|search|go\s+to|switch|type|click|run|create|set|write|make\s+(?!it\b))\b))\s*",
             cmd,
@@ -630,6 +636,10 @@ class AIGateway:
         if any(p in lower for p in ["be quiet", "mute voice", "silent mode", "chup", "shant"]):
             return IntentParseResult("control.be_quiet", None, {}, "Switched to silent mode.", lang, control_action="be_quiet")
 
+        if re.search(r"\b(pause music|pause song|pause video|pause playback)\b", lower):
+            params = {"action": "pause"}
+            return IntentParseResult("desktop.media_play", "desktop.media_play", params, "", lang, steps=[PlannedStep("desktop.media_play", params)])
+
         if re.search(r"\b(pause|ruko|hold on)\b", lower):
             return IntentParseResult("control.pause", None, {}, "Pausing the current task.", lang, control_action="pause")
 
@@ -662,6 +672,70 @@ class AIGateway:
         if any(p in lower for p in ["female voice", "male voice", "use ava", "use andrew", "use neerja", "use prabhat", "use emma", "use aria", "use zira", "use david", "use guy", "use brian", "speak faster", "speak slower", "change voice", "voice speed", "voice volume", "louder", "quieter"]):
             vp = self._extract_tool_params("voice.configure", cmd, lower, target_device_hint)
             return IntentParseResult("voice.configure", "voice.configure", vp, "", lang, steps=[PlannedStep("voice.configure", vp)])
+
+        # In-app navigation & compound two-part commands ("go to dashboard and ...")
+        def _parse_nav_phrase(raw_phrase: str) -> tuple[str, str] | None:
+            p = re.sub(r"\s+", " ", raw_phrase.strip().lower()).rstrip(".")
+            if p.startswith("the "):
+                p = p[4:].strip()
+            p = re.sub(r"\s+(?:page|tab|view|screen)$", "", p).strip()
+            sett_m = re.match(r"^settings\s*(?:>|/|in|->)?\s*(general|appearance|account|advanced)$", p)
+            if sett_m:
+                return ("settings", sett_m.group(1))
+            nav_map = {
+                "dashboard": ("home", ""),
+                "home": ("home", ""),
+                "insights": ("insights", ""),
+                "history": ("history", ""),
+                "dictation": ("dictation", ""),
+                "agent": ("agent", ""),
+                "apps": ("apps", ""),
+                "app store": ("apps", ""),
+                "calendar": ("calendar", ""),
+                "tasks": ("tasks", ""),
+                "expenses": ("expenses", ""),
+                "notifications": ("notifications", ""),
+                "notes": ("notes", ""),
+                "notes & files": ("notes", ""),
+                "notes and files": ("notes", ""),
+                "files": ("notes", ""),
+                "settings": ("settings", ""),
+            }
+            return nav_map.get(p)
+
+        compound_nav = re.match(r"^(?:go to|open|switch to|show)\s+(.+?)\s+(?:and|then|,)\s+(.+)$", cmd, re.IGNORECASE)
+        if compound_nav:
+            nav_target = _parse_nav_phrase(compound_nav.group(1))
+            if nav_target:
+                nav_tab, nav_sub = nav_target
+                nav_step = PlannedStep("app.navigate", {"tab": nav_tab, "settings_subtab": nav_sub})
+                rest_cmd = compound_nav.group(2).strip()
+                sub_res = self._parse_single_clause(
+                    rest_cmd,
+                    ctx=ctx,
+                    lang=lang,
+                    display_name=display_name,
+                    registry=registry,
+                    target_device_hint=target_device_hint,
+                )
+                merged_steps = [nav_step] + list(sub_res.steps or [])
+                return IntentParseResult(
+                    sub_res.intent or "app.navigate",
+                    sub_res.tool_name or "app.navigate",
+                    sub_res.params,
+                    sub_res.response_text,
+                    lang,
+                    target_hint=sub_res.target_hint,
+                    steps=merged_steps,
+                )
+
+        single_nav = re.match(r"^(?:go to|open|switch to|show)\s+(.+)$", cmd, re.IGNORECASE)
+        if single_nav:
+            nav_target = _parse_nav_phrase(single_nav.group(1))
+            if nav_target:
+                nav_tab, nav_sub = nav_target
+                params = {"tab": nav_tab, "settings_subtab": nav_sub}
+                return IntentParseResult("app.navigate", "app.navigate", params, "", lang, steps=[PlannedStep("app.navigate", params)])
 
         # Contextual follow-up refinement on prior presentation / task
         last_intent = ctx.get("last_intent")
@@ -905,20 +979,32 @@ class AIGateway:
                 params = {"action": "switch_or_click", "app_name": app_name, "element": target_site}
             return IntentParseResult("windows.universal_control", "windows.universal_control", params, "", lang, target_hint=target_device_hint, steps=[PlannedStep("windows.universal_control", params)])
 
-        yt_match = re.search(r"(?:search youtube for|youtube search|play .* on youtube|play)\s+(.+)$", cmd, re.IGNORECASE)
-        if ("youtube" in lower and yt_match) or lower.startswith("play "):
-            q = re.sub(r"\s+on youtube$", "", yt_match.group(1).strip(), flags=re.IGNORECASE) if yt_match else cmd[5:].strip()
-            params = {"site": "youtube", "search_query": q}
-            return IntentParseResult("desktop.launch", "desktop.launch", params, "", lang, target_hint=target_device_hint, steps=[PlannedStep("desktop.launch", params)])
+        # Media playback & controls (clean query + YouTube watch / Spotify play / pause / next)
+        if lower in ("pause", "pause music", "pause song", "pause video", "resume", "resume music"):
+            act = "resume" if "resume" in lower else "pause"
+            params = {"action": act}
+            return IntentParseResult("desktop.media_play", "desktop.media_play", params, "", lang, steps=[PlannedStep("desktop.media_play", params)])
+        if lower in ("next", "next song", "next track", "skip", "skip song", "skip track"):
+            params = {"action": "next"}
+            return IntentParseResult("desktop.media_play", "desktop.media_play", params, "", lang, steps=[PlannedStep("desktop.media_play", params)])
 
-        google_match = re.search(r"^(?:google|search google for|search web for|open google and search)\s+(.+)$", cmd, re.IGNORECASE)
+        yt_match = re.search(r"(?:open youtube and play|play .* on youtube|play .* on spotify|search youtube for|youtube search|play)\s+(.+)$", cmd, re.IGNORECASE)
+        if ("youtube" in lower and ("play" in lower or yt_match)) or ("spotify" in lower and "play" in lower) or lower.startswith("play "):
+            from app.tools.desktop_tool import clean_media_query
+            plat = "spotify" if "spotify" in lower else ("youtube" if "youtube" in lower else "")
+            q = clean_media_query(cmd)
+            params = {"action": "play", "query": q, "platform": plat}
+            return IntentParseResult("desktop.media_play", "desktop.media_play", params, "", lang, target_hint=target_device_hint, steps=[PlannedStep("desktop.media_play", params)])
+
+        google_match = re.search(r"^(?:google|search google for|search web for|search the web for|open google and search)\s+(.+)$", cmd, re.IGNORECASE)
         if google_match:
-            params = {"site": "google", "search_query": google_match.group(1).strip()}
-            return IntentParseResult("desktop.launch", "desktop.launch", params, "", lang, target_hint=target_device_hint, steps=[PlannedStep("desktop.launch", params)])
+            params = {"query": google_match.group(1).strip()}
+            return IntentParseResult("web.open_search", "web.open_search", params, "", lang, target_hint=target_device_hint, steps=[PlannedStep("web.open_search", params)])
 
         hinglish_open_match = re.search(r"^(.+?)\s+(?:kholo|khol\s+do|kulu|chalu\s+karo|open\s+karo)$", cmd, re.IGNORECASE)
         open_match = re.search(r"^(?:open|launch|start|switch to|focus|kholo)\s+(.+)$", cmd, re.IGNORECASE)
         if open_match or hinglish_open_match:
+            from app.tools.universal_control_tool import looks_like_non_app_query
             target = (open_match.group(1) if open_match else hinglish_open_match.group(1)).strip().rstrip(".")  # type: ignore[union-attr]
             target = re.sub(r"\s+(?:please|right now|for me|app|application|window|program)$", "", target, flags=re.IGNORECASE).strip()
             # Clean speech-noise tails like "WhatsApp and take us" -> "WhatsApp" when user trails off
@@ -934,6 +1020,9 @@ class AIGateway:
                 return IntentParseResult("desktop.launch", "desktop.launch", params, "", lang, steps=[PlannedStep("desktop.launch", params)])
             if target.lower() in ("the game", "game"):
                 return IntentParseResult("assistant.general", None, {"raw_command": cmd}, "Ready when you pick a game.", lang)
+            if target and looks_like_non_app_query(target):
+                params = {"query": target}
+                return IntentParseResult("web.suggest_search", "web.suggest_search", params, "", lang, target_hint=target_device_hint, steps=[PlannedStep("web.suggest_search", params)])
             if target:
                 params = {"action": "open", "app_name": target}
                 return IntentParseResult("windows.universal_control", "windows.universal_control", params, "", lang, target_hint=target_device_hint, steps=[PlannedStep("windows.universal_control", params)])

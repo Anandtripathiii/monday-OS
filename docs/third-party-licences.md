@@ -11,3 +11,5 @@ The Apps catalog bundles the Canvas, Claude, Codex (OpenAI), Gmail, Google Calen
 The Google Drive connection action uses the unmodified product image published in the [Google Drive API branding guide](https://developers.google.com/workspace/drive/api/guides/branding). Google Drive is a trademark of Google LLC.
 
 The remaining publisher-provided PNGs used for service identification were obtained from [Circleback](https://circleback.ai/apple-touch-icon.png), [Grok](https://grok.com/images/android-chrome-192x192.png), [Manus](https://manus.im/icon.png?icon.1k-e-nyr3k65n.png) and the [Slack website](https://a.slack-edge.com/9cc0056/img/icons/favicon-32.png). Each mark belongs to its respective owner.
+
+Optional local media resolution uses `yt-dlp` ([Unlicense](https://github.com/yt-dlp/yt-dlp/blob/master/LICENSE)) strictly in metadata search mode (`--dump-single-json --flat-playlist`) to look up the top video ID for YouTube browser playback without downloading media.
