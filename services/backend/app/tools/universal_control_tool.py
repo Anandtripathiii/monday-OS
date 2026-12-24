@@ -639,11 +639,20 @@ async def universal_control_handler(params: dict[str, Any], ctx: ExecutionContex
         await ctx.progress(2, 2, f"Launched {app_name}")
         return {"status": "done", "app": app_name, "app_id": str(params["app_id"]), "launch_method": lres.get("method")}
 
+    # Check named web destinations before Windows app discovery so "google doc" never fuzzy-matches Chrome
+    from app.intents.web_destinations import lookup_web_destination
+    dest_hit = lookup_web_destination(app_name)
+    if dest_hit:
+        dest, dest_url, _ = dest_hit
+        safe_open_browser(dest_url)
+        await ctx.progress(2, 2, f"Opened {dest.name}")
+        return {"status": "done", "url": dest_url, "app": dest.name, "destination": dest.name}
+
     # action == "open": Universal discovery across ALL installed apps on the PC
     if looks_like_non_app_query(app_name):
         return {
             "status": "needs_solution",
-            "problem": "I couldn't find an app called that. Search the web for it?",
+            "problem": f'I couldn\'t find an app called that. Search the web for "{app_name}"?',
             "why": "",
             "how": "",
             "solutions": [
@@ -669,7 +678,7 @@ async def universal_control_handler(params: dict[str, Any], ctx: ExecutionContex
 
         return {
             "status": "needs_solution",
-            "problem": "I couldn't find an app called that. Search the web for it?",
+            "problem": f'I couldn\'t find an app called that. Search the web for "{app_name}"?',
             "why": "",
             "how": "",
             "solutions": [

@@ -1034,6 +1034,8 @@ class Orchestrator:
         if tool_name == "desktop.media_play":
             return str(result.get("reply") or "Playing your requested media.")
 
+        if tool_name == "web.open_destination":
+            return str(result.get("reply") or f"Opened {result.get('destination') or 'page'}.")
         if tool_name == "web.open_search":
             return f"Opened web search for {result.get('query', 'your topic')}."
 

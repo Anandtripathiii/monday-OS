@@ -847,45 +847,7 @@ export default function App() {
               {previewError && <p role="alert">{previewError}</p>}
             </section>
           )}
-          {pendingSolutions.length > 0 && (
-            <div className="card dialog-enter" style={{ marginBottom: 16, borderColor: "var(--accent)" }}>
-              <div style={{ fontWeight: 600, marginBottom: 6, color: "var(--accent)" }}>
-                Decision Needed — Choose How to Proceed
-              </div>
-              {pendingSolutions.map((s) => (
-                <div key={s.id} style={{ padding: "8px 0", borderTop: "1px solid var(--border)" }}>
-                  <div style={{ fontWeight: 500, fontSize: 14, overflowWrap: "anywhere", whiteSpace: "pre-wrap" }}>{s.problem}</div>
-                  {s.why && (
-                    <div style={{ fontSize: 12.5, color: "var(--text-secondary)", marginTop: 4 }}>
-                      Why: {s.why}
-                    </div>
-                  )}
-                  {s.how && (
-                    <div style={{ fontSize: 12.5, color: "var(--text-secondary)", marginTop: 2 }}>
-                      How: {s.how}
-                    </div>
-                  )}
-                  <div style={{ display: "flex", flexWrap: "wrap", gap: 8, marginTop: 10 }}>
-                    {s.solutions.map((opt) => (
-                      <button
-                        key={opt.id}
-                        className="btn btn-primary"
-                        onClick={() => mondayApi.resolveSolution(s.id, opt.id)}
-                      >
-                        {opt.label}
-                      </button>
-                    ))}
-                    <button
-                      className="btn btn-danger"
-                      onClick={() => mondayApi.resolveSolution(s.id, "cancel")}
-                    >
-                      Cancel
-                    </button>
-                  </div>
-                </div>
-              ))}
-            </div>
-          )}
+          {/* Pending web/app choice prompts appear inside the Top Notch without shifting dashboard content */}
 
           {pendingPerms.length > 0 && (
             <div className="card dialog-enter" style={{ marginBottom: 16, borderColor: "var(--warning)" }}>

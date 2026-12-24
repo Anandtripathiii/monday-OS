@@ -380,7 +380,7 @@ def create_app(custom_settings: Settings | None = None) -> FastAPI:
         registry.register(tool)
     for tool in build_notes_reminders_tools(db):
         registry.register(tool)
-    for tool in build_desktop_tools(event_bus=event_bus):
+    for tool in build_desktop_tools(event_bus=event_bus, google_account=google_account):
         registry.register(tool)
     registry.register(build_universal_control_tool(db))
     for tool in build_windows_uia_tools():

@@ -503,7 +503,7 @@ def parse_web_destination_command(cmd: str) -> dict[str, Any] | None:
     if not raw:
         return None
     low = raw.lower()
-    if ("youtube" in low or "spotify" in low) and any(v in low for v in ("play ", "song", "music", "track")):
+    if ("youtube" in low or "spotify" in low) and "youtube music" not in low and any(v in low for v in ("play ", "song", "track")):
         return None
 
     m = re.match(r"^(?:please\s+)?(?:open|launch|go\s+to|start|visit|kholo)\s+(.+)$", raw, re.IGNORECASE)

@@ -960,23 +960,48 @@ class AIGateway:
                 params = {"action": "window", "window_op": win_op, "app_name": target_app}
                 return IntentParseResult("windows.universal_control", "windows.universal_control", params, "", lang, target_hint=target_device_hint, steps=[PlannedStep("windows.universal_control", params)])
 
+        create_doc_m = re.match(
+            r"^(?:create|make|start)\s+(?:a\s+)?new\s+(?:google\s+)?doc(?:ument)?\s+(?:called|named|titled)\s+(.+)$",
+            cmd,
+            re.IGNORECASE,
+        )
+        if create_doc_m:
+            doc_title = create_doc_m.group(1).strip().strip("\"'")
+            params = {
+                "target": "new google doc",
+                "destination_name": "Google Docs",
+                "url": "https://docs.google.com/document/create",
+                "create_doc_title": doc_title,
+            }
+            return IntentParseResult("web.open_destination", "web.open_destination", params, "", lang, target_hint=target_device_hint, steps=[PlannedStep("web.open_destination", params)])
+
+        from app.intents.web_destinations import parse_open_in_browser, parse_web_destination_command, resolve_target_url
+
+        browser_open = parse_open_in_browser(cmd)
+        if browser_open:
+            url, label, _known = resolve_target_url(browser_open["target"])
+            params = {
+                "target": browser_open["target"],
+                "destination_name": label,
+                "url": url,
+                "browser": browser_open["browser"],
+            }
+            return IntentParseResult("web.open_destination", "web.open_destination", params, "", lang, target_hint=target_device_hint, steps=[PlannedStep("web.open_destination", params)])
+
+        web_dest = parse_web_destination_command(cmd)
+        if web_dest:
+            params = {
+                "target": web_dest["raw_target"],
+                "destination_name": web_dest["destination_name"],
+                "url": web_dest["url"],
+            }
+            return IntentParseResult("web.open_destination", "web.open_destination", params, "", lang, target_hint=target_device_hint, steps=[PlannedStep("web.open_destination", params)])
+
         in_app_match = re.search(r"^(?:open|launch|go to)\s+(.+?)\s+(?:in|on|inside)\s+([a-zA-Z0-9\s\.\-]+)$", cmd, re.IGNORECASE)
         if in_app_match:
             target_site = in_app_match.group(1).strip()
             app_name = in_app_match.group(2).strip().rstrip(".")
-            browsers = ("brave", "chrome", "edge", "firefox", "opera", "vivaldi", "arc", "browser")
-            if any(b in app_name.lower() for b in browsers):
-                domain_map = {"claude": "https://claude.ai", "chatgpt": "https://chatgpt.com", "gemini": "https://gemini.google.com", "perplexity": "https://www.perplexity.ai", "youtube": "https://www.youtube.com", "gmail": "https://mail.google.com", "github": "https://github.com", "whatsapp": "https://web.whatsapp.com", "netflix": "https://www.netflix.com", "spotify": "https://open.spotify.com", "google": "https://www.google.com"}
-                low_site = target_site.lower()
-                if low_site in domain_map:
-                    url = domain_map[low_site]
-                elif "." in target_site and " " not in target_site:
-                    url = target_site if target_site.startswith("http") else f"https://{target_site}"
-                else:
-                    url = f"https://www.google.com/search?q={urllib.parse.quote_plus(target_site)}"
-                params = {"action": "open", "app_name": app_name, "url": url}
-            else:
-                params = {"action": "switch_or_click", "app_name": app_name, "element": target_site}
+            params = {"action": "switch_or_click", "app_name": app_name, "element": target_site}
             return IntentParseResult("windows.universal_control", "windows.universal_control", params, "", lang, target_hint=target_device_hint, steps=[PlannedStep("windows.universal_control", params)])
 
         # Media playback & controls (clean query + YouTube watch / Spotify play / pause / next)

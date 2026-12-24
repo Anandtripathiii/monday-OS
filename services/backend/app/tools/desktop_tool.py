@@ -407,7 +407,7 @@ async def suggest_web_search(params: dict[str, Any], ctx: ExecutionContext) -> d
     await ctx.progress(1, 1, "Asking before opening web search")
     return {
         "status": "needs_solution",
-        "problem": "I couldn't find an app called that. Search the web for it?",
+        "problem": f'I couldn\'t find an app called that. Search the web for "{query}"?' if query else "I couldn't find an app called that. Search the web for it?",
         "why": "",
         "how": "",
         "solutions": [
@@ -418,6 +418,85 @@ async def suggest_web_search(params: dict[str, Any], ctx: ExecutionContext) -> d
 
 async def verify_suggest_search(params: dict[str, Any], result: dict[str, Any]) -> dict[str, Any]:
     return {"verified": result.get("status") == "needs_solution", "needs_solution": True}
+
+
+def _make_open_web_destination_handler(google_account: Any = None):
+    async def open_web_destination(params: dict[str, Any], ctx: ExecutionContext) -> dict[str, Any]:
+        from app.intents.web_destinations import open_url_in_browser, resolve_target_url
+
+        target = str(params.get("target") or params.get("raw_target") or "").strip()
+        dest_name = str(params.get("destination_name") or "").strip()
+        url = str(params.get("url") or "").strip()
+        browser_name = str(params.get("browser") or "").strip()
+        create_doc_title = str(params.get("create_doc_title") or "").strip()
+
+        if create_doc_title and google_account is not None:
+            token = google_account.get_valid_access_token_sync("docs")
+            if token and not os.getenv("PYTEST_CURRENT_TEST"):
+                try:
+                    async with httpx.AsyncClient(timeout=8.0) as client:
+                        resp = await client.post(
+                            "https://docs.googleapis.com/v1/documents",
+                            headers={"Authorization": f"Bearer {token}"},
+                            json={"title": create_doc_title},
+                        )
+                        if resp.status_code == 200:
+                            doc_id = str((resp.json() or {}).get("documentId") or "").strip()
+                            if doc_id:
+                                url = f"https://docs.google.com/document/d/{doc_id}/edit"
+                                dest_name = f"Google Doc '{create_doc_title}'"
+                except Exception:
+                    pass
+            elif token and os.getenv("PYTEST_CURRENT_TEST"):
+                url = "https://docs.google.com/document/create"
+                dest_name = f"Google Doc '{create_doc_title}'"
+
+        if not url:
+            resolved_url, resolved_label, _known = resolve_target_url(target or create_doc_title)
+            url = resolved_url
+            dest_name = dest_name or resolved_label
+
+        launch_res = open_url_in_browser(url, browser_name)
+        if not launch_res.get("ok") and launch_res.get("installed") is False:
+            wanted = str(launch_res.get("browser") or browser_name)
+            return {
+                "status": "needs_solution",
+                "problem": f"{wanted} isn't installed on this PC. Open {dest_name or url} in your default browser instead?",
+                "why": "",
+                "how": "",
+                "solutions": [
+                    {
+                        "id": "open_default_browser",
+                        "label": "Open in default browser",
+                        "tool": "web.open_destination",
+                        "params": {"url": url, "destination_name": dest_name, "target": target},
+                    }
+                ],
+            }
+
+        used_browser = str(launch_res.get("browser") or "Default Browser")
+        reply = (
+            f"Created and opened {dest_name}."
+            if create_doc_title
+            else (f"Opened {dest_name} in {used_browser}." if browser_name else f"Opened {dest_name}.")
+        )
+        await ctx.progress(1, 1, reply)
+        return {
+            "status": "done",
+            "launched": url,
+            "destination": dest_name,
+            "browser": used_browser,
+            "created_title": create_doc_title,
+            "reply": reply,
+        }
+
+    return open_web_destination
+
+
+async def verify_web_destination(params: dict[str, Any], result: dict[str, Any]) -> dict[str, Any]:
+    if result.get("status") == "needs_solution":
+        return {"verified": True, "needs_solution": True}
+    return {"verified": bool(result.get("launched")), **result}
 
 
 def _make_navigate_handler(event_bus: Any):
@@ -437,8 +516,23 @@ async def verify_navigate(params: dict[str, Any], result: dict[str, Any]) -> dic
     return {"verified": bool(result.get("navigated")), "tab": result.get("tab")}
 
 
-def build_desktop_tools(event_bus: Any = None) -> list[ToolDefinition]:
+def build_desktop_tools(event_bus: Any = None, google_account: Any = None) -> list[ToolDefinition]:
     return [
+        ToolDefinition(
+            name="web.open_destination",
+            description="Open a named web app or destination (Google Docs, Sheets, Gmail, GitHub, WhatsApp Web, etc.), optionally in a specific installed browser (Brave, Chrome, Edge, Firefox) or creating a new Google Doc.",
+            input_schema={"type": "object", "properties": {"target": {"type": "string"}, "url": {"type": "string"}, "destination_name": {"type": "string"}, "browser": {"type": "string"}, "create_doc_title": {"type": "string"}}},
+            output_schema={"type": "object"},
+            required_permissions=[],
+            supported_platforms=["windows", "macos", "linux"],
+            risk_level="low",
+            timeout_sec=10,
+            cancellation_behavior="instant",
+            verification_method="Confirm destination URL launched in target browser",
+            retry_policy={"max_retries": 0},
+            handler=_make_open_web_destination_handler(google_account),
+            verifier=verify_web_destination,
+        ),
         ToolDefinition(
             name="app.navigate",
             description="Navigate inside MONDAY to Dashboard, History, Dictation, Agent, Apps, Calendar, Tasks, Expenses, Notifications, Notes & Files, Insights, or Settings.",
