@@ -515,8 +515,7 @@ export default function App() {
           } else if (msg.type === "google_apps_updated" || msg.type === "calendar_status_changed") {
             window.dispatchEvent(new CustomEvent("monday:google-apps-updated", { detail: msg.payload || {} }));
             mondayApi.listCalendarEvents().then((d) => {
-              setCalEvents(d.events || []);
-              setCalStatus(d.status || null);
+              setCalendarData({ events: d.events || [], status: d.status || {} });
             }).catch(() => {});
           } else if (msg.type === "focus_workspace") {
             (window as any).mondayDesktop?.openWorkspace?.();
@@ -1495,34 +1494,16 @@ export default function App() {
                     </div>
                   )}
 
-                  {showSettingGroup("appearance theme glass blur opacity accent color font size animation motion") && (
+                  {showSettingGroup("motion reduced font size") && (
                     <div className="card" style={{ display: "flex", flexDirection: "column", gap: 12 }}>
-                      <h3 style={{ marginTop: 0, fontSize: 15, fontWeight: 600 }}>Appearance, Glass & Motion</h3>
-                      <label style={{ fontSize: 12.5, color: "var(--text-secondary)" }}>
-                        Theme
-                        <select className="input" value={settings.theme || "dark"} onChange={(e) => patchAndApply({ theme: e.target.value })} style={{ marginTop: 4 }}>
-                          <option value="dark">Coral Black Dark</option>
-                          <option value="light">Soft Light</option>
-                          <option value="auto">Auto (System)</option>
-                        </select>
-                      </label>
+                      <h3 style={{ marginTop: 0, fontSize: 15, fontWeight: 600 }}>Interface Scaling &amp; Motion</h3>
                       <label style={{ fontSize: 12.5, color: "var(--text-secondary)" }}>
                         Interface Text Size ({Math.round((settings.font_scale ?? 1) * 100)}%)
                         <input type="range" min={0.85} max={1.25} step={0.05} value={settings.font_scale ?? 1} onChange={(e) => patchAndApply({ font_scale: parseFloat(e.target.value) })} style={{ width: "100%" }} />
                       </label>
-                      <label style={{ fontSize: 12.5, color: "var(--text-secondary)" }}>
-                        Animation Intensity
-                        <select className="input" value={settings.animation_intensity || "full"} onChange={(e) => patchAndApply({ animation_intensity: e.target.value })} style={{ marginTop: 4 }}>
-                          <option value="full">Full Fluid Motion</option>
-                          <option value="subtle">Subtle Motion</option>
-                          <option value="reduced">Minimal Transitions</option>
-                        </select>
-                      </label>
-                      <ToggleSwitch checked={Boolean(settings.reduced_motion)} onChange={(v) => patchAndApply({ reduced_motion: v })} label="Reduced motion mode" hint="Minimizes animations for lower-power hardware or accessibility" />
+                      <ToggleSwitch checked={Boolean(settings.reduced_motion)} onChange={(v) => patchAndApply({ reduced_motion: v })} label="Reduced motion mode" hint="Uses quick 150ms cross-fades instead of smooth size morphing" />
                     </div>
                   )}
-
-                  {/* Legacy Floating Island positioning/sizing replaced by Top Notch at top edge (y=0) */}
 
                   {showSettingGroup("personalization name style proactive notifications startup onboarding") && (
                     <div className="card" style={{ display: "flex", flexDirection: "column", gap: 12 }}>
@@ -1552,48 +1533,6 @@ export default function App() {
                       <button className="btn" onClick={() => setShowOnboarding(true)}>
                         Replay Welcome Walkthrough
                       </button>
-                    </div>
-                  )}
-
-                  {showSettingGroup("orb sphere voice wave particle lighting fps performance quality") && (
-                    <div className="card" style={{ display: "flex", flexDirection: "column", gap: 12 }}>
-                      <h3 style={{ marginTop: 0, fontSize: 15, fontWeight: 600 }}>Signature Orb Customization</h3>
-                      <label style={{ fontSize: 12.5, color: "var(--text-secondary)" }}>
-                        Orb Style
-                        <select className="input" value={settings.orb_style || "neural"} onChange={(e) => patchAndApply({ orb_style: e.target.value })} style={{ marginTop: 4 }}>
-                          <option value="neural">Neural Fluid Sphere</option>
-                          <option value="fluid">Organic Glass Wave</option>
-                          <option value="minimal">Minimal Quiet Halo</option>
-                        </select>
-                      </label>
-                      <label style={{ fontSize: 12.5, color: "var(--text-secondary)" }}>
-                        Home Orb Size
-                        <select className="input" value={settings.orb_size || "medium"} onChange={(e) => patchAndApply({ orb_size: e.target.value })} style={{ marginTop: 4 }}>
-                          <option value="compact">Compact (108px)</option>
-                          <option value="medium">Balanced (138px)</option>
-                          <option value="large">Immersive (168px)</option>
-                        </select>
-                      </label>
-                      <label style={{ fontSize: 12.5, color: "var(--text-secondary)" }}>
-                        Audio Reactivity Sensitivity ({Number(settings.orb_audio_sensitivity ?? 1).toFixed(2)}x)
-                        <input type="range" min={0.4} max={2.0} step={0.05} value={settings.orb_audio_sensitivity ?? 1} onChange={(e) => patchAndApply({ orb_audio_sensitivity: parseFloat(e.target.value) })} style={{ width: "100%" }} />
-                      </label>
-                      <label style={{ fontSize: 12.5, color: "var(--text-secondary)" }}>
-                        Lighting & Rim Intensity ({Math.round((settings.orb_lighting_intensity ?? 0.85) * 100)}%)
-                        <input type="range" min={0.3} max={1.4} step={0.05} value={settings.orb_lighting_intensity ?? 0.85} onChange={(e) => patchAndApply({ orb_lighting_intensity: parseFloat(e.target.value) })} style={{ width: "100%" }} />
-                      </label>
-                      <label style={{ fontSize: 12.5, color: "var(--text-secondary)" }}>
-                        Particle Field Density ({Math.round((settings.orb_particle_density ?? 0.75) * 100)}%)
-                        <input type="range" min={0} max={1.3} step={0.05} value={settings.orb_particle_density ?? 0.75} onChange={(e) => patchAndApply({ orb_particle_density: parseFloat(e.target.value) })} style={{ width: "100%" }} />
-                      </label>
-                      <label style={{ fontSize: 12.5, color: "var(--text-secondary)" }}>
-                        Performance & Frame Budget
-                        <select className="input" value={settings.orb_performance_mode || "balanced"} onChange={(e) => patchAndApply({ orb_performance_mode: e.target.value, orb_fps_limit: e.target.value === "low_power" ? 30 : 60 })} style={{ marginTop: 4 }}>
-                          <option value="balanced">Balanced (up to 60 FPS)</option>
-                          <option value="quality">High Clarity</option>
-                          <option value="low_power">Low Power (24-30 FPS)</option>
-                        </select>
-                      </label>
                     </div>
                   )}
 
@@ -1631,43 +1570,44 @@ export default function App() {
                   )}
                 </div>
 
-                {aiTuningData && <AiTuningPanel tuning={aiTuningData} onReload={refreshAll} />}
-
                 <div className="card">
                   <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
                     <div>
-                      <div style={{ fontWeight: 600, fontSize: 14 }}>System Controls (Permissions, Devices & Diagnostics)</div>
-                      <div style={{ fontSize: 12, color: "var(--text-muted)" }}>Kept tucked away so your daily workspace stays distraction-free.</div>
+                      <div style={{ fontWeight: 600, fontSize: 14 }}>Developer &amp; System Controls (AI Tuning, Permissions, Diagnostics)</div>
+                      <div style={{ fontSize: 12, color: "var(--text-muted)" }}>Collapsed by default so Settings stays focused and clean.</div>
                     </div>
                     <button className="btn" onClick={() => setShowAdvancedSys((s) => !s)}>
-                      {showAdvancedSys ? "Hide" : "Show"}
+                      {showAdvancedSys ? "Hide Advanced" : "Show Advanced"}
                     </button>
                   </div>
                   {showAdvancedSys && (
-                    <div className="grid-2" style={{ marginTop: 14 }}>
-                      <div className="sub-tile">
-                        <div style={{ fontWeight: 600, fontSize: 13, marginBottom: 8 }}>Active Permissions ({permissions.length})</div>
-                        {permissions.map((p) => (
-                          <div key={p.id} style={{ display: "flex", justifyContent: "space-between", fontSize: 12, padding: "4px 0" }}>
-                            <span>{p.capability} ({p.mode})</span>
-                            <button className="btn btn-danger" style={{ padding: "2px 7px", fontSize: 11 }} onClick={() => mondayApi.revokePermission(p.id).then(refreshAll)}>Revoke</button>
+                    <div style={{ display: "flex", flexDirection: "column", gap: 14, marginTop: 14 }}>
+                      {aiTuningData && <AiTuningPanel tuning={aiTuningData} onReload={refreshAll} />}
+                      <div className="grid-2">
+                        <div className="sub-tile">
+                          <div style={{ fontWeight: 600, fontSize: 13, marginBottom: 8 }}>Active Permissions ({permissions.length})</div>
+                          {permissions.map((p) => (
+                            <div key={p.id} style={{ display: "flex", justifyContent: "space-between", fontSize: 12, padding: "4px 0" }}>
+                              <span>{p.capability} ({p.mode})</span>
+                              <button className="btn btn-danger" style={{ padding: "2px 7px", fontSize: 11 }} onClick={() => mondayApi.revokePermission(p.id).then(refreshAll)}>Revoke</button>
+                            </div>
+                          ))}
+                          {permissions.length === 0 && <div style={{ fontSize: 12, color: "var(--text-muted)" }}>No persistent grants.</div>}
+                        </div>
+                        <div className="sub-tile">
+                          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 8 }}>
+                            <span style={{ fontWeight: 600, fontSize: 13 }}>Audio &amp; Mobile Pairing</span>
+                            <button className="btn" style={{ padding: "3px 8px", fontSize: 11 }} onClick={async () => setPairCodeData(await mondayApi.initPairing())}>Pair Phone</button>
                           </div>
-                        ))}
-                        {permissions.length === 0 && <div style={{ fontSize: 12, color: "var(--text-muted)" }}>No persistent grants.</div>}
-                      </div>
-                      <div className="sub-tile">
-                        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 8 }}>
-                          <span style={{ fontWeight: 600, fontSize: 13 }}>Audio & Mobile Pairing</span>
-                          <button className="btn" style={{ padding: "3px 8px", fontSize: 11 }} onClick={async () => setPairCodeData(await mondayApi.initPairing())}>Pair Phone</button>
+                          {pairCodeData && <div className="mono" style={{ fontSize: 15, fontWeight: 700, marginBottom: 6 }}>Code: {pairCodeData.code}</div>}
+                          <div className="mono" style={{ fontSize: 11.5, color: "var(--text-secondary)" }}>
+                            Health: {diagnostics?.health_status || voiceHealth} • STT: {diagnostics?.last_stt_ms ?? "—"} ms • Plan: {diagnostics?.last_plan_ms ?? "—"} ms
+                          </div>
+                          <button className="btn" style={{ marginTop: 8, padding: "4px 10px", fontSize: 11.5 }} onClick={async () => setSpeakerTestInfo(await mondayApi.testSpeaker())}>
+                            <Volume2 size={12} /> Test Speaker
+                          </button>
+                          {speakerTestInfo && <div style={{ fontSize: 11.5, marginTop: 4 }}>{speakerTestInfo.backend} ({speakerTestInfo.first_audio_ms ?? "—"} ms)</div>}
                         </div>
-                        {pairCodeData && <div className="mono" style={{ fontSize: 15, fontWeight: 700, marginBottom: 6 }}>Code: {pairCodeData.code}</div>}
-                        <div className="mono" style={{ fontSize: 11.5, color: "var(--text-secondary)" }}>
-                          Health: {diagnostics?.health_status || voiceHealth} • STT: {diagnostics?.last_stt_ms ?? "—"} ms • Plan: {diagnostics?.last_plan_ms ?? "—"} ms
-                        </div>
-                        <button className="btn" style={{ marginTop: 8, padding: "4px 10px", fontSize: 11.5 }} onClick={async () => setSpeakerTestInfo(await mondayApi.testSpeaker())}>
-                          <Volume2 size={12} /> Test Speaker
-                        </button>
-                        {speakerTestInfo && <div style={{ fontSize: 11.5, marginTop: 4 }}>{speakerTestInfo.backend} ({speakerTestInfo.first_audio_ms ?? "—"} ms)</div>}
                       </div>
                     </div>
                   )}

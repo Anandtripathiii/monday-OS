@@ -292,11 +292,23 @@ export function ConnectorSetup({
               <div className="sub-tile" style={{ display: "grid", gap: 10 }}>
                 {!detail?.has_composio_key ? (
                   <>
-                    <div style={{ fontSize: 13, fontWeight: 600 }}>Quick Managed Setup (Composio)</div>
+                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+                      <div style={{ fontSize: 13, fontWeight: 600 }}>Quick Managed Setup (Composio)</div>
+                      <button
+                        className="btn"
+                        type="button"
+                        onClick={() => (window as any).mondayDesktop?.openExternal?.("https://app.composio.dev/settings")}
+                      >
+                        Get Composio API key
+                      </button>
+                    </div>
+                    <div style={{ fontSize: 12, color: "var(--text-secondary)" }}>
+                      Composio is a managed OAuth broker that stores only your encrypted access token in Windows Credential Manager and lets MONDAY run approved actions inside {name}.
+                    </div>
                     <ol style={{ margin: 0, paddingLeft: 18, fontSize: 12.5, color: "var(--text-secondary)" }}>
-                      <li>Open the Composio dashboard (<code className="mono">app.composio.dev</code>) and sign in.</li>
-                      <li>Create or copy your API Key under Settings &gt; API Keys.</li>
-                      <li>Paste the key below, save it, then click Connect to sign in cleanly in your browser.</li>
+                      <li>Click Get Composio API key above (opens <code className="mono">app.composio.dev/settings</code>) and sign in.</li>
+                      <li>Create or copy your API key, paste it below, and click Save Key.</li>
+                      <li>Click Connect to finish browser sign-in for {name}.</li>
                     </ol>
                     <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
                       <input
@@ -396,6 +408,16 @@ export function ConnectorSetup({
             <div style={{ fontSize: 13, color: "var(--text-secondary)" }}>
               Verify your local CLI installation, sign-in status, and run a harmless test command. File-editing tasks always ask for confirmation first.
             </div>
+            {!detail?.installed && id === "codex" && (
+              <div className="sub-tile" style={{ display: "grid", gap: 6, fontSize: 12.5, color: "var(--text-secondary)" }}>
+                <strong style={{ color: "var(--text)" }}>How to install Codex CLI</strong>
+                <ol style={{ margin: 0, paddingLeft: 18 }}>
+                  <li>Install Node.js 18 or newer if not installed yet.</li>
+                  <li>Run <code className="mono">npm install -g @openai/codex</code> in Terminal.</li>
+                  <li>Click Check again below once installation completes.</li>
+                </ol>
+              </div>
+            )}
             {(detail?.exe_path || detail?.version) && (
               <div className="sub-tile" style={{ fontSize: 12 }}>
                 <div><strong>Path:</strong> <span className="mono">{detail.exe_path}</span></div>
@@ -413,12 +435,13 @@ export function ConnectorSetup({
                     const r = await mondayApi.checkCliInstall(id);
                     setStatusMsg(r.summary || "Checked installation.");
                     await loadDetail();
+                    onUpdated?.();
                   } finally {
                     setBusy(false);
                   }
                 }}
               >
-                Check installation
+                {!detail?.installed ? "Check again" : "Check installation"}
               </button>
               <button
                 className="btn"
