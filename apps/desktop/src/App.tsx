@@ -331,8 +331,19 @@ export default function App() {
         await mondayApi.setVoiceState("listening");
       }
     });
-    return () => offShortcut?.();
-  }, []);
+    const offSelectConv = (window as any).mondayDesktop?.onWorkspaceSelectConversation?.((cid: string) => {
+      if (cid && mode === "workspace") {
+        setTab("home");
+        mondayApi.getConversation(cid).then((conv) => {
+          setMessages((conv.messages || []).map((m: any) => ({ role: m.role, content: m.content, task_id: m.task_id })));
+        }).catch(() => {});
+      }
+    });
+    return () => {
+      offShortcut?.();
+      offSelectConv?.();
+    };
+  }, [mode]);
 
   useEffect(() => {
     let ws: WebSocket | null = null;
@@ -422,11 +433,26 @@ export default function App() {
             setMicDaemonError(msg.payload.error || null);
           } else if (msg.type === "settings_updated") {
             applyPrefsLocally(msg.payload);
+            window.dispatchEvent(new CustomEvent("monday:settings-updated", { detail: msg.payload }));
           } else if (msg.type === "google_signin_updated") {
             setGoogleProfile(msg.payload);
             void refreshAll();
+          } else if (msg.type === "conversations_updated") {
+            window.dispatchEvent(new CustomEvent("monday:conversations-updated", { detail: msg.payload || {} }));
+          } else if (msg.type === "workspace_select_conversation") {
+            const cid = String(msg.payload?.conversation_id || "");
+            if (cid && mode === "workspace") {
+              setTab("home");
+              mondayApi.getConversation(cid).then((conv) => {
+                setMessages((conv.messages || []).map((m: any) => ({ role: m.role, content: m.content, task_id: m.task_id })));
+              }).catch(() => {});
+            }
           } else if (msg.type === "hotkey_event") {
             window.dispatchEvent(new CustomEvent("monday:notch-hotkey", { detail: msg.payload || {} }));
+            const act = String(msg.payload?.action || "");
+            if (act.startsWith("side_panel_")) {
+              window.dispatchEvent(new CustomEvent("monday:sidepanel-hotkey", { detail: msg.payload || {} }));
+            }
           } else if (msg.type === "notch_context") {
             (window as any).mondayDesktop?.updateNotchContext?.(msg.payload);
           } else if (msg.type === "island_control") {
@@ -640,7 +666,8 @@ export default function App() {
     return (
       <SidePanel
         activeConversationId={voice.active_conversation_id}
-        handleStyle={settings.handle_style || "translucent"}
+        reducedMotion={prefersReducedMotion(settings)}
+        shortcutLabel={settings.shortcut_sidepanel || "Alt+`"}
         onSelectConversation={async (cid) => {
           const conv = await mondayApi.getConversation(cid);
           setMessages((conv.messages || []).map((m: any) => ({ role: m.role, content: m.content, task_id: m.task_id })));

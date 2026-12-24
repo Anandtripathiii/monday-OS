@@ -10,6 +10,7 @@ const HEADLESS_TEST = process.env.MONDAY_HEADLESS_TEST === "1";
 
 const NOTCH_CANVAS_WIDTH = 680;
 const NOTCH_CANVAS_HEIGHT = 236;
+const SIDEPANEL_CANVAS_WIDTH = 340;
 const MIN_MAIN_WIDTH = 900;
 const MIN_MAIN_HEIGHT = 600;
 let windowBoundsSaveTimer = null;
@@ -20,7 +21,10 @@ let compactWindow = null;
 let notchWindow = null;
 let sidePanelWindow = null;
 let sidePanelExpanded = false;
-let sidePanelDestroyTimer = null;
+let sidePanelHideMode = "show";
+let sidePanelHiddenUntil = "";
+let sidePanelShortcutLabel = "Alt+`";
+let sidePanelSnoozeTimer = null;
 let mainWindowDestroyTimer = null;
 let mainWindowCloseToTray = true;
 let mainDragState = null;
@@ -454,53 +458,138 @@ function createNotchWindow() {
   }
 }
 
-function positionSidePanel(expanded = sidePanelExpanded) {
+function positionSidePanelWindow() {
   if (!sidePanelWindow || sidePanelWindow.isDestroyed()) return;
-  const wasExpanded = sidePanelExpanded;
-  sidePanelExpanded = Boolean(expanded);
-  sidePanelWindow.webContents.send("monday:side-panel-expanded", sidePanelExpanded);
-  if (!sidePanelExpanded) {
-    sidePanelWindow.hide();
-    sidePanelWindow.setFocusable(false);
-    clearTimeout(sidePanelDestroyTimer);
-    sidePanelDestroyTimer = setTimeout(() => {
-      if (!sidePanelExpanded && sidePanelWindow && !sidePanelWindow.isDestroyed()) {
-        sidePanelWindow.destroy();
-        sidePanelWindow = null;
-      }
-    }, 10000);
+  const display = resolveNotchDisplay();
+  const wa = display.workArea;
+  const width = Math.min(SIDEPANEL_CANVAS_WIDTH, wa.width);
+  const height = Math.max(120, wa.height);
+  sidePanelWindow.setBounds({ x: wa.x, y: wa.y, width, height }, false);
+  const payload = {
+    monitorKey: getMonitorKey(display),
+    x: wa.x,
+    y: wa.y,
+    width: wa.width,
+    height,
+    scaleFactor: display.scaleFactor || 1,
+  };
+  try {
+    sidePanelWindow.webContents.send("monday:sidepanel-monitor-info", payload);
+  } catch {}
+}
+
+function isSidePanelSnoozedNow() {
+  if (sidePanelHideMode === "hidden") return true;
+  if (!sidePanelHiddenUntil) return false;
+  const ts = Date.parse(sidePanelHiddenUntil);
+  return Number.isFinite(ts) && ts > Date.now();
+}
+
+function syncSidePanelVisibility() {
+  if (!sidePanelWindow || sidePanelWindow.isDestroyed()) return;
+  const shouldHide = notchFullscreenHidden || (isSidePanelSnoozedNow() && !sidePanelExpanded);
+  if (shouldHide) {
+    if (sidePanelWindow.isVisible()) sidePanelWindow.hide();
     return;
   }
-  clearTimeout(sidePanelDestroyTimer);
+  positionSidePanelWindow();
+  if (!HEADLESS_TEST && !sidePanelWindow.isVisible()) {
+    sidePanelWindow.showInactive();
+  }
+}
 
-  if (!wasExpanded) {
-    const area = screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).workArea;
-    sidePanelWindow.setBounds({
-      x: area.x + 12,
-      y: area.y + 12,
-      width: 320,
-      height: Math.max(80, area.height - 24),
-    }, false);
-    sidePanelWindow.setFocusable(true);
-    sidePanelWindow.show();
-    sidePanelWindow.focus();
+function updateTrayMenu() {
+  if (!tray) return;
+  const snoozed = isSidePanelSnoozedNow();
+  let sideLabel = `Open Side History (${sidePanelShortcutLabel})`;
+  if (snoozed) {
+    if (sidePanelHiddenUntil && Date.parse(sidePanelHiddenUntil) > Date.now()) {
+      const untilStr = new Date(sidePanelHiddenUntil).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
+      sideLabel = `Show side handle (hidden until ${untilStr})`;
+    } else {
+      sideLabel = "Show side handle";
+    }
+  }
+  const menu = Menu.buildFromTemplate([
+    { label: "Open MONDAY Workspace", click: () => createWorkspaceWindow() },
+    { label: "Show / Hide Top Notch", click: () => createNotchWindow() },
+    {
+      label: sideLabel,
+      click: async () => {
+        if (snoozed) {
+          sidePanelHideMode = "show";
+          sidePanelHiddenUntil = "";
+          clearTimeout(sidePanelSnoozeTimer);
+          await fetch(`${BACKEND_URL}/api/v1/settings`, {
+            method: "PATCH",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ side_panel_visibility: "show", side_panel_hidden_until: "" }),
+          }).catch(() => {});
+          syncSidePanelVisibility();
+          updateTrayMenu();
+        } else {
+          positionSidePanel(true);
+        }
+      },
+    },
+    { label: "Toggle Compact Card", click: () => createCompactWindow() },
+    { label: "Activate Voice (Ctrl+Shift+M)", click: () => triggerPushToTalk() },
+    { type: "separator" },
+    {
+      label: "Launch at Windows Startup",
+      type: "checkbox",
+      checked: app.getLoginItemSettings().openAtLogin,
+      click: (item) => {
+        app.setLoginItemSettings({ openAtLogin: item.checked });
+      },
+    },
+    { type: "separator" },
+    { label: "Emergency Stop (Ctrl+Shift+X)", click: () => triggerEmergencyStop() },
+    {
+      label: "Quit MONDAY Completely",
+      click: () => {
+        isQuitting = true;
+        app.quit();
+      },
+    },
+  ]);
+  tray.setContextMenu(menu);
+}
+
+function positionSidePanel(expanded = sidePanelExpanded) {
+  if (!sidePanelWindow || sidePanelWindow.isDestroyed()) return;
+  sidePanelExpanded = Boolean(expanded);
+  sidePanelWindow.webContents.send("monday:side-panel-expanded", sidePanelExpanded);
+  if (sidePanelExpanded) {
+    positionSidePanelWindow();
+    if (!HEADLESS_TEST && !sidePanelWindow.isVisible()) {
+      sidePanelWindow.showInactive();
+    }
+  } else {
+    syncSidePanelVisibility();
   }
 }
 
 function createSidePanelWindow() {
-  clearTimeout(sidePanelDestroyTimer);
   if (sidePanelWindow && !sidePanelWindow.isDestroyed()) {
-    positionSidePanel(!sidePanelExpanded);
+    syncSidePanelVisibility();
     return;
   }
+  const display = resolveNotchDisplay();
+  const wa = display.workArea;
+  const width = Math.min(SIDEPANEL_CANVAS_WIDTH, wa.width);
+  const height = Math.max(120, wa.height);
   sidePanelWindow = new BrowserWindow({
-    width: 320,
-    height: 480,
-    show: false,
+    width,
+    height,
+    x: wa.x,
+    y: wa.y,
+    show: !HEADLESS_TEST,
     frame: false,
     transparent: true,
     alwaysOnTop: true,
     resizable: false,
+    movable: false,
     skipTaskbar: true,
     hasShadow: false,
     focusable: false,
@@ -514,8 +603,19 @@ function createSidePanelWindow() {
   });
   sidePanelWindow.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
   sidePanelWindow.setAlwaysOnTop(true, "screen-saver");
+  sidePanelWindow.setIgnoreMouseEvents(true, { forward: true });
+  sidePanelWindow.setBounds({ x: wa.x, y: wa.y, width, height }, false);
   sidePanelWindow.loadURL(getAppUrl("sidepanel"));
-  sidePanelWindow.on("blur", () => positionSidePanel(false));
+  if (!HEADLESS_TEST) {
+    sidePanelWindow.once("ready-to-show", () => {
+      syncSidePanelVisibility();
+    });
+  }
+  sidePanelWindow.on("blur", () => {
+    if (sidePanelExpanded) {
+      sidePanelWindow.webContents.send("monday:shortcut", { action: "side_panel_blur_check" });
+    }
+  });
 }
 
 function createCompactWindow() {
@@ -577,31 +677,7 @@ function setupTray() {
   const iconPath = path.join(__dirname, "..", "assets", "icon.png");
   tray = new Tray(iconPath);
   tray.setToolTip("MONDAY — Running in background (Ctrl+Shift+M)");
-  const menu = Menu.buildFromTemplate([
-    { label: "Open MONDAY Workspace", click: () => createWorkspaceWindow() },
-    { label: "Show / Hide Top Notch", click: () => createNotchWindow() },
-    { label: "Toggle Compact Card", click: () => createCompactWindow() },
-    { label: "Activate Voice (Ctrl+Shift+M)", click: () => triggerPushToTalk() },
-    { type: "separator" },
-    {
-      label: "Launch at Windows Startup",
-      type: "checkbox",
-      checked: app.getLoginItemSettings().openAtLogin,
-      click: (item) => {
-        app.setLoginItemSettings({ openAtLogin: item.checked });
-      },
-    },
-    { type: "separator" },
-    { label: "Emergency Stop (Ctrl+Shift+X)", click: () => triggerEmergencyStop() },
-    {
-      label: "Quit MONDAY Completely",
-      click: () => {
-        isQuitting = true;
-        app.quit();
-      },
-    },
-  ]);
-  tray.setContextMenu(menu);
+  updateTrayMenu();
   tray.on("double-click", () => createWorkspaceWindow());
 }
 
@@ -612,6 +688,7 @@ app.whenReady().then(() => {
     createWorkspaceWindow();
   }
   createNotchWindow();
+  createSidePanelWindow();
   if (!HEADLESS_TEST) {
     setupTray();
   }
@@ -619,22 +696,13 @@ app.whenReady().then(() => {
   for (const evt of ["display-metrics-changed", "display-added", "display-removed"]) {
     screen.on(evt, () => {
       positionNotchWindow();
+      positionSidePanelWindow();
       reclampMainWindowToScreen();
     });
   }
 
   globalShortcut.register("CommandOrControl+Shift+M", () => triggerPushToTalk());
   globalShortcut.register("CommandOrControl+Shift+X", () => triggerEmergencyStop());
-  if (!globalShortcut.register("Alt+`", () => {
-    if (!sidePanelWindow || sidePanelWindow.isDestroyed()) {
-      createSidePanelWindow();
-      positionSidePanel(true);
-    } else {
-      positionSidePanel(!sidePanelExpanded);
-    }
-  })) {
-    console.warn("[MONDAY] Could not register Alt+Backquote for History.");
-  }
 
   ipcMain.handle("monday:notch-interactive", (event, inside) => {
     if (!notchWindow || notchWindow.isDestroyed() || event.sender !== notchWindow.webContents) return;
@@ -667,6 +735,7 @@ app.whenReady().then(() => {
       notchActiveMonitor = ctx.monitor;
     }
     syncNotchVisibility();
+    syncSidePanelVisibility();
   });
 
   ipcMain.handle("monday:toggle-notch", async () => createNotchWindow());
@@ -835,7 +904,89 @@ app.whenReady().then(() => {
       sidePanelWindow.setContentProtection(opts.hideInRecordings);
     }
     if (sidePanelWindow && !sidePanelWindow.isDestroyed()) {
-      positionSidePanel(sidePanelExpanded);
+      positionSidePanelWindow();
+    }
+    return true;
+  });
+  ipcMain.handle("monday:sidepanel-interactive", (event, inside) => {
+    if (!sidePanelWindow || sidePanelWindow.isDestroyed() || event.sender !== sidePanelWindow.webContents) return;
+    sidePanelWindow.setIgnoreMouseEvents(!inside, { forward: true });
+  });
+  ipcMain.handle("monday:sidepanel-focusable", async (event, payload) => {
+    if (!sidePanelWindow || sidePanelWindow.isDestroyed() || event.sender !== sidePanelWindow.webContents) return false;
+    const enable = Boolean(payload?.focusable);
+    const restorePrevious = Boolean(payload?.restorePrevious);
+    if (enable) {
+      await fetch(`${BACKEND_URL}/api/v1/desktop/sidepanel-focus`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "capture" }),
+      }).catch(() => {});
+      sidePanelWindow.setFocusable(true);
+      if (!HEADLESS_TEST) sidePanelWindow.show();
+      sidePanelWindow.focus();
+      sidePanelExpanded = true;
+    } else {
+      sidePanelExpanded = false;
+      if (sidePanelWindow.isFocused()) sidePanelWindow.blur();
+      sidePanelWindow.setFocusable(false);
+      syncSidePanelVisibility();
+      if (restorePrevious) {
+        await fetch(`${BACKEND_URL}/api/v1/desktop/sidepanel-focus`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ action: "restore" }),
+        }).catch(() => {});
+      }
+    }
+    return true;
+  });
+  ipcMain.handle("monday:sidepanel-monitor-info", () => {
+    const display = resolveNotchDisplay();
+    const wa = display.workArea;
+    return {
+      monitorKey: getMonitorKey(display),
+      x: wa.x,
+      y: wa.y,
+      width: wa.width,
+      height: wa.height,
+      scaleFactor: display.scaleFactor || 1,
+    };
+  });
+  ipcMain.handle("monday:sidepanel-hide-schedule", (_e, opts) => {
+    if (typeof opts?.visibility === "string") {
+      sidePanelHideMode = opts.visibility === "hidden" ? "hidden" : "show";
+    }
+    if (typeof opts?.hiddenUntil === "string") {
+      sidePanelHiddenUntil = opts.hiddenUntil;
+    }
+    if (typeof opts?.shortcut === "string" && opts.shortcut.trim()) {
+      sidePanelShortcutLabel = opts.shortcut.trim();
+    }
+    clearTimeout(sidePanelSnoozeTimer);
+    if (sidePanelHiddenUntil && sidePanelHideMode !== "hidden") {
+      const msLeft = Date.parse(sidePanelHiddenUntil) - Date.now();
+      if (Number.isFinite(msLeft) && msLeft > 0) {
+        sidePanelSnoozeTimer = setTimeout(() => {
+          sidePanelHiddenUntil = "";
+          fetch(`${BACKEND_URL}/api/v1/settings`, {
+            method: "PATCH",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ side_panel_visibility: "show", side_panel_hidden_until: "" }),
+          }).catch(() => {});
+          syncSidePanelVisibility();
+          updateTrayMenu();
+        }, msLeft + 50);
+      }
+    }
+    syncSidePanelVisibility();
+    updateTrayMenu();
+    return true;
+  });
+  ipcMain.handle("monday:open-conversation-workspace", async (_e, conversationId) => {
+    createWorkspaceWindow();
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.webContents.send("monday:workspace-select-conversation", String(conversationId || ""));
     }
     return true;
   });

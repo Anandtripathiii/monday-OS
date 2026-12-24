@@ -1,356 +1,731 @@
-import { getRendererBridge, logRendererError } from "../services/ipc";
-import React, { useEffect, useMemo, useRef, useState } from "react";
-import { ChevronRight, ExternalLink, MessageSquarePlus, Search, Send, X } from "lucide-react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Lock, LockOpen, MoreHorizontal, Plus, Search, X } from "lucide-react";
 import { mondayApi } from "../services/api";
+import { KeyChip } from "../features/notch/KeyChip";
+import { formatShortcutChips } from "../features/notch/notchMachine";
+import {
+  clampHandleCenterY,
+  groupConversationsBySession,
+  SIDEPANEL_HOVER_DWELL_MS,
+  SIDEPANEL_OPEN_LEAVE_MS,
+  SIDEPANEL_PEEK_LEAVE_MS,
+  type SidePanelState,
+} from "../features/sidepanel/sidePanelMachine";
+import { SidePanelShell } from "../features/sidepanel/SidePanelShell";
 
 interface Props {
   activeConversationId: string | null;
   onSelectConversation: (convId: string) => void;
-  handleStyle?: string;
+  reducedMotion?: boolean;
+  shortcutLabel?: string;
 }
 
-function groupLabelForIso(iso: string): "Today" | "Yesterday" | "Earlier" {
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return "Earlier";
-  const now = new Date();
-  const diffDays = Math.floor((now.setHours(0, 0, 0, 0) - new Date(d).setHours(0, 0, 0, 0)) / 86400000);
-  if (diffDays <= 0) return "Today";
-  if (diffDays === 1) return "Yesterday";
-  return "Earlier";
-}
+const MiniStaticOrb: React.FC<{ active?: boolean }> = ({ active = false }) => (
+  <svg width="16" height="16" viewBox="0 0 18 18" aria-hidden="true" style={{ flexShrink: 0 }}>
+    <circle
+      cx="9"
+      cy="9"
+      r="7"
+      fill="none"
+      stroke={active ? "var(--accent)" : "var(--notch-ring-idle)"}
+      strokeWidth="1.5"
+    />
+    <circle
+      cx="9"
+      cy="9"
+      r="3.2"
+      fill={active ? "var(--accent)" : "var(--notch-ring-sub)"}
+    />
+  </svg>
+);
 
-export const SidePanel: React.FC<Props> = ({ activeConversationId, onSelectConversation, handleStyle = "translucent" }) => {
-  const [expanded, setExpanded] = useState(false);
-  const [loadError, setLoadError] = useState("");
+export const SidePanel: React.FC<Props> = ({
+  activeConversationId,
+  onSelectConversation,
+  reducedMotion = false,
+  shortcutLabel: propShortcut,
+}) => {
+  const desktop = (window as any).mondayDesktop;
 
-  useEffect(() => {
-    const desktop = getRendererBridge();
-    let active = true;
-    const stop = desktop?.onSidePanelExpanded?.(setExpanded);
-    desktop?.getSidePanelExpanded?.().then((value) => { if (active) setExpanded(value); }).catch(() => {});
-    return () => {
-      active = false;
-      stop?.();
-    };
-  }, []);
+  const [panelState, setPanelState] = useState<SidePanelState>("handle");
+  const [locked, setLocked] = useState(false);
+  const [shortcutLabel, setShortcutLabel] = useState(propShortcut || "Alt+`");
+  const [canvasHeight, setCanvasHeight] = useState(800);
+  const [monitorKey, setMonitorKey] = useState("primary");
+  const [positionsMap, setPositionsMap] = useState<Record<string, number>>({});
+  const [handleCenterY, setHandleCenterY] = useState(400);
+
+  const [hideMode, setHideMode] = useState<"show" | "hidden">("show");
+  const [hiddenUntil, setHiddenUntil] = useState("");
+  const [openedWhileHidden, setOpenedWhileHidden] = useState(false);
+  const [tipsDismissed, setTipsDismissed] = useState(false);
+
   const [conversations, setConversations] = useState<any[]>([]);
-  const searchRef = useRef<HTMLInputElement>(null);
   const [search, setSearch] = useState("");
   const [selectedIdx, setSelectedIdx] = useState(0);
-  const [activeConv, setActiveConv] = useState<any | null>(null);
-  const [followUp, setFollowUp] = useState("");
+  const [menuConvId, setMenuConvId] = useState<string | null>(null);
+  const [renamingId, setRenamingId] = useState<string | null>(null);
+  const [renameDraft, setRenameDraft] = useState("");
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [lockEscHint, setLockEscHint] = useState(false);
 
-  const loadConversations = async () => {
+  const [isDragging, setIsDragging] = useState(false);
+  const [showPeekMenu, setShowPeekMenu] = useState(false);
+
+  const searchRef = useRef<HTMLInputElement | null>(null);
+  const renameInputRef = useRef<HTMLInputElement | null>(null);
+  const dwellTimerRef = useRef<number | null>(null);
+  const peekLeaveTimerRef = useRef<number | null>(null);
+  const openLeaveTimerRef = useRef<number | null>(null);
+  const lockEscTimerRef = useRef<number | null>(null);
+  const dragStateRef = useRef<{ startY: number; origCenterY: number; moved: boolean } | null>(null);
+  const justDraggedRef = useRef(false);
+  const hoverStateRef = useRef({ handle: false, menu: false, panel: false });
+  const altCyclingRef = useRef(false);
+
+  const clearTimers = useCallback(() => {
+    if (dwellTimerRef.current) { window.clearTimeout(dwellTimerRef.current); dwellTimerRef.current = null; }
+    if (peekLeaveTimerRef.current) { window.clearTimeout(peekLeaveTimerRef.current); peekLeaveTimerRef.current = null; }
+    if (openLeaveTimerRef.current) { window.clearTimeout(openLeaveTimerRef.current); openLeaveTimerRef.current = null; }
+  }, []);
+
+  const isCurrentlySnoozed = useMemo(() => {
+    if (hideMode === "hidden") return true;
+    if (!hiddenUntil) return false;
+    const ts = Date.parse(hiddenUntil);
+    return Number.isFinite(ts) && ts > Date.now();
+  }, [hideMode, hiddenUntil]);
+
+  const loadConversations = useCallback(async () => {
     try {
       const list = await mondayApi.listConversations();
-      setConversations(list);
-      if (activeConversationId) {
-        const hit = list.find((c) => c.id === activeConversationId);
-        if (hit) setActiveConv(hit);
-      }
-      setLoadError("");
-    } catch (error) {
-      const message = error instanceof Error ? error.message : "Could not load conversations.";
-      setLoadError(message);
-      logRendererError("Side panel", message);
+      setConversations(Array.isArray(list) ? list : []);
+    } catch {
+      // Keep prior conversations on transient load hiccup
     }
-  };
+  }, []);
+
+  const syncSettings = useCallback(async (prefs?: any) => {
+    try {
+      const p = prefs || await mondayApi.getSettings();
+      if (!p) return;
+      if (p.shortcut_sidepanel) setShortcutLabel(String(p.shortcut_sidepanel));
+      setTipsDismissed(Boolean(p.side_panel_tips_dismissed));
+      setLocked(Boolean(p.side_panel_locked));
+      const vis = String(p.side_panel_visibility || "show").toLowerCase() === "hidden" ? "hidden" : "show";
+      setHideMode(vis);
+      setHiddenUntil(String(p.side_panel_hidden_until || ""));
+      try {
+        const parsed = JSON.parse(String(p.side_panel_positions_json || "{}"));
+        if (parsed && typeof parsed === "object") {
+          setPositionsMap(parsed);
+        }
+      } catch {
+        setPositionsMap({});
+      }
+      desktop?.notifySidePanelHideSchedule?.({
+        visibility: vis,
+        hiddenUntil: String(p.side_panel_hidden_until || ""),
+        shortcut: String(p.shortcut_sidepanel || "Alt+`"),
+      });
+    } catch {
+      // ignore offline boot
+    }
+  }, [desktop]);
 
   useEffect(() => {
-    if (expanded) {
-      searchRef.current?.focus();
-      loadConversations();
+    syncSettings();
+    loadConversations();
+    desktop?.getSidePanelMonitorInfo?.().then((info: any) => {
+      if (info?.height) setCanvasHeight(Number(info.height));
+      if (info?.monitorKey) setMonitorKey(String(info.monitorKey));
+    }).catch(() => {});
+    const offMon = desktop?.onSidePanelMonitorChanged?.((info: any) => {
+      if (info?.height) setCanvasHeight(Number(info.height));
+      if (info?.monitorKey) setMonitorKey(String(info.monitorKey));
+    });
+    return () => { offMon?.(); };
+  }, [desktop, loadConversations, syncSettings]);
+
+  // Apply stored per-monitor handle Y or vertically center
+  useEffect(() => {
+    const savedY = positionsMap[monitorKey];
+    const desired = typeof savedY === "number" && Number.isFinite(savedY)
+      ? savedY
+      : Math.round(canvasHeight / 2);
+    setHandleCenterY(clampHandleCenterY(desired, canvasHeight));
+  }, [positionsMap, monitorKey, canvasHeight]);
+
+  // Keep panel hidden vs resting handle synchronized when closed + single one-shot wake timer for 10m/1h snooze
+  useEffect(() => {
+    if (panelState !== "open") {
+      if (isCurrentlySnoozed && panelState !== "hidden") {
+        setPanelState("hidden");
+        setShowPeekMenu(false);
+      } else if (!isCurrentlySnoozed && panelState === "hidden") {
+        setPanelState("handle");
+      }
     }
-  }, [expanded, activeConversationId]);
+    if (!hiddenUntil || hideMode === "hidden") return;
+    const msLeft = Date.parse(hiddenUntil) - Date.now();
+    if (!Number.isFinite(msLeft) || msLeft <= 0) {
+      setHiddenUntil("");
+      return;
+    }
+    const t = window.setTimeout(() => {
+      setHiddenUntil("");
+      setOpenedWhileHidden(false);
+      if (panelState === "hidden") setPanelState("handle");
+    }, msLeft + 50);
+    return () => window.clearTimeout(t);
+  }, [isCurrentlySnoozed, panelState, hiddenUntil, hideMode]);
+
+  const openPanel = useCallback(async (opts?: { focusSearch?: boolean; fromAltCycle?: boolean }) => {
+    clearTimers();
+    setShowPeekMenu(false);
+    setLockEscHint(false);
+    setOpenedWhileHidden(isCurrentlySnoozed);
+    altCyclingRef.current = Boolean(opts?.fromAltCycle);
+    setPanelState("open");
+    await loadConversations();
+    if (!opts?.fromAltCycle && opts?.focusSearch !== false) {
+      await desktop?.setSidePanelFocusable?.(true, false);
+      window.setTimeout(() => searchRef.current?.focus(), 60);
+    }
+  }, [clearTimers, desktop, isCurrentlySnoozed, loadConversations]);
+
+  const closePanel = useCallback(async (opts?: { restoreExternalFocus?: boolean }) => {
+    clearTimers();
+    setMenuConvId(null);
+    setRenamingId(null);
+    setConfirmDeleteId(null);
+    setLockEscHint(false);
+    altCyclingRef.current = false;
+    setPanelState(isCurrentlySnoozed ? "hidden" : "handle");
+    await desktop?.setSidePanelFocusable?.(false, opts?.restoreExternalFocus !== false);
+  }, [clearTimers, desktop, isCurrentlySnoozed]);
+
+  // Sync IPC from Electron main & onboarding practice
+  useEffect(() => {
+    const offExp = desktop?.onSidePanelExpanded?.((exp: boolean) => {
+      if (exp) void openPanel({ focusSearch: true });
+      else void closePanel({ restoreExternalFocus: true });
+    });
+    return () => { offExp?.(); };
+  }, [desktop, openPanel, closePanel]);
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
     if (!q) return conversations;
     return conversations.filter((c) => {
-      const hay = `${c.title || ""} ${(c.messages || []).map((m: any) => m.content).join(" ")}`.toLowerCase();
-      return hay.includes(q);
+      if (String(c.title || "").toLowerCase().includes(q)) return true;
+      return (c.messages || []).some((m: any) => String(m.content || "").toLowerCase().includes(q));
     });
   }, [conversations, search]);
 
-  const grouped = useMemo(() => {
-    const groups: Record<"Today" | "Yesterday" | "Earlier", any[]> = {
-      Today: [],
-      Yesterday: [],
-      Earlier: [],
-    };
-    for (const c of filtered) {
-      groups[groupLabelForIso(c.updated_at || c.created_at || "")].push(c);
-    }
-    return groups;
-  }, [filtered]);
+  const grouped = useMemo(() => groupConversationsBySession(filtered), [filtered]);
+  const flatOrdered = useMemo(() => grouped.flatMap((g) => g.items), [grouped]);
 
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (!expanded) return;
-      const inSearch = e.target === searchRef.current;
-      const editing = e.target instanceof HTMLElement && e.target.closest("input, textarea, [contenteditable]");
-      if (editing && !inSearch && e.key !== "Escape") return;
-      if (e.key === "Enter" && inSearch) {
-        const picked = filtered[selectedIdx];
-        if (!picked) return;
-        e.preventDefault();
-        setActiveConv(picked);
-        onSelectConversation(picked.id);
-      } else if (e.key === "ArrowDown") {
-        if (filtered.length > 0) {
-          e.preventDefault();
-          setSelectedIdx((i) => (i + 1) % filtered.length);
-        }
-      } else if (e.key === "ArrowUp") {
-        if (filtered.length > 0) {
-          e.preventDefault();
-          setSelectedIdx((i) => (i - 1 + filtered.length) % filtered.length);
-        }
-      } else if (expanded && e.key === "Escape") {
-        setExpanded(false);
-        (window as any).mondayDesktop?.toggleSidePanel?.(false);
-      }
-    };
-    const onKeyUp = (e: KeyboardEvent) => {
-      if (e.key === "Alt" && expanded && filtered[selectedIdx]) {
-        const picked = filtered[selectedIdx];
-        setActiveConv(picked);
-        onSelectConversation(picked.id);
-      }
-    };
-    window.addEventListener("keydown", onKey);
-    window.addEventListener("keyup", onKeyUp);
-    return () => {
-      window.removeEventListener("keydown", onKey);
-      window.removeEventListener("keyup", onKeyUp);
-    };
-  }, [expanded, filtered, selectedIdx, onSelectConversation]);
-
-  const panelSurfaceStyle: React.CSSProperties =
-    handleStyle === "solid"
-      ? { background: "var(--sidepanel-solid)", backdropFilter: "none" }
-      : { background: "var(--sidepanel-glass)", backdropFilter: "blur(var(--glass-blur))" };
-
-  if (!expanded) {
-    return (
-      <div
-        onClick={() => {
-          setExpanded(true);
-          (window as any).mondayDesktop?.toggleSidePanel?.(true);
-        }}
-        title="Open MONDAY Side Panel (Alt+`)"
-        role="button"
-        tabIndex={0}
-        style={{
-          width: 18,
-          height: 96,
-          margin: "2px 0 0 2px",
-          borderRadius: "0 12px 12px 0",
-          border: "1px solid var(--border-strong)",
-          borderLeft: "none",
-          display: "flex",
-          flexDirection: "column",
-          alignItems: "center",
-          justifyContent: "center",
-          gap: 6,
-          cursor: "pointer",
-          color: "var(--accent)",
-          ...panelSurfaceStyle,
-        }}
-      >
-        <div
-          style={{
-            width: 4,
-            height: 28,
-            borderRadius: 99,
-            background: "repeating-linear-gradient(to bottom, var(--accent) 0 3px, transparent 3px 6px)",
-          }}
-        />
-        <ChevronRight size={12} />
-      </div>
-    );
-  }
-
-  const startNewChat = async () => {
-    const created = await mondayApi.createNewConversation("New Chat");
-    await loadConversations();
-    setActiveConv(created);
-    onSelectConversation(created.id);
-  };
-
-  const sendFollowUp = async (e: React.FormEvent) => {
-    e.preventDefault();
-    const clean = followUp.trim();
-    if (!clean) return;
-    setFollowUp("");
-    const cid = activeConv?.id || activeConversationId;
-    await mondayApi.sendCommand(clean, "text", cid);
-    if (cid) {
-      const refreshed = await mondayApi.getConversation(cid);
-      setActiveConv(refreshed);
+    if (flatOrdered.length === 0) {
+      setSelectedIdx(0);
+    } else if (selectedIdx >= flatOrdered.length) {
+      setSelectedIdx(flatOrdered.length - 1);
     }
-    await loadConversations();
+  }, [flatOrdered.length, selectedIdx]);
+
+  const activateConversation = useCallback(async (conv: any) => {
+    if (!conv?.id) return;
+    onSelectConversation(conv.id);
+    try {
+      await mondayApi.openConversationInWorkspace(conv.id);
+      await desktop?.openConversationInWorkspace?.(conv.id);
+    } catch {
+      // Fallback already calls onSelectConversation
+    }
+    if (!locked || altCyclingRef.current) {
+      await closePanel({ restoreExternalFocus: false });
+    }
+  }, [onSelectConversation, desktop, locked, closePanel]);
+
+  // Listen for native global Alt+` / Alt+Shift+` / Alt release / Escape cancel + live updates
+  useEffect(() => {
+    const handleShortcut = (payload: any) => {
+      const action = String(payload?.action || "");
+      if (action === "side_panel_cycle_next" || action === "side_panel_cycle_prev") {
+        const backward = action === "side_panel_cycle_prev";
+        if (panelState !== "open") {
+          setSelectedIdx(0);
+          void openPanel({ focusSearch: false, fromAltCycle: Boolean(payload?.altHeld !== false) });
+        } else {
+          altCyclingRef.current = true;
+          setSelectedIdx((prev) => {
+            const len = Math.max(1, flatOrdered.length);
+            return backward ? (prev - 1 + len) % len : (prev + 1) % len;
+          });
+        }
+      } else if (action === "side_panel_alt_released") {
+        if (panelState === "open" && altCyclingRef.current) {
+          altCyclingRef.current = false;
+          const picked = flatOrdered[selectedIdx];
+          if (picked) void activateConversation(picked);
+          else void closePanel({ restoreExternalFocus: true });
+        }
+      } else if (action === "side_panel_cancel_alt") {
+        if (panelState === "open") {
+          void closePanel({ restoreExternalFocus: true });
+        }
+      } else if (action === "side_panel_toggle") {
+        if (panelState === "open") void closePanel({ restoreExternalFocus: true });
+        else void openPanel({ focusSearch: true });
+      } else if (action === "side_panel_blur_check") {
+        if (panelState === "open" && !locked && !menuConvId && !renamingId && !confirmDeleteId) {
+          void closePanel({ restoreExternalFocus: false });
+        }
+      }
+    };
+    const offSc = desktop?.onShortcutAction?.(handleShortcut);
+    const onWin = (ev: Event) => handleShortcut((ev as CustomEvent).detail);
+    window.addEventListener("monday:sidepanel-hotkey", onWin);
+
+    const onSettingsUpd = (ev: Event) => {
+      const detail = (ev as CustomEvent).detail;
+      if (detail) void syncSettings(detail);
+    };
+    const onConvUpd = () => { void loadConversations(); };
+    window.addEventListener("monday:settings-updated", onSettingsUpd);
+    window.addEventListener("monday:conversations-updated", onConvUpd);
+    return () => {
+      offSc?.();
+      window.removeEventListener("monday:sidepanel-hotkey", onWin);
+      window.removeEventListener("monday:settings-updated", onSettingsUpd);
+      window.removeEventListener("monday:conversations-updated", onConvUpd);
+    };
+  }, [desktop, panelState, flatOrdered, selectedIdx, openPanel, closePanel, activateConversation, syncSettings, loadConversations]);
+
+  // Drag handle vertically with zero jitter + whole-pixel save per monitor
+  const startDrag = useCallback((clientY: number) => {
+    clearTimers();
+    setShowPeekMenu(false);
+    setPanelState("handle");
+    dragStateRef.current = { startY: clientY, origCenterY: handleCenterY, moved: false };
+    setIsDragging(true);
+  }, [clearTimers, handleCenterY]);
+
+  useEffect(() => {
+    if (!isDragging) return;
+    const onMove = (e: MouseEvent) => {
+      const st = dragStateRef.current;
+      if (!st) return;
+      const dy = e.clientY - st.startY;
+      if (Math.abs(dy) >= 4) st.moved = true;
+      setHandleCenterY(clampHandleCenterY(st.origCenterY + dy, canvasHeight));
+    };
+    const onUp = (e: MouseEvent) => {
+      const st = dragStateRef.current;
+      dragStateRef.current = null;
+      setIsDragging(false);
+      if (!st) return;
+      if (st.moved) {
+        justDraggedRef.current = true;
+        window.setTimeout(() => { justDraggedRef.current = false; }, 90);
+        const snappedY = clampHandleCenterY(st.origCenterY + (e.clientY - st.startY), canvasHeight);
+        setHandleCenterY(snappedY);
+        const nextMap = { ...positionsMap, [monitorKey]: snappedY };
+        setPositionsMap(nextMap);
+        void mondayApi.patchSettings({ side_panel_positions_json: JSON.stringify(nextMap) }).catch(() => {});
+      }
+    };
+    window.addEventListener("mousemove", onMove);
+    window.addEventListener("mouseup", onUp);
+    return () => {
+      window.removeEventListener("mousemove", onMove);
+      window.removeEventListener("mouseup", onUp);
+    };
+  }, [isDragging, canvasHeight, positionsMap, monitorKey]);
+
+  // Hover peek (250ms in / 400ms out) + Unlocked auto-hide (700ms out)
+  const schedulePeekExit = useCallback(() => {
+    if (peekLeaveTimerRef.current) window.clearTimeout(peekLeaveTimerRef.current);
+    peekLeaveTimerRef.current = window.setTimeout(() => {
+      if (!hoverStateRef.current.handle && !hoverStateRef.current.menu && panelState === "peek") {
+        setShowPeekMenu(false);
+        setPanelState(isCurrentlySnoozed ? "hidden" : "handle");
+      }
+    }, SIDEPANEL_PEEK_LEAVE_MS);
+  }, [panelState, isCurrentlySnoozed]);
+
+  const handleHandleHover = useCallback((inside: boolean) => {
+    hoverStateRef.current.handle = inside;
+    if (panelState === "open" || isDragging) return;
+    if (inside) {
+      if (peekLeaveTimerRef.current) { window.clearTimeout(peekLeaveTimerRef.current); peekLeaveTimerRef.current = null; }
+      if (!dwellTimerRef.current && panelState === "handle") {
+        dwellTimerRef.current = window.setTimeout(() => {
+          dwellTimerRef.current = null;
+          if (hoverStateRef.current.handle) {
+            setPanelState("peek");
+            setShowPeekMenu(true);
+          }
+        }, SIDEPANEL_HOVER_DWELL_MS);
+      }
+    } else {
+      if (dwellTimerRef.current) { window.clearTimeout(dwellTimerRef.current); dwellTimerRef.current = null; }
+      schedulePeekExit();
+    }
+  }, [panelState, isDragging, schedulePeekExit]);
+
+  const handleMenuHover = useCallback((inside: boolean) => {
+    hoverStateRef.current.menu = inside;
+    if (inside) {
+      if (peekLeaveTimerRef.current) { window.clearTimeout(peekLeaveTimerRef.current); peekLeaveTimerRef.current = null; }
+    } else {
+      schedulePeekExit();
+    }
+  }, [schedulePeekExit]);
+
+  const handleOpenPanelPointer = useCallback((inside: boolean) => {
+    hoverStateRef.current.panel = inside;
+    if (panelState !== "open") return;
+    if (inside) {
+      if (openLeaveTimerRef.current) { window.clearTimeout(openLeaveTimerRef.current); openLeaveTimerRef.current = null; }
+      return;
+    }
+    const busySubUi = Boolean(menuConvId || renamingId || confirmDeleteId || search.trim() || locked);
+    if (busySubUi) return;
+    if (openLeaveTimerRef.current) window.clearTimeout(openLeaveTimerRef.current);
+    openLeaveTimerRef.current = window.setTimeout(() => {
+      if (!hoverStateRef.current.panel && !locked) {
+        void closePanel({ restoreExternalFocus: true });
+      }
+    }, SIDEPANEL_OPEN_LEAVE_MS);
+  }, [panelState, menuConvId, renamingId, confirmDeleteId, search, locked, closePanel]);
+
+  const handleHideFor = useCallback(async (choice: "10m" | "1h" | "forever") => {
+    setShowPeekMenu(false);
+    setPanelState("hidden");
+    const now = Date.now();
+    if (choice === "forever") {
+      setHideMode("hidden");
+      setHiddenUntil("");
+      await mondayApi.patchSettings({ side_panel_visibility: "hidden", side_panel_hidden_until: "" }).catch(() => {});
+      desktop?.notifySidePanelHideSchedule?.({ visibility: "hidden", hiddenUntil: "", shortcut: shortcutLabel });
+      return;
+    }
+    const deltaMs = choice === "1h" ? 3600_000 : 600_000;
+    const untilIso = new Date(now + deltaMs).toISOString();
+    setHideMode("show");
+    setHiddenUntil(untilIso);
+    await mondayApi.patchSettings({ side_panel_visibility: "show", side_panel_hidden_until: untilIso }).catch(() => {});
+    desktop?.notifySidePanelHideSchedule?.({ visibility: "show", hiddenUntil: untilIso, shortcut: shortcutLabel });
+  }, [desktop, shortcutLabel]);
+
+  const handleShowAgain = useCallback(async () => {
+    setHideMode("show");
+    setHiddenUntil("");
+    setOpenedWhileHidden(false);
+    await mondayApi.patchSettings({ side_panel_visibility: "show", side_panel_hidden_until: "" }).catch(() => {});
+    desktop?.notifySidePanelHideSchedule?.({ visibility: "show", hiddenUntil: "", shortcut: shortcutLabel });
+  }, [desktop, shortcutLabel]);
+
+  // Keyboard navigation when panel is open
+  const onPanelKeyDown = (e: React.KeyboardEvent) => {
+    if (e.key === "Escape") {
+      e.preventDefault();
+      if (renamingId) { setRenamingId(null); return; }
+      if (confirmDeleteId) { setConfirmDeleteId(null); return; }
+      if (menuConvId) { setMenuConvId(null); return; }
+      if (locked && !lockEscHint) {
+        setLockEscHint(true);
+        if (lockEscTimerRef.current) window.clearTimeout(lockEscTimerRef.current);
+        lockEscTimerRef.current = window.setTimeout(() => setLockEscHint(false), 1800);
+        return;
+      }
+      void closePanel({ restoreExternalFocus: true });
+      return;
+    }
+    if (renamingId) return;
+    if (e.key === "ArrowDown") {
+      e.preventDefault();
+      setSelectedIdx((i) => Math.min(Math.max(0, flatOrdered.length - 1), i + 1));
+    } else if (e.key === "ArrowUp") {
+      e.preventDefault();
+      setSelectedIdx((i) => Math.max(0, i - 1));
+    } else if (e.key === "Enter" && flatOrdered[selectedIdx]) {
+      e.preventDefault();
+      void activateConversation(flatOrdered[selectedIdx]);
+    } else if (e.key === "Delete" && flatOrdered[selectedIdx] && document.activeElement !== searchRef.current) {
+      e.preventDefault();
+      setConfirmDeleteId(flatOrdered[selectedIdx].id);
+    }
   };
+
+  const commitRename = async (cid: string) => {
+    const clean = renameDraft.trim();
+    setRenamingId(null);
+    if (!clean) return;
+    try {
+      await mondayApi.renameConversation(cid, clean);
+      await loadConversations();
+    } catch {
+      // ignore error
+    }
+  };
+
+  const confirmDelete = async (cid: string) => {
+    setConfirmDeleteId(null);
+    try {
+      await mondayApi.deleteConversation(cid);
+      await loadConversations();
+    } catch {
+      // ignore
+    }
+  };
+
+  const estimatedRowsH = Math.min(480, 148 + flatOrdered.length * 38 + grouped.length * 22 + (!tipsDismissed ? 86 : 0));
 
   return (
-    <div
-      style={{
-        width: "100%",
-        height: "100%",
-        padding: 4,
-        background: "transparent",
+    <SidePanelShell
+      state={panelState}
+      canvasHeight={canvasHeight}
+      handleCenterY={handleCenterY}
+      openHeight={Math.max(300, estimatedRowsH)}
+      reducedMotion={reducedMotion}
+      shortcutLabel={shortcutLabel}
+      showPeekMenu={showPeekMenu}
+      isDraggingHandle={isDragging}
+      onStartDrag={startDrag}
+      onHandleHover={handleHandleHover}
+      onMenuHover={handleMenuHover}
+      onHandleClick={() => {
+        if (!justDraggedRef.current) void openPanel({ focusSearch: true });
       }}
+      onHideFor={handleHideFor}
+      onInteractiveChange={(inside) => { desktop?.setSidePanelInteractive?.(inside); }}
     >
       <div
-        style={{
-          width: "100%",
-          height: "100%",
-          borderRadius: 14,
-          border: "1px solid var(--border-strong)",
-          padding: 12,
-          display: "flex",
-          flexDirection: "column",
-          gap: 10,
-          color: "var(--text)",
-          ...panelSurfaceStyle,
-        }}
+        style={{ display: "flex", flexDirection: "column", gap: 10, height: "100%", minHeight: 0 }}
+        onMouseEnter={() => handleOpenPanelPointer(true)}
+        onMouseLeave={() => handleOpenPanelPointer(false)}
+        onKeyDown={onPanelKeyDown}
       >
-        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 6 }}>
-          <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-            <span className="coral-ring-icon" style={{ width: 12, height: 12, display: "inline-block" }} />
-            <span style={{ fontSize: 13, fontWeight: 600 }}>History</span>
-            {loadError && <button className="btn" role="alert" title={loadError} onClick={loadConversations}>Reload history</button>}
+        <div className="sp-top-bar">
+          <div className="sp-search-wrap">
+            <Search size={13} style={{ color: "var(--notch-text-faint)", flexShrink: 0 }} />
+            <input
+              ref={searchRef}
+              className="sp-search-input"
+              aria-label="Search conversations"
+              placeholder="Search"
+              value={search}
+              onChange={(e) => { setSearch(e.target.value); setSelectedIdx(0); }}
+            />
+            {search && (
+              <button
+                type="button"
+                aria-label="Clear search"
+                onClick={() => { setSearch(""); setSelectedIdx(0); searchRef.current?.focus(); }}
+                style={{ border: 0, background: "transparent", color: "var(--notch-text-muted)", cursor: "pointer", padding: 0, display: "inline-flex" }}
+              >
+                <X size={12} />
+              </button>
+            )}
           </div>
-          <div style={{ display: "flex", gap: 5 }}>
-            <button className="btn btn-primary" style={{ padding: "4px 9px", fontSize: 11.5 }} onClick={startNewChat}>
-              <MessageSquarePlus size={12} />
-              New chat
+          <button
+            type="button"
+            className="sp-icon-btn"
+            aria-label="New chat"
+            title="New chat"
+            onClick={async () => {
+              const created = await mondayApi.createNewConversation("New Chat");
+              await loadConversations();
+              await activateConversation(created);
+            }}
+          >
+            <Plus size={14} />
+          </button>
+          <button
+            type="button"
+            className={`sp-icon-btn ${locked ? "is-locked" : ""}`}
+            aria-label={locked ? "Unlock side panel" : "Lock side panel open"}
+            aria-pressed={locked}
+            title={locked ? "Locked open (click to unlock)" : "Lock open"}
+            onClick={async () => {
+              const next = !locked;
+              setLocked(next);
+              setLockEscHint(false);
+              await mondayApi.patchSettings({ side_panel_locked: next }).catch(() => {});
+            }}
+          >
+            {locked ? <Lock size={13} /> : <LockOpen size={13} />}
+          </button>
+        </div>
+
+        {lockEscHint && (
+          <div style={{ fontSize: 11, color: "var(--accent-text)", padding: "2px 6px" }}>
+            Panel locked — press Esc again to close
+          </div>
+        )}
+
+        <div className="sp-list-scroll" role="listbox" aria-label="Conversation history">
+          {grouped.map((grp) => (
+            <div key={grp.key}>
+              <div className="sp-group-label">{grp.label}</div>
+              {grp.items.map((c) => {
+                const idx = flatOrdered.indexOf(c);
+                const isSelected = idx === selectedIdx || c.id === activeConversationId;
+                const isRenaming = renamingId === c.id;
+                const isConfirmDel = confirmDeleteId === c.id;
+                return (
+                  <div
+                    key={c.id}
+                    role="option"
+                    aria-selected={isSelected}
+                    className={`sp-conv-row ${isSelected ? "is-selected" : ""}`}
+                    onMouseEnter={() => setSelectedIdx(idx)}
+                    onClick={() => {
+                      if (!isRenaming && !isConfirmDel && menuConvId !== c.id) {
+                        void activateConversation(c);
+                      }
+                    }}
+                  >
+                    <MiniStaticOrb active={c.id === activeConversationId || idx === selectedIdx} />
+                    {isRenaming ? (
+                      <input
+                        ref={renameInputRef}
+                        className="sp-search-input"
+                        aria-label="Rename conversation"
+                        value={renameDraft}
+                        onClick={(e) => e.stopPropagation()}
+                        onChange={(e) => setRenameDraft(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter") { e.preventDefault(); void commitRename(c.id); }
+                          else if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); setRenamingId(null); }
+                        }}
+                        onBlur={() => void commitRename(c.id)}
+                        style={{ background: "var(--notch)", borderRadius: 8, padding: "2px 6px" }}
+                      />
+                    ) : isConfirmDel ? (
+                      <div style={{ flex: 1, display: "flex", alignItems: "center", justifyContent: "space-between", gap: 6 }} onClick={(e) => e.stopPropagation()}>
+                        <span style={{ fontSize: 11.5, color: "var(--danger-text)" }}>Delete chat?</span>
+                        <div style={{ display: "flex", gap: 4 }}>
+                          <button type="button" className="sp-mini-pill" style={{ color: "var(--danger-text)", borderColor: "var(--danger)" }} onClick={() => void confirmDelete(c.id)}>Delete</button>
+                          <button type="button" className="sp-mini-pill" onClick={() => setConfirmDeleteId(null)}>Cancel</button>
+                        </div>
+                      </div>
+                    ) : (
+                      <>
+                        <span className="sp-conv-title">{c.title || "Untitled Chat"}</span>
+                        <button
+                          type="button"
+                          className="sp-row-dots"
+                          aria-label={`Options for ${c.title || "chat"}`}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setMenuConvId(menuConvId === c.id ? null : c.id);
+                          }}
+                        >
+                          <MoreHorizontal size={14} />
+                        </button>
+                      </>
+                    )}
+
+                    {menuConvId === c.id && (
+                      <div className="sp-row-menu" role="menu" onClick={(e) => e.stopPropagation()}>
+                        <button type="button" className="sp-menu-item" onClick={() => { setMenuConvId(null); void activateConversation(c); }}>Open</button>
+                        <button
+                          type="button"
+                          className="sp-menu-item"
+                          onClick={() => {
+                            setMenuConvId(null);
+                            setRenamingId(c.id);
+                            setRenameDraft(String(c.title || ""));
+                            window.setTimeout(() => renameInputRef.current?.focus(), 20);
+                          }}
+                        >
+                          Rename
+                        </button>
+                        <button
+                          type="button"
+                          className="sp-menu-item is-danger"
+                          onClick={() => {
+                            setMenuConvId(null);
+                            setConfirmDeleteId(c.id);
+                          }}
+                        >
+                          Delete
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          ))}
+
+          {flatOrdered.length === 0 && (
+            <div style={{ textAlign: "center", padding: "28px 12px", color: "var(--notch-text-faint)", fontSize: 12, display: "flex", flexDirection: "column", gap: 8, alignItems: "center" }}>
+              <span>{search ? "No conversations match your search." : "No saved conversations yet."}</span>
+              {!search && (
+                <button
+                  type="button"
+                  className="sp-mini-pill"
+                  onClick={async () => {
+                    const created = await mondayApi.createNewConversation("New Chat");
+                    await loadConversations();
+                    await activateConversation(created);
+                  }}
+                >
+                  Start a chat
+                </button>
+              )}
+            </div>
+          )}
+        </div>
+
+        {openedWhileHidden && (
+          <div className="sp-tips-card" style={{ alignItems: "center" }}>
+            <span>Side handle is hidden</span>
+            <button type="button" className="sp-mini-pill" onClick={() => void handleShowAgain()}>
+              Show the handle again
             </button>
+          </div>
+        )}
+
+        {!tipsDismissed && (
+          <div className="sp-tips-card" role="note" aria-label="Keyboard tips">
+            <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
+              <div style={{ display: "flex", alignItems: "center", gap: 4, flexWrap: "wrap" }}>
+                Hold <KeyChip label="Alt" /> to switch tabs
+              </div>
+              <div style={{ display: "flex", alignItems: "center", gap: 4, flexWrap: "wrap" }}>
+                {formatShortcutChips(shortcutLabel).map((chip, i) => (
+                  <KeyChip key={`n:${i}:${chip}`} label={chip} />
+                ))}{" "}
+                next ·{" "}
+                {formatShortcutChips(`Shift+${shortcutLabel}`).map((chip, i) => (
+                  <KeyChip key={`p:${i}:${chip}`} label={chip} />
+                ))}{" "}
+                prev
+              </div>
+              <div style={{ display: "flex", alignItems: "center", gap: 4, flexWrap: "wrap" }}>
+                Release <KeyChip label="Alt" /> to open
+              </div>
+            </div>
             <button
-              className="btn"
-              style={{ padding: "4px 7px" }}
-              onClick={() => {
-                setExpanded(false);
-                (window as any).mondayDesktop?.toggleSidePanel?.(false);
+              type="button"
+              aria-label="Dismiss tips"
+              onClick={async () => {
+                setTipsDismissed(true);
+                await mondayApi.patchSettings({ side_panel_tips_dismissed: true }).catch(() => {});
               }}
-              title="Minimize Side Panel"
+              style={{ border: 0, background: "transparent", color: "var(--notch-text-muted)", cursor: "pointer", padding: 2 }}
             >
               <X size={13} />
             </button>
           </div>
-        </div>
-
-        <div style={{ position: "relative" }}>
-          <Search size={13} style={{ position: "absolute", left: 10, top: 10, color: "var(--text-faint)" }} />
-          <input
-            ref={searchRef}
-            aria-label="Search conversations"
-            className="input"
-            value={search}
-            onChange={(e) => { setSearch(e.target.value); setSelectedIdx(0); }}
-            placeholder="Search tasks & chats..."
-            style={{ paddingLeft: 30, fontSize: 12.5, background: "var(--bg-raised)" }}
-          />
-        </div>
-
-        {activeConv ? (
-          <div style={{ display: "flex", flexDirection: "column", gap: 8, flex: 1, minHeight: 0 }}>
-            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 6 }}>
-              <button className="btn" style={{ padding: "3px 8px", fontSize: 11 }} onClick={() => setActiveConv(null)}>
-                All chats
-              </button>
-              <button
-                className="btn"
-                style={{ padding: "3px 8px", fontSize: 11 }}
-                onClick={() => (window as any).mondayDesktop?.openWorkspace?.()}
-              >
-                <ExternalLink size={11} />
-                Workspace
-              </button>
-            </div>
-            <div style={{ fontSize: 12.5, fontWeight: 600, color: "var(--accent-text)" }}>{activeConv.title}</div>
-            <div style={{ flex: 1, overflowY: "auto", display: "flex", flexDirection: "column", gap: 6 }}>
-              {(activeConv.messages || []).map((m: any) => (
-                <div
-                  key={m.id}
-                  style={{
-                    padding: "7px 9px",
-                    borderRadius: 10,
-                    background: m.role === "user" ? "var(--accent-soft)" : "var(--bg-raised)",
-                    fontSize: 12,
-                    lineHeight: 1.4,
-                  }}
-                >
-                  <div style={{ fontSize: 10, color: "var(--text-muted)", marginBottom: 2 }}>
-                    {m.role === "user" ? "You" : "MONDAY"}
-                  </div>
-                  {m.content}
-                </div>
-              ))}
-            </div>
-            <form onSubmit={sendFollowUp} style={{ display: "flex", gap: 6 }}>
-              <input
-                className="input"
-                value={followUp}
-                onChange={(e) => setFollowUp(e.target.value)}
-                placeholder="Continue chat..."
-                style={{ fontSize: 12, padding: "6px 9px" }}
-              />
-              <button type="submit" className="btn btn-primary" style={{ padding: "0 10px" }}>
-                <Send size={12} />
-              </button>
-            </form>
-          </div>
-        ) : (
-          <div style={{ flex: 1, overflowY: "auto", display: "flex", flexDirection: "column", gap: 10 }}>
-            {(["Today", "Yesterday", "Earlier"] as const).map((grp) =>
-              grouped[grp].length > 0 ? (
-                <div key={grp}>
-                  <div style={{ fontSize: 11, fontWeight: 600, color: "var(--text-faint)", marginBottom: 5 }}>{grp}</div>
-                  <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
-                    {grouped[grp].map((c) => {
-                      const idx = filtered.indexOf(c);
-                      const isSel = idx === selectedIdx;
-                      return (
-                        <button
-                          key={c.id}
-                          aria-current={isSel ? "true" : undefined}
-                          onClick={async () => {
-                            const full = await mondayApi.getConversation(c.id);
-                            setActiveConv(full);
-                            onSelectConversation(c.id);
-                          }}
-                          style={{
-                            textAlign: "left",
-                            padding: "8px 10px",
-                            borderRadius: 10,
-                            border: isSel ? "1px solid var(--accent)" : "1px solid var(--border)",
-                            background: isSel ? "var(--accent-soft)" : "var(--bg-surface)",
-                            color: "var(--text)",
-                            cursor: "pointer",
-                          }}
-                        >
-                          <div style={{ fontSize: 12.5, fontWeight: 500, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
-                            {c.title || "Untitled Chat"}
-                          </div>
-                          <div style={{ fontSize: 11, color: "var(--text-muted)", marginTop: 2 }}>
-                            {(c.messages || []).length} messages
-                          </div>
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-              ) : null
-            )}
-            {filtered.length === 0 && (
-              <div style={{ fontSize: 12, color: "var(--text-faint)", textAlign: "center", marginTop: 24 }}>
-                No conversations match yet.
-              </div>
-            )}
-          </div>
         )}
       </div>
-    </div>
+    </SidePanelShell>
   );
 };

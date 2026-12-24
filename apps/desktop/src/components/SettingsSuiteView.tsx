@@ -54,6 +54,7 @@ export const SettingsSuiteView: React.FC<Props> = ({
   const [credStatus, setCredStatus] = useState<any>(null);
   const [googleStatus, setGoogleStatus] = useState<any>(null);
   const [perfInfo, setPerfInfo] = useState<any>(null);
+  const [sidePanelNote, setSidePanelNote] = useState("");
 
   useEffect(() => {
     setSubTab(initialSubTab);
@@ -328,6 +329,85 @@ export const SettingsSuiteView: React.FC<Props> = ({
                   (window as any).mondayDesktop?.setWindowPreferences?.({ hideInRecordings: v });
                 }}
               />
+            </div>
+
+            {/* Left Side Panel Controls */}
+            <div className="toggle-row" style={{ cursor: "default", borderBottom: "1px solid var(--border)" }}>
+              <div style={{ flex: 1 }}>
+                <div style={{ fontSize: 13.5, fontWeight: 500, color: "var(--text)" }}>Side panel handle</div>
+                <div style={{ fontSize: 12, color: "var(--text-muted)", marginTop: 2 }}>
+                  Compact left-edge handle for quick conversation history and <span className="mono">{prefs?.shortcut_sidepanel || "Alt+`"}</span> switching.
+                  {prefs?.side_panel_hidden_until && Date.parse(prefs.side_panel_hidden_until) > Date.now()
+                    ? ` Snoozed until ${new Date(prefs.side_panel_hidden_until).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" })}.`
+                    : ""}
+                </div>
+              </div>
+              <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+                {(
+                  [
+                    { id: "show", label: "Show" },
+                    { id: "hidden", label: "Hidden" },
+                  ] as const
+                ).map((opt) => {
+                  const snoozed = Boolean(prefs?.side_panel_hidden_until && Date.parse(prefs.side_panel_hidden_until) > Date.now());
+                  const curVis = snoozed || prefs?.side_panel_visibility === "hidden" ? "hidden" : "show";
+                  return (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      className={curVis === opt.id ? "btn btn-primary" : "btn"}
+                      style={{ padding: "5px 10px", fontSize: 12 }}
+                      onClick={async () => {
+                        await onPatchPrefs({ side_panel_visibility: opt.id, side_panel_hidden_until: "" });
+                        (window as any).mondayDesktop?.notifySidePanelHideSchedule?.({
+                          visibility: opt.id,
+                          hiddenUntil: "",
+                          shortcut: prefs?.shortcut_sidepanel || "Alt+`",
+                        });
+                      }}
+                    >
+                      {opt.label}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div className="grid-2" style={{ paddingTop: 6, alignItems: "end" }}>
+              <label style={{ fontSize: 12.5, color: "var(--text-secondary)" }}>
+                Side panel shortcut
+                <input
+                  className="input mono"
+                  style={{ marginTop: 4 }}
+                  value={prefs?.shortcut_sidepanel || "Alt+`"}
+                  onChange={(e) => onPatchPrefs({ shortcut_sidepanel: e.target.value })}
+                />
+              </label>
+              <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
+                <button
+                  type="button"
+                  className="btn"
+                  onClick={async () => {
+                    await onPatchPrefs({ side_panel_positions_json: "{}" });
+                    setSidePanelNote("Handle position reset to center.");
+                    window.setTimeout(() => setSidePanelNote(""), 2500);
+                  }}
+                >
+                  Reset position
+                </button>
+                <button
+                  type="button"
+                  className="btn"
+                  onClick={async () => {
+                    await onPatchPrefs({ side_panel_tips_dismissed: false });
+                    setSidePanelNote("Side panel tips re-enabled.");
+                    window.setTimeout(() => setSidePanelNote(""), 2500);
+                  }}
+                >
+                  Show tips again
+                </button>
+                {sidePanelNote && <span className="badge badge-accent">{sidePanelNote}</span>}
+              </div>
             </div>
           </div>
 

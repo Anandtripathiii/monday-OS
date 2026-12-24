@@ -35,6 +35,22 @@ contextBridge.exposeInMainWorld("mondayDesktop", {
   },
   toggleSidePanel: (expanded) => ipcRenderer.invoke("monday:toggle-side-panel", expanded),
   setSidePanelOptions: (opts) => ipcRenderer.invoke("monday:side-panel-options", opts),
+  setSidePanelInteractive: (inside) => ipcRenderer.invoke("monday:sidepanel-interactive", Boolean(inside)),
+  setSidePanelFocusable: (focusable, restorePrevious) =>
+    ipcRenderer.invoke("monday:sidepanel-focusable", { focusable: Boolean(focusable), restorePrevious: Boolean(restorePrevious) }),
+  getSidePanelMonitorInfo: () => ipcRenderer.invoke("monday:sidepanel-monitor-info"),
+  onSidePanelMonitorChanged: (callback) => {
+    const listener = (_event, info) => callback(info);
+    ipcRenderer.on("monday:sidepanel-monitor-info", listener);
+    return () => ipcRenderer.removeListener("monday:sidepanel-monitor-info", listener);
+  },
+  notifySidePanelHideSchedule: (opts) => ipcRenderer.invoke("monday:sidepanel-hide-schedule", opts),
+  openConversationInWorkspace: (conversationId) => ipcRenderer.invoke("monday:open-conversation-workspace", conversationId),
+  onWorkspaceSelectConversation: (callback) => {
+    const listener = (_event, conversationId) => callback(String(conversationId || ""));
+    ipcRenderer.on("monday:workspace-select-conversation", listener);
+    return () => ipcRenderer.removeListener("monday:workspace-select-conversation", listener);
+  },
   setAutoLaunch: (enabled) => ipcRenderer.invoke("monday:set-auto-launch", enabled),
   getAutoLaunch: () => ipcRenderer.invoke("monday:get-auto-launch"),
   notify: (title, body) => ipcRenderer.invoke("monday:notify", { title, body }),
