@@ -512,6 +512,14 @@ export default function App() {
             mondayApi.listMemory().then(setMemoryItems).catch(() => {});
           } else if (msg.type === "device_updated") {
             mondayApi.listDevices().then(setDevices).catch(() => {});
+          } else if (msg.type === "google_apps_updated" || msg.type === "calendar_status_changed") {
+            window.dispatchEvent(new CustomEvent("monday:google-apps-updated", { detail: msg.payload || {} }));
+            mondayApi.listCalendarEvents().then((d) => {
+              setCalEvents(d.events || []);
+              setCalStatus(d.status || null);
+            }).catch(() => {});
+          } else if (msg.type === "focus_workspace") {
+            (window as any).mondayDesktop?.openWorkspace?.();
           } else if (msg.type === "notification_received") {
             const p = msg.payload || {};
             if (typeof p.unread_count === "number") setUnreadNotifications(p.unread_count);

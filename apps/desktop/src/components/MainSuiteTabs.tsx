@@ -625,6 +625,12 @@ export const AppsHubView: React.FC<{ onOpenCalendar?: () => void; onSupport: (se
   const reload = () => setRetry((value) => value + 1);
 
   useEffect(() => {
+    const onGoogleUpdate = () => setRetry((value) => value + 1);
+    window.addEventListener("monday:google-apps-updated", onGoogleUpdate);
+    return () => window.removeEventListener("monday:google-apps-updated", onGoogleUpdate);
+  }, []);
+
+  useEffect(() => {
     let current = true;
     if (apps.length === 0) setLoadState("loading");
     mondayApi.listAppsHub(tab).then((result) => {

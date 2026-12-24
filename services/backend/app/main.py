@@ -1929,6 +1929,15 @@ def create_app(custom_settings: Settings | None = None) -> FastAPI:
             auth_configs=payload.get("auth_configs"),
         )
 
+    @app.get("/api/v1/connectors/google/debug")
+    def get_google_connectors_debug() -> dict[str, Any]:
+        return google_account.get_debug_report()
+
+    @app.post("/api/v1/desktop/focus")
+    async def request_desktop_focus() -> dict[str, Any]:
+        await event_bus.emit("focus_workspace", {"source": "oauth_callback"})
+        return {"ok": True}
+
     @app.post("/api/v1/connectors/run-tests")
     async def run_all_connector_tests() -> dict[str, Any]:
         return await asyncio.to_thread(connector_hub.run_all_tests_sync)
