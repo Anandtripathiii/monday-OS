@@ -368,7 +368,7 @@ export const TopNotch: React.FC<TopNotchProps> = ({
     setMeasuredDims({ width: contentW, height: contentH });
   }, [state, bodyText, editingConfirm]);
 
-  const { targetWidth, targetHeight, onFrameSize } = useNotchSize(
+  const { targetWidth, targetHeight, contentStyle, onFrameSize } = useNotchSize(
     state,
     measuredDims.width,
     measuredDims.height,
@@ -496,7 +496,7 @@ export const TopNotch: React.FC<TopNotchProps> = ({
         </div>
 
         {/* Row 2+: state-driven single-line idle/typing/listening/thinking vs expanded reply/confirm/error */}
-        <div className="notch-row-2" style={{ display: "flex", flexDirection: "column", justifyContent: "center", gap: 8, minHeight: 26 }}>
+        <div className="notch-row-2" style={{ ...contentStyle, display: "flex", flexDirection: "column", justifyContent: "center", gap: 8, minHeight: 26 }}>
           {state === "idle" && <HintLine shortcutAgent={shortcutAgent} />}
 
           {state === "typing" && (

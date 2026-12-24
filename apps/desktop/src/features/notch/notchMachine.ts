@@ -55,10 +55,11 @@ export function buildNotchPath(
   const w = Math.max(96, Math.min(NOTCH_MAX_WIDTH, width));
   const h = Math.max(8, Math.min(NOTCH_MAX_HEIGHT, height));
   const t = Math.max(0, Math.min(1, (h - NOTCH_BUMP_HEIGHT) / (NOTCH_IDLE_HEIGHT - NOTCH_BUMP_HEIGHT)));
-  const scaledEar = Math.round(4 + (earRadius - 4) * t);
-  const scaledBottom = Math.round(6 + (bottomRadius - 6) * t);
-  const ear = Math.min(scaledEar, Math.floor(h * 0.45), Math.floor((canvasWidth - w) / 2));
-  const r = Math.min(scaledBottom, Math.floor(w / 2) - 4, Math.max(3, Math.floor(h - ear * 0.35)));
+  // Smooth continuous floats during animation (no integer stair-stepping mid-flight).
+  const scaledEar = 4 + (earRadius - 4) * t;
+  const scaledBottom = 6 + (bottomRadius - 6) * t;
+  const ear = Math.min(scaledEar, h * 0.45, (canvasWidth - w) / 2);
+  const r = Math.min(scaledBottom, w / 2 - 4, Math.max(3, h - ear * 0.35));
   const cx = canvasWidth / 2;
   const xL = cx - w / 2;
   const xR = cx + w / 2;

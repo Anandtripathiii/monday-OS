@@ -16,7 +16,7 @@ interface NotchShellProps {
   targetHeight: number;
   reducedMotion: boolean;
   hasUnread?: boolean;
-  onFrameSize: (cb: (width: number, height: number, pathD: string) => void) => void;
+  onFrameSize: (cb: (width: number, height: number, pathD: string, settled: boolean) => void) => void;
   onPointerPresence: (inside: boolean) => void;
   onRevealZoneChange?: (inRevealZone: boolean) => void;
   onNotchClick?: () => void;
@@ -74,8 +74,8 @@ export const NotchShell: React.FC<NotchShellProps> = ({
         clipLayerRef.current.style.clipPath = `path("${pathD}")`;
       }
       if (contentBoxRef.current) {
-        const inset = Math.max(0, (targetWidthRef.current - w) / 2);
-        contentBoxRef.current.style.setProperty("--notch-inset-x", `${inset.toFixed(1)}px`);
+        const inset = (targetWidthRef.current - w) / 2;
+        contentBoxRef.current.style.setProperty("--notch-inset-x", `${inset.toFixed(2)}px`);
       }
     });
   }, [onFrameSize]);
