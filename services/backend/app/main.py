@@ -229,6 +229,11 @@ class SettingsPatchRequest(BaseModel):
     calendar_default_source: str | None = None
     obsidian_vault_path: str | None = None
     top_notch_mode: str | None = None
+    side_panel_visibility: str | None = None
+    side_panel_hidden_until: str | None = None
+    side_panel_positions_json: str | None = None
+    side_panel_tips_dismissed: bool | None = None
+    side_panel_locked: bool | None = None
 
 
 class UserTaskCreateRequest(BaseModel):
@@ -577,6 +582,11 @@ def create_app(custom_settings: Settings | None = None) -> FastAPI:
         tuning_engine.allow_neural = (perf_mode == "fast")
 
         if not os.getenv("PYTEST_CURRENT_TEST"):
+            hotkey_monitor.set_shortcuts(
+                str(prefs.get("shortcut_agent") or "LeftCtrl+LeftAlt"),
+                str(prefs.get("shortcut_dictation") or "LeftCtrl+LeftShift"),
+                sidepanel_shortcut=str(prefs.get("shortcut_sidepanel") or "Alt+`"),
+            )
             hotkey_monitor.start(asyncio.get_running_loop())
             if perf_mode == "fast":
                 registry.semantic_index.start_background_warmup(list(registry._tools.values()))
@@ -1565,9 +1575,13 @@ def create_app(custom_settings: Settings | None = None) -> FastAPI:
             hotkey_monitor.handsfree_doubletap_enabled = bool(updates["shortcut_handsfree_doubletap"])
         if "shortcut_handsfree_space" in updates:
             hotkey_monitor.handsfree_space_enabled = bool(updates["shortcut_handsfree_space"])
-        if "shortcut_agent" in updates or "shortcut_dictation" in updates:
-            cur_sc = db.fetch_one("SELECT shortcut_agent, shortcut_dictation FROM users_preferences WHERE id = 'default'") or {}
-            hotkey_monitor.set_shortcuts(str(cur_sc.get("shortcut_agent") or "LeftCtrl+LeftAlt"), str(cur_sc.get("shortcut_dictation") or "LeftCtrl+LeftShift"))
+        if "shortcut_agent" in updates or "shortcut_dictation" in updates or "shortcut_sidepanel" in updates:
+            cur_sc = db.fetch_one("SELECT shortcut_agent, shortcut_dictation, shortcut_sidepanel FROM users_preferences WHERE id = 'default'") or {}
+            hotkey_monitor.set_shortcuts(
+                str(cur_sc.get("shortcut_agent") or "LeftCtrl+LeftAlt"),
+                str(cur_sc.get("shortcut_dictation") or "LeftCtrl+LeftShift"),
+                sidepanel_shortcut=str(cur_sc.get("shortcut_sidepanel") or "Alt+`"),
+            )
         if "performance_mode" in updates:
             pm = str(updates["performance_mode"] or "balanced").lower()
             if pm not in ("fast", "balanced", "light"):
@@ -1600,6 +1614,12 @@ def create_app(custom_settings: Settings | None = None) -> FastAPI:
                 "hide_in_recordings",
                 "capsule_style",
                 "handle_style",
+                "side_panel_visibility",
+                "side_panel_hidden_until",
+                "side_panel_positions_json",
+                "side_panel_tips_dismissed",
+                "side_panel_locked",
+                "shortcut_sidepanel",
                 "theme",
                 "accent_color",
             )
@@ -1615,6 +1635,12 @@ def create_app(custom_settings: Settings | None = None) -> FastAPI:
                 "hide_top_notch": bool(full_prefs.get("hide_top_notch", full_prefs.get("hide_top_capsule", 0))),
                 "hide_top_capsule": bool(full_prefs.get("hide_top_notch", full_prefs.get("hide_top_capsule", 0))),
                 "hide_side_handle_when_minimized": bool(full_prefs.get("hide_side_handle_when_minimized", 0)),
+                "side_panel_visibility": full_prefs.get("side_panel_visibility", "show"),
+                "side_panel_hidden_until": full_prefs.get("side_panel_hidden_until", ""),
+                "side_panel_positions_json": full_prefs.get("side_panel_positions_json", "{}"),
+                "side_panel_tips_dismissed": bool(full_prefs.get("side_panel_tips_dismissed", 0)),
+                "side_panel_locked": bool(full_prefs.get("side_panel_locked", 0)),
+                "shortcut_sidepanel": full_prefs.get("shortcut_sidepanel", "Alt+`"),
                 "pill_only_while_dictating": bool(full_prefs.get("pill_only_while_dictating", 0)),
                 "hide_in_recordings": bool(full_prefs.get("hide_in_recordings", 0)),
                 "capsule_style": full_prefs.get("capsule_style", "translucent"),
@@ -1913,6 +1939,54 @@ def create_app(custom_settings: Settings | None = None) -> FastAPI:
             (conversation_id,),
         )
         return conv
+
+    @app.patch("/api/v1/conversations/{conversation_id}")
+    async def rename_conversation(conversation_id: str, payload: dict[str, Any]) -> dict[str, Any]:
+        title = str((payload or {}).get("title") or "").strip()[:160]
+        if not title:
+            raise HTTPException(status_code=400, detail="Conversation title cannot be empty.")
+        conv = db.fetch_one("SELECT * FROM conversations WHERE id = ?", (conversation_id,))
+        if not conv:
+            raise HTTPException(status_code=404, detail="Conversation not found")
+        now = utc_now_iso()
+        db.execute("UPDATE conversations SET title = ?, updated_at = ? WHERE id = ?", (title, now, conversation_id))
+        updated = dict(conv)
+        updated["title"] = title
+        updated["updated_at"] = now
+        await event_bus.emit("conversations_updated", {"action": "renamed", "id": conversation_id, "title": title})
+        return updated
+
+    @app.delete("/api/v1/conversations/{conversation_id}")
+    async def delete_conversation(conversation_id: str) -> dict[str, Any]:
+        conv = db.fetch_one("SELECT * FROM conversations WHERE id = ?", (conversation_id,))
+        if not conv:
+            raise HTTPException(status_code=404, detail="Conversation not found")
+        db.execute("DELETE FROM messages WHERE conversation_id = ?", (conversation_id,))
+        db.execute("DELETE FROM conversations WHERE id = ?", (conversation_id,))
+        await event_bus.emit("conversations_updated", {"action": "deleted", "id": conversation_id})
+        return {"deleted": True, "id": conversation_id}
+
+    @app.post("/api/v1/conversations/{conversation_id}/open")
+    async def open_conversation_in_workspace(conversation_id: str) -> dict[str, Any]:
+        conv = get_single_conversation(conversation_id)
+        await event_bus.emit("workspace_select_conversation", {"conversation_id": conversation_id})
+        return conv
+
+    _saved_external_hwnd = {"hwnd": 0}
+
+    @app.post("/api/v1/desktop/sidepanel-focus")
+    def manage_sidepanel_focus(payload: dict[str, Any]) -> dict[str, Any]:
+        from app.desktop.windows_native import capture_external_foreground_hwnd, restore_external_foreground_hwnd
+        act = str((payload or {}).get("action") or "").lower()
+        if act == "capture":
+            hwnd = capture_external_foreground_hwnd()
+            if hwnd:
+                _saved_external_hwnd["hwnd"] = hwnd
+            return {"captured": True, "hwnd": _saved_external_hwnd["hwnd"]}
+        if act == "restore":
+            ok = restore_external_foreground_hwnd(int(_saved_external_hwnd.get("hwnd") or 0))
+            return {"restored": ok, "hwnd": _saved_external_hwnd.get("hwnd", 0)}
+        return {"ok": False}
 
     @app.get("/api/v1/apps-hub")
     def list_apps_hub(category: str = "all", connected_only: bool = False) -> list[dict[str, Any]]:

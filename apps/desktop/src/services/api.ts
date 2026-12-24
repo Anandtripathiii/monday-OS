@@ -295,6 +295,12 @@ export const mondayApi = {
   createNewConversation: (title = "New Chat") =>
     req<any>("/conversations/new", { method: "POST", body: JSON.stringify({ title }) }),
   getConversation: (id: string) => req<any>(`/conversations/${id}`),
+  renameConversation: (id: string, title: string) =>
+    req<any>(`/conversations/${id}`, { method: "PATCH", body: JSON.stringify({ title }) }),
+  deleteConversation: (id: string) =>
+    req<{ deleted: boolean; id: string }>(`/conversations/${id}`, { method: "DELETE" }),
+  openConversationInWorkspace: (id: string) =>
+    req<any>(`/conversations/${id}/open`, { method: "POST" }),
 
   // Apps Hub & Agent Actions & Voices & Tuned Router
   listAppsHub: (category = "all", connected_only = false) =>

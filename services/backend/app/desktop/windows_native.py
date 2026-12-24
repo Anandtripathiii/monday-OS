@@ -89,6 +89,7 @@ def get_foreground_fullscreen_and_monitor() -> dict[str, Any]:
         style = user32.GetWindowLongW(hwnd, GWL_STYLE)
         has_caption = bool(style & WS_CAPTION)
         is_shell = exe in _SHELL_EXES
+        work = mi.rcWork
         fullscreen = bool(covers_monitor and not has_caption and not is_shell)
         return {
             "fullscreen": fullscreen,
@@ -99,9 +100,40 @@ def get_foreground_fullscreen_and_monitor() -> dict[str, Any]:
                 "width": int(mon.right - mon.left),
                 "height": int(mon.bottom - mon.top),
             },
+            "workArea": {
+                "x": int(work.left),
+                "y": int(work.top),
+                "width": int(work.right - work.left),
+                "height": int(work.bottom - work.top),
+            },
         }
     except Exception:
-        return {"fullscreen": False, "exe": "", "monitor": None}
+        return {"fullscreen": False, "exe": "", "monitor": None, "workArea": None}
+
+
+def capture_external_foreground_hwnd() -> int:
+    """Capture the foreground non-MONDAY HWND so Side Panel close can return focus cleanly."""
+    if os.getenv("PYTEST_CURRENT_TEST") or platform.system() != "Windows":
+        return 0
+    try:
+        user32 = ctypes.windll.user32
+        return int(user32.GetForegroundWindow() or 0)
+    except Exception:
+        return 0
+
+
+def restore_external_foreground_hwnd(hwnd: int) -> bool:
+    """Restore keyboard focus back to a previously captured external HWND."""
+    if not hwnd or os.getenv("PYTEST_CURRENT_TEST") or platform.system() != "Windows":
+        return False
+    try:
+        user32 = ctypes.windll.user32
+        if not user32.IsWindow(hwnd):
+            return False
+        user32.SetForegroundWindow(hwnd)
+        return True
+    except Exception:
+        return False
 
 
 def get_active_foreground_app() -> dict[str, str]:
@@ -307,8 +339,34 @@ _SHORTCUT_VK_MAP: dict[str, int] = {
     "option": 0x12,
     "space": 0x20,
     "backtick": 0xC0,
+    "backquote": 0xC0,
+    "grave": 0xC0,
+    "oem_3": 0xC0,
     "`": 0xC0,
+    "tab": 0x09,
+    "f1": 0x70,
+    "f2": 0x71,
+    "f3": 0x72,
+    "f4": 0x73,
+    "f5": 0x74,
+    "f6": 0x75,
+    "f7": 0x76,
+    "f8": 0x77,
+    "f9": 0x78,
+    "f10": 0x79,
+    "f11": 0x7A,
+    "f12": 0x7B,
 }
+
+
+def _vk_pressed(pressed_vks: set[int], vk: int) -> bool:
+    if vk == 0x11:
+        return 0xA2 in pressed_vks or 0xA3 in pressed_vks or 0x11 in pressed_vks
+    if vk == 0x10:
+        return 0xA0 in pressed_vks or 0xA1 in pressed_vks or 0x10 in pressed_vks
+    if vk == 0x12:
+        return 0xA4 in pressed_vks or 0xA5 in pressed_vks or 0x12 in pressed_vks
+    return vk in pressed_vks
 
 
 def _parse_hotkey_vks(shortcut: str, default_vks: tuple[int, ...]) -> tuple[int, ...]:
@@ -405,12 +463,20 @@ class GlobalShortcutMonitor:
         self.on_hotkey_action: Any = None  # async callback(action: str, detail: dict)
         self._agent_vks: tuple[int, ...] = (0xA2, 0xA4)  # LeftCtrl + LeftAlt
         self._dict_vks: tuple[int, ...] = (0xA2, 0xA0)   # LeftCtrl + LeftShift
+        self._sidepanel_vks: tuple[int, ...] = (0x12, 0xC0)  # Alt + `
         self._kb_proc_ref: Any = None
         self._ev_proc_ref: Any = None
 
-    def set_shortcuts(self, agent_shortcut: str = "LeftCtrl+LeftAlt", dictation_shortcut: str = "LeftCtrl+LeftShift") -> None:
+    def set_shortcuts(
+        self,
+        agent_shortcut: str = "LeftCtrl+LeftAlt",
+        dictation_shortcut: str = "LeftCtrl+LeftShift",
+        sidepanel_shortcut: str | None = None,
+    ) -> None:
         self._agent_vks = _parse_hotkey_vks(agent_shortcut, (0xA2, 0xA4))
         self._dict_vks = _parse_hotkey_vks(dictation_shortcut, (0xA2, 0xA0))
+        if sidepanel_shortcut is not None:
+            self._sidepanel_vks = _parse_hotkey_vks(sidepanel_shortcut, (0x12, 0xC0))
 
     def start(self, loop: asyncio.AbstractEventLoop | None = None) -> None:
         if os.getenv("PYTEST_CURRENT_TEST") or platform.system() != "Windows":
@@ -455,6 +521,7 @@ class GlobalShortcutMonitor:
         VK_SPACE = 0x20
         VK_Z = 0x5A
         VK_OEM_3 = 0xC0
+        VK_ESCAPE = 0x1B
         WH_KEYBOARD_LL = 13
         WM_KEYDOWN = 0x0100
         WM_SYSKEYDOWN = 0x0104
@@ -469,8 +536,9 @@ class GlobalShortcutMonitor:
         prev_agent = False
         prev_space_combo = False
         prev_paste_combo = False
-        prev_alt_tick = False
-        prev_alt_hold = False
+        prev_sidepanel_combo = False
+        prev_esc = False
+        sidepanel_alt_active = False
         dict_down_ts = 0.0
         agent_down_ts = 0.0
         dict_last_tap_ts = 0.0
@@ -502,7 +570,7 @@ class GlobalShortcutMonitor:
                 self._emit("notch_context", ctx)
 
         def evaluate_keys() -> None:
-            nonlocal prev_dict, prev_agent, prev_space_combo, prev_paste_combo, prev_alt_tick, prev_alt_hold
+            nonlocal prev_dict, prev_agent, prev_space_combo, prev_paste_combo, prev_sidepanel_combo, prev_esc, sidepanel_alt_active
             nonlocal dict_down_ts, agent_down_ts, dict_last_tap_ts, agent_last_tap_ts, pending_agent_tap_at
             nonlocal dict_hold_active, agent_hold_active, handsfree_dict, handsfree_agent, last_test_sig
 
@@ -510,9 +578,13 @@ class GlobalShortcutMonitor:
             lctrl = VK_LCONTROL in pressed_vks
             lshift = VK_LSHIFT in pressed_vks
             lalt = VK_LMENU in pressed_vks
+            any_ctrl = _vk_pressed(pressed_vks, 0x11)
+            any_shift = _vk_pressed(pressed_vks, 0x10)
+            any_alt = _vk_pressed(pressed_vks, 0x12)
             space = VK_SPACE in pressed_vks
             zkey = VK_Z in pressed_vks
             tick = VK_OEM_3 in pressed_vks
+            esc = VK_ESCAPE in pressed_vks
 
             if self.shortcut_test_mode:
                 sig = f"{int(lctrl)}{int(lshift)}{int(lalt)}{int(space)}{int(zkey)}{int(tick)}"
@@ -529,6 +601,7 @@ class GlobalShortcutMonitor:
 
             dict_vks = self._dict_vks
             agent_vks = self._agent_vks
+            side_vks = self._sidepanel_vks
             dict_combo = all(vk in pressed_vks for vk in dict_vks) and (not space or VK_SPACE in dict_vks)
             agent_combo = all(vk in pressed_vks for vk in agent_vks) and (not space or VK_SPACE in dict_vks)
             if agent_vks == (0xA2, 0xA4) and lshift and 0xA0 not in agent_vks:
@@ -538,7 +611,15 @@ class GlobalShortcutMonitor:
 
             space_combo = lctrl and lshift and space
             paste_combo = lalt and lshift and zkey
-            alt_tick = lalt and tick and not lctrl and not lshift
+            sidepanel_has_ctrl = any(v in (0x11, 0xA2, 0xA3) for v in side_vks)
+            sidepanel_has_alt = any(v in (0x12, 0xA4, 0xA5) for v in side_vks)
+            sidepanel_has_shift = any(v in (0x10, 0xA0, 0xA1) for v in side_vks)
+            sidepanel_combo = (
+                bool(side_vks)
+                and all(_vk_pressed(pressed_vks, vk) for vk in side_vks)
+                and (not any_ctrl or sidepanel_has_ctrl)
+                and (not any_alt or sidepanel_has_alt)
+            )
 
             if self.handsfree_space_enabled and space_combo and not prev_space_combo:
                 handsfree_dict = not handsfree_dict
@@ -549,12 +630,24 @@ class GlobalShortcutMonitor:
                 self._dispatch_action("paste_last_dictation", {})
             prev_paste_combo = paste_combo
 
-            if alt_tick and not prev_alt_tick:
-                self._dispatch_action("side_panel_cycle", {})
-            prev_alt_tick = alt_tick
-            if prev_alt_hold and not lalt:
+            if sidepanel_combo and not prev_sidepanel_combo:
+                if sidepanel_has_alt:
+                    sidepanel_alt_active = True
+                backward = any_shift and not sidepanel_has_shift
+                self._dispatch_action(
+                    "side_panel_cycle_prev" if backward else "side_panel_cycle_next",
+                    {"altHeld": sidepanel_has_alt, "backward": backward},
+                )
+            prev_sidepanel_combo = sidepanel_combo
+
+            if sidepanel_alt_active and esc and not prev_esc:
+                sidepanel_alt_active = False
+                self._dispatch_action("side_panel_cancel_alt", {})
+            prev_esc = esc
+
+            if sidepanel_alt_active and not any_alt:
+                sidepanel_alt_active = False
                 self._dispatch_action("side_panel_alt_released", {})
-            prev_alt_hold = lalt
 
             if dict_combo and not prev_dict:
                 dict_down_ts = now

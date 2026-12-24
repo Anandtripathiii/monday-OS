@@ -470,6 +470,11 @@ _PREF_MIGRATIONS = [
     ("calendar_default_source", "TEXT DEFAULT 'auto'"),
     ("obsidian_vault_path", "TEXT DEFAULT ''"),
     ("top_notch_mode", "TEXT DEFAULT 'hover'"),
+    ("side_panel_visibility", "TEXT DEFAULT 'show'"),
+    ("side_panel_hidden_until", "TEXT DEFAULT ''"),
+    ("side_panel_positions_json", "TEXT DEFAULT '{}'"),
+    ("side_panel_tips_dismissed", "INTEGER DEFAULT 0"),
+    ("side_panel_locked", "INTEGER DEFAULT 0"),
 ]
 
 
@@ -517,6 +522,10 @@ class Database:
             if "top_notch_mode" not in existing_cols:
                 conn.execute(
                     "UPDATE users_preferences SET top_notch_mode = CASE WHEN COALESCE(hide_top_notch, 0) = 1 THEN 'hidden' ELSE 'hover' END WHERE id = 'default'"
+                )
+            if "side_panel_visibility" not in existing_cols and "hide_side_handle_when_minimized" in existing_cols:
+                conn.execute(
+                    "UPDATE users_preferences SET side_panel_visibility = CASE WHEN COALESCE(hide_side_handle_when_minimized, 0) = 1 THEN 'hidden' ELSE 'show' END WHERE id = 'default'"
                 )
             now = utc_now_iso()
             existing = conn.execute("SELECT id FROM users_preferences WHERE id = 'default'").fetchone()
