@@ -125,6 +125,21 @@ export const TopNotch: React.FC<TopNotchProps> = ({
       } else if (payload?.action === "notch_cancel") {
         setTypingOpen(false);
         setTypingText("");
+      } else if (payload?.action === "test_reply" && typeof payload?.text === "string") {
+        clearShrinkTimers();
+        setLocalThinking(false);
+        setTypingOpen(false);
+        setShowingError(false);
+        setTimeoutNotice("");
+        setFadingOut(false);
+        setActiveText(payload.text.trim());
+        setShowingReply(true);
+      } else if (payload?.action === "test_clear_reply") {
+        clearShrinkTimers();
+        setShowingReply(false);
+        setShowingError(false);
+        setFadingOut(false);
+        setActiveText("");
       }
     };
     const offShortcut = getRendererBridge()?.onShortcutAction?.(handleAction);
