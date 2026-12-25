@@ -464,7 +464,10 @@ function positionSidePanelWindow() {
   const wa = display.workArea;
   const width = Math.min(SIDEPANEL_CANVAS_WIDTH, wa.width);
   const height = Math.max(120, wa.height);
-  sidePanelWindow.setBounds({ x: wa.x, y: wa.y, width, height }, false);
+  const cur = sidePanelWindow.getBounds();
+  if (cur.x !== wa.x || cur.y !== wa.y || cur.width !== width || cur.height !== height) {
+    sidePanelWindow.setBounds({ x: wa.x, y: wa.y, width, height }, false);
+  }
   const payload = {
     monitorKey: getMonitorKey(display),
     x: wa.x,

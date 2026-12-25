@@ -283,3 +283,22 @@ Decisions log:
 - [x] Verification suites — `npm run build:ui` (0 errors), `scripts/lint_colors.py` (`0` violations), `scripts/check_contrast.py` (`36/36` passed), `pytest tests/unit/ tests/e2e/ -q` (`38 passed`), `test_video2_walkthrough.cjs --phase=after` (`23/23` @ 100%, `18/18` @ 125%, `18/18` @ 150%).
 
 
+
+
+## Video 3 — Intelligence, Web Destinations, Google Calendar Auth, Smooth Notch & Left Side Panel
+
+Decisions log:
+- Reference PNGs (`docs/references/sidepanel-handle.png`, `sidepanel-open.png`, `sidepanel-menu.png`) were absent; Part C was built from C1–C7 specs using MONDAY Coral Black (`#0B0909` / `#000000`) & Coral Red (`#FF5A4F`) tokens (`lint:colors` = 0 violations).
+
+### Part A — Intelligence, Web Apps & Calendar Auth
+- [x] A1 & A2: Web destinations registry (`services/backend/app/intents/web_destinations.py`), installed browser detection, `"<Browser> me <dest> kholo"` / `"OPEN ... IN ..."` / `"create a new doc called ..."` Docs API creation, `"not installed"` fallback solutions in Notch, and removed shifting `"Decision Needed"` card from `App.tsx`. Verified via `pytest` (`6 passed`).
+- [x] A3: Fixed Windows Credential Manager 2,560-byte `CRED_MAX_CREDENTIAL_BLOB_SIZE` truncation in `cred_store.py` via UTF-8 + transparent chunking, moved `app_tests` metadata out of Credential Manager to SQLite `google_app_checks`, switched Calendar test to `calendarList.list`, added Coral callback HTML & live `google_apps_updated`/`calendar_status_changed` WS events (`5 passed`). Live Google OAuth user sign-in still requires user's Google Cloud credentials.
+- [x] A4: Updated `ConnectorSetup.tsx` with Composio `"Get Composio API key"` button, privacy explanation, 3-step instructions, Codex CLI install instructions, and collapsed `AiTuningPanel` / `System Controls` inside `Settings > Advanced` (`Show Advanced`).
+
+### Part B — Smooth Top Notch Motion & Stress Verification
+- [x] B1: Built pure `useMorphDimensions` rAF controller (`apps/desktop/src/design/useMorphDimensions.ts`) with exact ease curves (`reveal` 340ms / `grow` 380ms `[0.16, 1, 0.3, 1]`, `retract`/`shrink` 260ms `[0.65, 0, 0.35, 1]`, `140ms` content fade choreography, velocity-continuous interruption, `0` idle frames, DPR pixel snap).
+- [x] B2: Executed 200-cycle notch morph stress tests (`apps/desktop/scripts/test_notch_stress_b2.cjs`) across `100%` (`6,698` frames, `avg 6.95ms`, `p95 7.0ms`, `p99 7.1ms`, `>16.7ms: 0`), `125%` (`6,666` frames, `avg 6.96ms`, `>16.7ms: 3`), and `150%` (`6,636` frames, `avg 7.0ms`, `>16.7ms: 11`), `0` idle frames, plus 16ms curve plot (`docs/proof/error3/notch/scale-100/notch_width_height_curve.png`).
+
+### Part C — Left Side Panel Rebuilt Like Top Notch
+- [x] C1–C6: Built left-edge transparent click-through `sidePanelWindow`, mirrored SVG path + `useMorphDimensions` (`SidePanelShell.tsx`, `sidePanelMachine.ts`), draggable `10x72` 5-dot handle with per-monitor position persistence & `250ms` hover peek (`10m`/`1h`/`Forever` snooze + tray timer), `<3h` session groups (`Today, ...` / `Yesterday, ...`), miniature orb + ellipsis + `...` Open/Rename/Delete(Confirm) + Search + `+` + Coral Lock, dismissible keyboard Tips card, global `WH_KEYBOARD_LL` `Alt+\`` / `Alt+Shift+\`` cycling & `Alt`-release open with HWND focus restore (`windows_native.py`), and `Settings > General` controls (`Show/Hidden`, shortcut, `Reset position`, `Show tips again`).
+- [x] C7: Executed full `test_sidepanel_c7.cjs` proof & 200-cycle stress tests across `100%` (`1,237` frames, `avg 16.75ms`, `p95 17.1ms`, `idle: 0`), `125%` (`1,193` frames, `avg 16.93ms`), and `150%` (`1,178` frames, `avg 17.09ms`), smooth open/close curve plot (`sidepanel_width_height_curve.png`), screenshots, and `test_sidepanel_backend.py` (`2 passed`). Guarded `setBounds` in `positionSidePanelWindow` to skip redundant no-op DWM commits.

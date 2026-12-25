@@ -144,7 +144,7 @@ async function run() {
   assert(health);
 
   const mainWin = await until(
-    () => BrowserWindow.getAllWindows().find((w) => !w.webContents.getURL().includes("mode=island")),
+    () => BrowserWindow.getAllWindows().find((w) => w.webContents.getURL().includes("mode=workspace")),
     "Main window not created"
   );
   const notchWin = await until(
