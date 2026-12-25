@@ -53,3 +53,17 @@ def test_phone_remote_pairing_and_token_enforcement(tmp_path: Path, monkeypatch)
     assert rev.status_code == 200
     denied = remote_client.get("/api/v1/settings", headers={"X-Monday-Device-Token": token})
     assert denied.status_code == 401
+
+    # 6. Brute-force pairing rate limit locks out after 5 invalid attempts
+    for _ in range(5):
+        bad = remote_client.post(
+            "/api/v1/devices/pair/complete",
+            json={"code": "000000", "device_name": "Bad", "platform": "mobile", "capabilities": []},
+        )
+        assert bad.status_code == 400
+    locked = remote_client.post(
+        "/api/v1/devices/pair/complete",
+        json={"code": "000000", "device_name": "Bad", "platform": "mobile", "capabilities": []},
+    )
+    assert locked.status_code == 400
+    assert "wait 60 seconds" in locked.text.lower()

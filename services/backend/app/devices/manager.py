@@ -3,6 +3,7 @@ from __future__ import annotations
 import hashlib
 import json
 import secrets
+import time
 import uuid
 from datetime import datetime, timedelta, timezone
 from typing import Any
@@ -21,6 +22,8 @@ class DeviceManager:
     def __init__(self, db: Database, event_bus: EventBus) -> None:
         self.db = db
         self.event_bus = event_bus
+        self._failed_pair_attempts = 0
+        self._pair_locked_until = 0.0
 
     def list_devices(self) -> list[dict[str, Any]]:
         rows = self.db.fetch_all("SELECT id, name, platform, capabilities_json, status, last_seen_at, paired_at FROM devices ORDER BY paired_at ASC")
@@ -50,11 +53,19 @@ class DeviceManager:
         platform: str,
         capabilities: list[str],
     ) -> dict[str, Any]:
+        now_mono = time.monotonic()
+        if now_mono < self._pair_locked_until:
+            raise ValueError("Too many failed pairing attempts. Please wait 60 seconds.")
         row = self.db.fetch_one("SELECT * FROM pairing_codes WHERE code = ?", (code,))
         if not row or row["used"]:
+            self._failed_pair_attempts += 1
+            if self._failed_pair_attempts >= 5:
+                self._pair_locked_until = now_mono + 60.0
+                self._failed_pair_attempts = 0
             raise ValueError("Invalid or already used pairing code")
         if datetime.fromisoformat(row["expires_at"]) < datetime.now(timezone.utc):
             raise ValueError("Pairing code has expired")
+        self._failed_pair_attempts = 0
 
         device_id = f"{platform}-{uuid.uuid4().hex[:8]}"
         raw_token = secrets.token_urlsafe(32)
