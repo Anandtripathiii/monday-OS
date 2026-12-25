@@ -52,6 +52,8 @@ import {
 import { getRendererBridge } from "./services/ipc";
 import { AIVoiceOrb } from "./components/AIVoiceOrb";
 import { TopNotch } from "./features/notch/TopNotch";
+import { PhoneDynamicIsland } from "./features/mobile/PhoneDynamicIsland";
+import { PhonePermissionsModal } from "./features/mobile/PhonePermissionsModal";
 import { OnboardingModal } from "./components/OnboardingModal";
 import { CompactAssistant } from "./components/CompactAssistant";
 import { AnimatedHeading, ToggleSwitch } from "./components/GlassUI";
@@ -144,6 +146,13 @@ export default function App() {
   const [pairInputCode, setPairInputCode] = useState("");
   const [pairBusy, setPairBusy] = useState(false);
   const [pairErr, setPairErr] = useState("");
+  const [showPhonePerms, setShowPhonePerms] = useState<boolean>(() => {
+    try {
+      return isRemoteBrowser && typeof localStorage !== "undefined" && localStorage.getItem("monday_phone_perms_done") !== "1";
+    } catch {
+      return false;
+    }
+  });
   const partialSeqRef = useRef<{ id: string; seq: number }>({ id: "", seq: 0 });
   const seenVoiceFinalsRef = useRef<Set<string>>(new Set());
   const notchSeqRef = useRef(0);
@@ -721,12 +730,12 @@ export default function App() {
     settings.orb_size === "compact" ? 108 : settings.orb_size === "large" ? 168 : 138;
   const orbConfig = {
     accentColor: getComputedStyle(document.documentElement).getPropertyValue("--accent").trim(),
-    orbStyle: (settings.orb_style || "neural") as "neural" | "fluid" | "minimal",
-    particleDensity: Number(settings.orb_particle_density ?? 0.75),
-    lightingIntensity: Number(settings.orb_lighting_intensity ?? 0.85),
+    orbStyle: (isRemoteBrowser ? "minimal" : settings.orb_style || "neural") as "neural" | "fluid" | "minimal",
+    particleDensity: isRemoteBrowser ? 0.2 : Number(settings.orb_particle_density ?? 0.75),
+    lightingIntensity: isRemoteBrowser ? 0.5 : Number(settings.orb_lighting_intensity ?? 0.85),
     audioSensitivity: Number(settings.orb_audio_sensitivity ?? 1.0),
-    fpsLimit: Number(settings.orb_fps_limit ?? 60),
-    performanceMode: (settings.orb_performance_mode || "balanced") as "balanced" | "quality" | "low_power",
+    fpsLimit: isRemoteBrowser ? 24 : Number(settings.orb_fps_limit ?? 60),
+    performanceMode: (isRemoteBrowser ? "low_power" : settings.orb_performance_mode || "balanced") as "balanced" | "quality" | "low_power",
     reducedMotion: prefersReducedMotion(settings),
   };
 
@@ -960,7 +969,28 @@ export default function App() {
 
   return (
     <div className="app-frame ambient-backdrop">
-      <WindowFrame onDrag={startMainWindowDrag} />
+      {!isRemoteBrowser && <WindowFrame onDrag={startMainWindowDrag} />}
+      {isRemoteBrowser && (
+        <PhoneDynamicIsland
+          voiceState={voice.voice_state}
+          replyText={speakingState.active && speakingState.text ? speakingState.text : notchReply.text}
+          replySeq={notchReply.seq}
+          errorText={notchError.text}
+          errorSeq={notchError.seq}
+          preview={pendingPreview}
+          solution={pendingSolutions[0] || null}
+          onSendCommand={(cmd) => sendCommand(cmd, "island")}
+          onResolvePreview={resolvePreview}
+          onResolveSolution={async (solId, optId) => {
+            await mondayApi.resolveSolution(solId, optId);
+            setPendingSolutions((prev) => prev.filter((s) => s.id !== solId));
+          }}
+          onNavigateTab={(nextTab) => setTab(nextTab)}
+        />
+      )}
+      {isRemoteBrowser && showPhonePerms && (
+        <PhonePermissionsModal onDone={() => setShowPhonePerms(false)} />
+      )}
 
       <div className="layout">
         {showOnboarding && (
