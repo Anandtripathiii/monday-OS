@@ -334,10 +334,10 @@ Decisions log:
 
 ### Milestones
 - [x] M0: Research & Decisions (`docs/android-research.md`, `docs/sync-decision.md`, `docs/play-policy.md`, `docs/third-party-licences.md`, `shared/dictation-tests/core_cases.json`).
-- [~] M1: Multi-module Kotlin/Compose Android skeleton (`:app`, `:core-ui`, `:core-data`, `:core-voice`, `:core-agent`, `:service-overlay`, `:service-ime`, `:service-access`, `:service-notify`), Coral Black/Red theme, Room DB + E2E crypto + Outbox/Inbox sync + Google Sign-In (`GetGoogleIdOption`) + Notes end-to-end — code pushed (`d1b8ce6`); real Supabase/Google OAuth & device sync test pending user credentials.
-- [~] M2: Full Page Parity (all 13 pages in `MondayAppScreen.kt` + `docs/parity.md`) — local Room CRUD implemented; live two-device sync awaiting Supabase project.
-- [~] M3: Voice & Agent (`DictationPipeline` matching `shared/dictation-tests/core_cases.json`, `AudioCaptureEngine`, `MondayInputMethodService`, `MondayAccessibilityService`, `AndroidAgentRouter`) — implemented; real-phone accuracy & `sherpa-onnx` model benchmark pending device.
-- [~] M4: Camera-Cutout Dynamic Island & Floating Quick Bubble (`CutoutHelper`, `MondayOverlayEngine`, `MondayOverlayForegroundService`) — implemented; real-phone cutout & fullscreen recordings pending device.
-- [ ] M5: Connectors on Phone (Google on-device consent, `connector-proxy` Edge Function, PC CLI dispatch).
-- [ ] M6: Extras (Cross-device clipboard, send to phone/PC, find my phone, handoff, Glance widget, Quick Settings tile, share target).
-- [ ] M7: Hardening (Battery/frame-time reports, security review, R8 release build, `docs/parity.md` finalization).
+- [~] M1: Multi-module Kotlin/Compose Android skeleton (`:app`, `:core-ui`, `:core-data`, `:core-voice`, `:core-agent`, `:service-overlay`, `:service-ime`, `:service-access`, `:service-notify`), Coral Black/Red theme, Room DB + Keystore-wrapped E2E crypto + QR pairing + Outbox/Inbox sync + Google Sign-In (`GetGoogleIdOption`) + Notes — green CI (`51778819074`, `E2ECryptoSyncTest` & signed `app-release.apk`); live Supabase/Google OAuth & real-phone sync round-trip pending user credentials/device.
+- [~] M2: Full Page Parity (all 13 pages in `MondayAppScreen.kt` + `docs/parity.md`) — builds green; real-phone UI & two-device sync proof pending.
+- [~] M3: Voice & Agent (`DictationPipeline` green in `DictationPipelineTest`, `AudioCaptureEngine`, `MondayInputMethodService`, `MondayAccessibilityService`, `AndroidAgentRouter`) — real-phone voice/IME/accuracy proof pending.
+- [~] M4: Camera-Cutout Dynamic Island & Floating Quick Bubble (`CutoutHelper`, `MondayOverlayEngine`, `MondayOverlayForegroundService`) — builds green; real-phone cutout & fullscreen recordings pending.
+- [~] M5: Connectors on Phone (Apps tab & `SyncBackend` interface implemented; `connector-proxy` Edge Function & live Google OAuth pending).
+- [~] M6: Extras (Accessibility, NotificationListener & Android 16 Live Updates helper implemented; clipboard sync, find my phone, Glance widget & tile pending).
+- [~] M7: Hardening (R8 + permanent release keystore signing green in `51778819074`; battery/frame-time reports & final walkthrough pending real device).
