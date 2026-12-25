@@ -19,6 +19,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
+import ai.monday.assistant.core.DiagnosticsLogStore
 import ai.monday.assistant.core.agent.AndroidAgentRouter
 import ai.monday.assistant.core.data.auth.GoogleAuthManager
 import ai.monday.assistant.core.data.crypto.DeveloperConfig
@@ -31,6 +32,7 @@ import ai.monday.assistant.core.ui.components.MondayOrb
 import ai.monday.assistant.core.ui.components.OrbVisualState
 import ai.monday.assistant.core.ui.theme.CoralTokens
 import ai.monday.assistant.core.voice.DictationPipeline
+import ai.monday.assistant.service.overlay.CutoutHelper
 import ai.monday.assistant.service.overlay.MondayOverlayForegroundService
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -50,6 +52,7 @@ enum class MondayPage(val title: String) {
     NOTES("Notes and Files"),
     DEVICES("Devices"),
     SETTINGS("Settings"),
+    DIAGNOSTICS("Diagnostics"),
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -101,6 +104,7 @@ fun MondayAppScreen(
     var showMoreSheet by remember { mutableStateOf(false) }
     var commandInput by remember { mutableStateOf(initialCommand) }
     var lastReply by remember { mutableStateOf("Ready. Ask MONDAY or add tasks, notes, and events.") }
+    var lastSyncError by remember { mutableStateOf("None") }
     var pendingConfirmCmd by remember { mutableStateOf<String?>(null) }
 
     Scaffold(
@@ -253,6 +257,11 @@ fun MondayAppScreen(
                     onGoogleSignIn = { clientId ->
                         GoogleAuthManager(context).signInWithGoogle(clientId)
                     },
+                )
+                MondayPage.DIAGNOSTICS -> DiagnosticsTab(
+                    context = context,
+                    outboxCount = outboxCount,
+                    lastSyncError = lastSyncError,
                 )
                 MondayPage.INSIGHTS -> SimpleListPage("Insights", listOf("Sessions: ${history.size}", "Open tasks: ${tasks.count { it.status != "done" }}", "Notes: ${notes.size}"))
                 MondayPage.APPS -> SimpleListPage("Apps", listOf("Google Calendar", "Gmail", "Google Drive", "Slack", "Notion", "Linear", "Spotify", "Claude Code / Codex (via PC)"))
@@ -588,6 +597,39 @@ private fun SettingsTab(
         }
         if (devStatus.isNotBlank()) {
             item { Text(devStatus, color = CoralTokens.CoralRed, style = MaterialTheme.typography.bodySmall) }
+        }
+    }
+}
+
+@Composable
+private fun DiagnosticsTab(context: Context, outboxCount: Int, lastSyncError: String) {
+    val micOk = ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+    val overlayOk = Settings.canDrawOverlays(context)
+    val notifOk = Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
+        ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+    val accessEnabled = (Settings.Secure.getString(context.contentResolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES) ?: "")
+        .contains(context.packageName)
+    val cutout = remember { CutoutHelper.resolveTopCutout(context) }
+    val appVersion = remember {
+        runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName ?: "0.2.0" }.getOrDefault("0.2.0")
+    }
+    val summary = remember(micOk, overlayOk, notifOk, accessEnabled, outboxCount, lastSyncError) {
+        buildString {
+            appendLine("App Version: $appVersion (SDK ${Build.VERSION.SDK_INT})")
+            appendLine("Mic: $micOk | Notifications: $notifOk")
+            appendLine("Overlay: $overlayOk | Accessibility: $accessEnabled")
+            appendLine("Cutout: ${if (cutout.hasHardwareCutout) "Hardware" else "Virtual"} bounds=${cutout.rect.toShortString()}")
+            appendLine("Sync outbox pending: $outboxCount | Last sync error: $lastSyncError")
+        }
+    }
+
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Text("System Diagnostics", style = MaterialTheme.typography.titleMedium)
+        Card(Modifier.fillMaxWidth()) {
+            Text(summary.trim(), modifier = Modifier.padding(14.dp), style = MaterialTheme.typography.bodySmall)
+        }
+        Button(onClick = { DiagnosticsLogStore.shareRedactedLogs(context, summary) }) {
+            Text("Share logs")
         }
     }
 }
