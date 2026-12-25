@@ -323,3 +323,21 @@ Decisions log:
 - [x] C2–C6: Built `dictation_transcribe.py` (16kHz resampling, VAD trim/split/300ms short skip, `-3dBFS` norm, BT HFP detection, Groq STT + 4s timeout/429 cooldown + Local `faster-whisper` fallback, Roman Hinglish transliteration, zero temp WAVs on disk), `dictation_cleanup.py` (`None` / `<20ms` EN/HI/Hinglish `Light` / strict `Polished` LLM), `dictation_format.py` (app categories, styles, spoken commands, lists/emails/times/money/URLs, code casing, snippets), `dictation_pipeline.py` (orchestrator + Private Mode/Apps block), `windows_native.py` (multi-format clipboard snapshot/restore via `EnumClipboardFormats` + `GetClipboardSequenceNumber`, `Ctrl+Shift+V` terminal paste, `SendInput` Unicode fallback, `undo_last_dictation`), `windows_voice_daemon.py` (blocked standby partials, 270ms pre-roll dictation capture), `main.py` (hotkey routing + `/dictation/groq-key`, `/commit`, `/transcribe-audio`, `/undo-last`, `/accuracy-phrases`, `/accuracy-evaluate`).
 - [x] C7–C8: Updated `MicCheck.tsx` (sample rate + BT HFP warning), `App.tsx` & `TopNotch.tsx` (guarded partial transcript + compact `440x72` dictation state & 1s done status), `MainSuiteTabs.tsx` (Provider & Privacy card + Groq consent modal + Credential Manager key UI, Last Dictation card, 40-Phrase Accuracy Test Tool).
 - [!] C9: Verified `test_c9_latency_and_accuracy.py` (`2 passed`: Step 2 `0.06–0.08 ms`, Step 3 `0.07–0.09 ms`, `faster-whisper-base` CPU `int8` warm avg `1232.8 ms`, `cublas64_12.dll` missing on host so CUDA fell back to CPU) & `test_dictation_e2e_c9.cjs` (`C9_E2E_OK`: `0` standby italics, UI cards & consent modal, Notepad insertion + clipboard preservation + undo, 40-phrase API). Live Groq cloud STT & 40-phrase user-recorded mic test still require user's Groq API key and mic recording.
+
+
+## Android App, Two-Way Sync & Camera-Cutout Dynamic Island
+
+Decisions log:
+- **Android Stack:** Native Kotlin + Jetpack Compose (`minSdk 28`, `compileSdk 36`, `targetSdk 36`) with Hilt, Room, DataStore, WorkManager, OkHttp/Ktor, Credential Manager (`GetGoogleIdOption`).
+- **Sync Backend:** Supabase (Postgres + RLS + Realtime + Storage + `connector-proxy` Edge Function) behind a `SyncBackend` interface, paired with FCM for push wake-up and local-first SQLite/Room + XChaCha20-Poly1305/AES-GCM E2E encryption.
+- **Cutout & Overlays:** `LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS` for floating windows, supporting both `TYPE_ACCESSIBILITY_OVERLAY` (trusted) and `TYPE_APPLICATION_OVERLAY` (`alpha <= 0.8f` when pass-through on Android 12+), plus Android 16 Live Updates (`POST_PROMOTED_NOTIFICATIONS`) strictly for ongoing activities.
+
+### Milestones
+- [x] M0: Research & Decisions (`docs/android-research.md`, `docs/sync-decision.md`, `docs/play-policy.md`, `docs/third-party-licences.md`, `shared/dictation-tests/core_cases.json`).
+- [ ] M1: Multi-module Kotlin/Compose Android skeleton (`core-ui`, `core-data`, `core-voice`, `core-agent`, `feature-*`, `service-*`), Coral Black/Red theme, Room DB + E2E crypto + Outbox/Inbox sync + Google Sign-In + Notes end-to-end.
+- [ ] M2: Full Page Parity (Dashboard, Insights, History, Dictation, Agent, Apps, Calendar, Tasks, Expenses, Notifications, Notes & Files, Devices, Settings).
+- [ ] M3: Voice & Agent (3-step pipeline matching `shared/dictation-tests/*.json`, `sherpa-onnx` / Groq / `SpeechRecognizer`, MONDAY Keyboard IME, Bubble dictation, remote commands both ways).
+- [ ] M4: Camera-Cutout Dynamic Island & Floating Quick Bubble (`service-overlay`).
+- [ ] M5: Connectors on Phone (Google on-device consent, `connector-proxy`, PC CLI dispatch).
+- [ ] M6: Extras (Cross-device clipboard, send to phone/PC, find my phone, handoff, Glance widget, Quick Settings tile, share target, notification listener).
+- [ ] M7: Hardening (Battery/frame-time reports, security review, R8 release build, `docs/parity.md`).

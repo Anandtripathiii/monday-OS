@@ -1,0 +1,50 @@
+{
+  "version": 1,
+  "cases": [
+    {
+      "id": "en_filler_self_correct",
+      "lang": "en",
+      "level": "light",
+      "app_category": "chat",
+      "raw": "umm Tuesday, sorry, Friday send my link pls",
+      "expected_cleaned": "Friday send my link pls",
+      "expected_formatted": "Friday send my link pls."
+    },
+    {
+      "id": "hinglish_self_correct",
+      "lang": "hinglish",
+      "level": "light",
+      "app_category": "chat",
+      "raw": "yaar kal nahi, parso 3 baje meeting rakhna",
+      "expected_cleaned": "parso 3 baje meeting rakhna",
+      "expected_formatted": "Parso 3 baje meeting rakhna."
+    },
+    {
+      "id": "en_list_command",
+      "lang": "en",
+      "level": "light",
+      "app_category": "notes",
+      "raw": "buy milk new line call mom new line pay rent",
+      "expected_cleaned": "buy milk new line call mom new line pay rent",
+      "expected_formatted": "Buy milk\nCall mom\nPay rent."
+    },
+    {
+      "id": "code_no_autoperiod",
+      "lang": "en",
+      "level": "light",
+      "app_category": "code",
+      "raw": "snake case user auth token",
+      "expected_cleaned": "snake case user auth token",
+      "expected_formatted": "user_auth_token"
+    },
+    {
+      "id": "hindi_fillers",
+      "lang": "hi",
+      "level": "light",
+      "app_category": "chat",
+      "raw": "matlab aaj shaam ko report bhej dena",
+      "expected_cleaned": "aaj shaam ko report bhej dena",
+      "expected_formatted": "Aaj shaam ko report bhej dena."
+    }
+  ]
+}
