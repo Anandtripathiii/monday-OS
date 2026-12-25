@@ -5,6 +5,7 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.content.Context
 import android.os.Build
+import android.os.Bundle
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
 import androidx.core.app.NotificationCompat
@@ -39,7 +40,7 @@ object LiveUpdateNotifier {
             .setProgress(max, progress, false)
 
         if (Build.VERSION.SDK_INT >= 36) {
-            builder.setRequestPromotedOngoing(true)
+            builder.addExtras(Bundle().apply { putBoolean("android.requestPromotedOngoing", true) })
         }
         val notif: Notification = builder.build()
         nm.notify(202, notif)
