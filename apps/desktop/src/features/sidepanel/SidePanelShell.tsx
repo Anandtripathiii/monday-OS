@@ -56,6 +56,13 @@ export const SidePanelShell: React.FC<SidePanelShellProps> = ({
   const contentWrapRef = useRef<HTMLDivElement | null>(null);
   const peekMenuRef = useRef<HTMLDivElement | null>(null);
   const interactiveRef = useRef<boolean | null>(null);
+  const liveDimsRef = useRef<{ w: number; h: number }>({
+    w: state === "open" ? SIDEPANEL_OPEN_WIDTH : SIDEPANEL_HANDLE_WIDTH,
+    h: state === "open" ? Math.min(Math.round(canvasHeight * 0.65), Math.max(260, openHeight)) : SIDEPANEL_HANDLE_HEIGHT,
+  });
+
+  const prettyChip = (c: string) =>
+    c === "alt" ? "Alt" : c === "shift" ? "Shift" : c === "ctrl" ? "Ctrl" : c;
 
   const safeCenterY = clampHandleCenterY(handleCenterY, canvasHeight);
   const clampedOpenH = Math.min(Math.round(canvasHeight * 0.65), Math.max(260, openHeight));
@@ -125,14 +132,17 @@ export const SidePanelShell: React.FC<SidePanelShellProps> = ({
     maxWidth: SIDEPANEL_OPEN_WIDTH + 8,
     minHeight: 24,
     maxHeight: canvasHeight,
-    onFrame: (w, h) => applyFrame(w, h),
+    onFrame: (w, h) => {
+      liveDimsRef.current = { w, h };
+      applyFrame(w, h);
+    },
     telemetryName: "sidepanel",
   });
 
-  // Also keep SVG path synced immediately when handle is dragged vertically while stationary
+  // Only re-project SVG vertically when handleCenterY or canvasHeight moves during drag/resize (never snap targetWidth/Height before rAF!)
   useEffect(() => {
-    applyFrame(targetWidth, targetHeight);
-  }, [safeCenterY, canvasHeight, applyFrame, targetWidth, targetHeight]);
+    applyFrame(liveDimsRef.current.w, liveDimsRef.current.h);
+  }, [safeCenterY, canvasHeight, applyFrame]);
 
   // Accurate per-pixel hit testing so transparent backdrop remains click-through
   const setInteractive = useCallback(
@@ -251,7 +261,7 @@ export const SidePanelShell: React.FC<SidePanelShellProps> = ({
             <span>Open history</span>
             <span style={{ display: "inline-flex", alignItems: "center", gap: 3 }}>
               {formatShortcutChips(shortcutLabel).map((chip, i) => (
-                <KeyChip key={`${i}:${chip}`} label={chip} />
+                <KeyChip key={`${i}:${chip}`} label={prettyChip(chip)} />
               ))}
             </span>
           </div>

@@ -700,13 +700,15 @@ export const SidePanel: React.FC<Props> = ({
               </div>
               <div style={{ display: "flex", alignItems: "center", gap: 4, flexWrap: "wrap" }}>
                 {formatShortcutChips(shortcutLabel).map((chip, i) => (
-                  <KeyChip key={`n:${i}:${chip}`} label={chip} />
+                  <KeyChip key={`n:${i}:${chip}`} label={chip === "alt" ? "Alt" : chip === "shift" ? "Shift" : chip === "ctrl" ? "Ctrl" : chip} />
                 ))}{" "}
-                next ·{" "}
+                next
+              </div>
+              <div style={{ display: "flex", alignItems: "center", gap: 4, flexWrap: "wrap" }}>
                 {formatShortcutChips(`Shift+${shortcutLabel}`).map((chip, i) => (
-                  <KeyChip key={`p:${i}:${chip}`} label={chip} />
+                  <KeyChip key={`p:${i}:${chip}`} label={chip === "alt" ? "Alt" : chip === "shift" ? "Shift" : chip === "ctrl" ? "Ctrl" : chip} />
                 ))}{" "}
-                prev
+                previous
               </div>
               <div style={{ display: "flex", alignItems: "center", gap: 4, flexWrap: "wrap" }}>
                 Release <KeyChip label="Alt" /> to open
