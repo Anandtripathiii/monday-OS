@@ -36,16 +36,18 @@ jobs:
         run: |
           echo "$ANDROID_KEYSTORE_BASE64" | base64 -d > /tmp/monday-release.jks
 
-      - name: Run Unit Tests & Build Signed Release APK
+      - name: Run Unit Tests & Build Debug + Signed Release APKs
         env:
           MONDAY_KEYSTORE_PATH: /tmp/monday-release.jks
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
-        run: gradle testDebugUnitTest assembleRelease --no-daemon
+        run: gradle testDebugUnitTest assembleDebug assembleRelease --no-daemon
 
-      - name: Upload Signed MONDAY APK
+      - name: Upload MONDAY APKs
         uses: actions/upload-artifact@v4
         with:
           name: MONDAY-android-apk
-          path: apps/android/app/build/outputs/apk/release/app-release.apk
+          path: |
+            apps/android/app/build/outputs/apk/debug/app-debug.apk
+            apps/android/app/build/outputs/apk/release/app-release.apk
