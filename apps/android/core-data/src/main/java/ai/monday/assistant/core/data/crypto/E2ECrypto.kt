@@ -91,4 +91,18 @@ object E2ECrypto {
         cipher.init(Cipher.DECRYPT_MODE, master, GCMParameterSpec(GCM_TAG_BITS, iv))
         return String(cipher.doFinal(ct), Charsets.UTF_8)
     }
+
+    fun exportPairingQrJson(rawDataKeyBase64: String, deviceId: String, userId: String): String {
+        val escapedKey = rawDataKeyBase64.replace("\"", "")
+        return """{"app":"MONDAY","v":1,"user_id":"$userId","device_id":"$deviceId","key":"$escapedKey"}"""
+    }
+
+    fun importPairingQrJson(qrJson: String): String {
+        val obj = org.json.JSONObject(qrJson)
+        require(obj.optString("app") == "MONDAY") { "Not a MONDAY pairing QR payload" }
+        val key = obj.optString("key", "")
+        val decoded = Base64.decode(key, Base64.NO_WRAP)
+        require(decoded.size == 32) { "Expected 256-bit E2E data key" }
+        return key
+    }
 }
