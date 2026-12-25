@@ -296,11 +296,26 @@ export async function handleStandaloneRequest(path: string, options?: RequestIni
     }
     conv.messages.push({ role: "assistant", content: reply });
     st.conversations = [conv, ...st.conversations.filter((x) => x.id !== conv.id)];
+    st.history.unshift({
+      id: uid(),
+      kind: "agent",
+      raw_text: txt,
+      cleaned_text: txt,
+      final_text: reply,
+      app_name: "MONDAY Phone",
+      created_at: now,
+    });
     saveState(st);
     return { reply, text: reply, conversation_id: conv.id };
   }
   if (cleanPath === "/notifications") return { items: st.notifications, unread_count: 0, capabilities: {} };
-  if (cleanPath === "/history") return { items: st.history, showing: st.history.length, total: st.history.length, apps: [] };
+  if (cleanPath === "/history") return { items: st.history, showing: st.history.length, total: st.history.length, apps: ["MONDAY Phone"] };
+  if (cleanPath.startsWith("/history/") && method === "DELETE") {
+    const id = cleanPath.split("/").pop();
+    st.history = st.history.filter((h) => h.id !== id);
+    saveState(st);
+    return { deleted: true };
+  }
   if (cleanPath === "/insights") return { words_dictated: 0, sessions: 0, unlock_threshold: 100, unlocked: false };
   if (cleanPath === "/dictation/rules") return st.dictationRules;
   if (cleanPath === "/dictation/groq-key") return { configured: false };
