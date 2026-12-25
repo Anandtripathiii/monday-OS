@@ -443,6 +443,52 @@ class _KBDLLHOOKSTRUCT(ctypes.Structure):
     ]
 
 
+class _MSLLHOOKSTRUCT(ctypes.Structure):
+    _fields_ = [
+        ("pt", wintypes.POINT),
+        ("mouseData", wintypes.DWORD),
+        ("flags", wintypes.DWORD),
+        ("time", wintypes.DWORD),
+        ("dwExtraInfo", ctypes.c_size_t),
+    ]
+
+
+def _is_point_in_notch_hotzone(pt_x: int, pt_y: int) -> bool:
+    """Fast ctypes check for top-center 240x8 DIP strip (plus bump 144x14) on point's monitor."""
+    try:
+        user32 = ctypes.windll.user32
+        pt = wintypes.POINT(int(pt_x), int(pt_y))
+        hmon = user32.MonitorFromPoint(pt, 2)  # MONITOR_DEFAULTTONEAREST
+        mi = _MONITORINFO()
+        mi.cbSize = ctypes.sizeof(_MONITORINFO)
+        if not hmon or not user32.GetMonitorInfoW(hmon, ctypes.byref(mi)):
+            return False
+        scale = 1.0
+        try:
+            dx = wintypes.UINT(96)
+            dy = wintypes.UINT(96)
+            if ctypes.windll.shcore.GetDpiForMonitor(hmon, 0, ctypes.byref(dx), ctypes.byref(dy)) == 0 and dx.value:
+                scale = float(dx.value) / 96.0
+        except Exception:
+            scale = 1.0
+        mon = mi.rcMonitor
+        cx = (mon.left + mon.right) / 2.0
+        hot_half = 120.0 * scale
+        hot_h = 8.0 * scale
+        bump_half = 72.0 * scale
+        bump_h = 14.0 * scale
+        rel_y = pt_y - mon.top
+        if rel_y < -2 or rel_y > bump_h:
+            return False
+        if rel_y <= hot_h and abs(pt_x - cx) <= hot_half:
+            return True
+        if rel_y <= bump_h and abs(pt_x - cx) <= bump_half:
+            return True
+        return False
+    except Exception:
+        return False
+
+
 class GlobalShortcutMonitor:
     """
     Event-driven Win32 WH_KEYBOARD_LL + SetWinEventHook + GetMessageW message loop
@@ -465,6 +511,7 @@ class GlobalShortcutMonitor:
         self._dict_vks: tuple[int, ...] = (0xA2, 0xA0)   # LeftCtrl + LeftShift
         self._sidepanel_vks: tuple[int, ...] = (0x12, 0xC0)  # Alt + `
         self._kb_proc_ref: Any = None
+        self._mouse_proc_ref: Any = None
         self._ev_proc_ref: Any = None
 
     def set_shortcuts(
@@ -751,9 +798,29 @@ class GlobalShortcutMonitor:
                     pass
 
         self._kb_proc_ref = HOOKPROC(_kb_proc)
+        WH_MOUSE_LL = 14
+        WM_MOUSEMOVE = 0x0200
+        last_hotzone_inside: bool | None = None
+
+        def _mouse_proc(n_code: int, w_param: int, l_param: int) -> int:
+            nonlocal last_hotzone_inside
+            if n_code >= 0 and w_param == WM_MOUSEMOVE and l_param:
+                try:
+                    minfo = _MSLLHOOKSTRUCT.from_address(l_param)
+                    px, py = int(minfo.pt.x), int(minfo.pt.y)
+                    inside_now = _is_point_in_notch_hotzone(px, py)
+                    if inside_now != last_hotzone_inside:
+                        last_hotzone_inside = inside_now
+                        self._emit("notch_hotzone", {"inside": inside_now, "x": px, "y": py})
+                except Exception:
+                    pass
+            return int(user32.CallNextHookEx(None, n_code, w_param, l_param))
+
+        self._mouse_proc_ref = HOOKPROC(_mouse_proc)
         self._ev_proc_ref = WINEVENTPROC(_win_event_proc)
 
         kb_hook = user32.SetWindowsHookExW(WH_KEYBOARD_LL, self._kb_proc_ref, None, 0)
+        mouse_hook = user32.SetWindowsHookExW(WH_MOUSE_LL, self._mouse_proc_ref, None, 0)
         ev_hook = user32.SetWinEventHook(EVENT_SYSTEM_FOREGROUND, EVENT_SYSTEM_MOVESIZEEND, None, self._ev_proc_ref, 0, 0, 0)
         emit_ctx_if_changed()
 
@@ -772,5 +839,7 @@ class GlobalShortcutMonitor:
             set_oneshot_or_hold_timer(False)
             if kb_hook:
                 user32.UnhookWindowsHookEx(kb_hook)
+            if mouse_hook:
+                user32.UnhookWindowsHookEx(mouse_hook)
             if ev_hook:
                 user32.UnhookWinEvent(ev_hook)

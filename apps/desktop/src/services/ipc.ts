@@ -4,6 +4,8 @@ interface RendererBridge {
   setNotchInteractive?: (inside: boolean) => Promise<void>;
   setNotchFocusable?: (focusable: boolean) => Promise<void>;
   setNotchHidden?: (hidden: boolean) => Promise<void>;
+  setNotchBumpState?: (isBump: boolean) => Promise<void>;
+  onNotchHotzone?: (cb: (inside: boolean) => void) => () => void;
   updateNotchContext?: (ctx: { fullscreen?: boolean; monitor?: { x: number; y: number; width: number; height: number } | null }) => Promise<void>;
   toggleNotch?: () => Promise<void>;
   onShortcutAction?: (cb: (payload: { action: string; [key: string]: unknown }) => void) => () => void;

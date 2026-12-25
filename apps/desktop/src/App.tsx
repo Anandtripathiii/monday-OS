@@ -455,6 +455,8 @@ export default function App() {
             }
           } else if (msg.type === "notch_context") {
             (window as any).mondayDesktop?.updateNotchContext?.(msg.payload);
+          } else if (msg.type === "notch_hotzone") {
+            window.dispatchEvent(new CustomEvent("monday:notch-hotzone", { detail: msg.payload || {} }));
           } else if (msg.type === "island_control") {
             const p = msg.payload || {};
             if (typeof p.top_notch_mode === "string") {

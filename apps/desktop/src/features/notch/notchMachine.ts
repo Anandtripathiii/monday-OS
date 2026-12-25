@@ -12,8 +12,8 @@ export type TopNotchVisibilityMode = "hover" | "always" | "hidden";
 
 export const NOTCH_BUMP_WIDTH = 120;
 export const NOTCH_BUMP_HEIGHT = 10;
-export const NOTCH_HOTZONE_WIDTH = 200;
-export const NOTCH_HOTZONE_HEIGHT = 4;
+export const NOTCH_HOTZONE_WIDTH = 240;
+export const NOTCH_HOTZONE_HEIGHT = 8;
 export const NOTCH_HOVER_DWELL_MS = 250;
 export const NOTCH_RETRACT_DELAY_MS = 600;
 export const NOTCH_POST_SESSION_HOLD_MS = 1500;

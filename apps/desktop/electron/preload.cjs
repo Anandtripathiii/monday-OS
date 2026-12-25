@@ -6,6 +6,12 @@ contextBridge.exposeInMainWorld("mondayDesktop", {
   setNotchInteractive: (inside) => ipcRenderer.invoke("monday:notch-interactive", Boolean(inside)),
   setNotchFocusable: (focusable) => ipcRenderer.invoke("monday:notch-focusable", Boolean(focusable)),
   setNotchHidden: (hidden) => ipcRenderer.invoke("monday:notch-hidden", Boolean(hidden)),
+  setNotchBumpState: (isBump) => ipcRenderer.invoke("monday:notch-bump-state", Boolean(isBump)),
+  onNotchHotzone: (cb) => {
+    const listener = (_event, payload) => cb(Boolean(payload?.inside));
+    ipcRenderer.on("monday:notch-hotzone", listener);
+    return () => ipcRenderer.removeListener("monday:notch-hotzone", listener);
+  },
   updateNotchContext: (ctx) => ipcRenderer.invoke("monday:notch-context", ctx),
   toggleNotch: () => ipcRenderer.invoke("monday:toggle-notch"),
   pickDirectory: () => ipcRenderer.invoke("monday:pick-directory"),

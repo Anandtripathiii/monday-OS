@@ -95,6 +95,7 @@ export const TopNotch: React.FC<TopNotchProps> = ({
   const [hoverRevealed, setHoverRevealed] = useState(false);
   const [postSessionHold, setPostSessionHold] = useState(false);
   const inZoneRef = useRef(false);
+  const zoneSourcesRef = useRef({ dom: false, native: false });
   const dwellTimerRef = useRef<number | null>(null);
   const retractTimerRef = useRef<number | null>(null);
   const postSessionTimerRef = useRef<number | null>(null);
@@ -292,7 +293,10 @@ export const TopNotch: React.FC<TopNotchProps> = ({
     };
   }, [isSessionActive, visibilityMode]);
 
-  const handleRevealZoneChange = useCallback((inZone: boolean) => {
+  const syncCombinedZone = useCallback((source: "dom" | "native", inside: boolean) => {
+    zoneSourcesRef.current[source] = inside;
+    const inZone = zoneSourcesRef.current.dom || zoneSourcesRef.current.native;
+    if (inZone === inZoneRef.current) return;
     inZoneRef.current = inZone;
     if (dwellTimerRef.current) {
       window.clearTimeout(dwellTimerRef.current);
@@ -313,6 +317,26 @@ export const TopNotch: React.FC<TopNotchProps> = ({
     }
   }, []);
 
+  const handleRevealZoneChange = useCallback(
+    (inZone: boolean) => syncCombinedZone("dom", inZone),
+    [syncCombinedZone],
+  );
+
+  useEffect(() => {
+    const offNative = getRendererBridge()?.onNotchHotzone?.((inside: boolean) => {
+      syncCombinedZone("native", inside);
+    });
+    const onWinHotzone = (ev: Event) => {
+      const detail = (ev as CustomEvent).detail;
+      syncCombinedZone("native", Boolean(detail?.inside));
+    };
+    window.addEventListener("monday:notch-hotzone", onWinHotzone);
+    return () => {
+      offNative?.();
+      window.removeEventListener("monday:notch-hotzone", onWinHotzone);
+    };
+  }, [syncCombinedZone]);
+
   useEffect(() => {
     return () => {
       if (dwellTimerRef.current) window.clearTimeout(dwellTimerRef.current);
@@ -329,6 +353,10 @@ export const TopNotch: React.FC<TopNotchProps> = ({
     }
     return "bump";
   })();
+
+  useEffect(() => {
+    getRendererBridge()?.setNotchBumpState?.(state === "bump");
+  }, [state]);
 
   // Electron focus & visibility coordination: never take focus unless a text box is open
   const needsFocus = state === "typing" || (state === "confirming" && editingConfirm);

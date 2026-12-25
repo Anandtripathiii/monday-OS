@@ -1,4 +1,4 @@
-const { app, BrowserWindow, Tray, Menu, globalShortcut, ipcMain, Notification, shell, screen, dialog } = require("electron");
+const { app, BrowserWindow, Tray, Menu, globalShortcut, ipcMain, Notification, shell, screen, dialog, powerMonitor } = require("electron");
 const path = require("path");
 const { execFile, spawn } = require("child_process");
 const fs = require("fs");
@@ -304,10 +304,11 @@ function createWorkspaceWindow() {
   mainWindow.on("resized", () => { reclampMainWindowToScreen(); scheduleSaveMainWindowBounds(); });
   mainWindow.on("maximize", scheduleSaveMainWindowBounds);
   mainWindow.on("unmaximize", scheduleSaveMainWindowBounds);
-  mainWindow.on("hide", () => syncMainVisibility(true));
-  mainWindow.on("minimize", () => syncMainVisibility(true));
-  mainWindow.on("show", () => syncMainVisibility(false));
-  mainWindow.on("restore", () => syncMainVisibility(false));
+  mainWindow.on("hide", () => { syncMainVisibility(true); reassertNotchZOrder(); });
+  mainWindow.on("minimize", () => { syncMainVisibility(true); reassertNotchZOrder(); });
+  mainWindow.on("show", () => { syncMainVisibility(false); reassertNotchZOrder(); });
+  mainWindow.on("focus", () => { reassertNotchZOrder(); });
+  mainWindow.on("restore", () => { syncMainVisibility(false); reassertNotchZOrder(); });
 
   mainWindow.on("close", (e) => {
     saveMainWindowBoundsNow();
@@ -392,17 +393,66 @@ function positionNotchWindow() {
   notchWindow.setBounds({ x, y, width, height }, false);
 }
 
+let notchBumpCursorTimer = null;
+let notchLastCursorInside = null;
+
+function reassertNotchZOrder() {
+  if (!notchWindow || notchWindow.isDestroyed()) return;
+  if (notchPrefHidden || notchFullscreenHidden || notchManualHidden) return;
+  try {
+    notchWindow.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
+    notchWindow.setAlwaysOnTop(true, "screen-saver");
+    if (typeof notchWindow.moveTop === "function" && notchWindow.isVisible()) {
+      notchWindow.moveTop();
+    }
+  } catch {}
+}
+
+function updateNotchBumpCursorWatch(isBump) {
+  if (!isBump) {
+    if (notchBumpCursorTimer) {
+      clearInterval(notchBumpCursorTimer);
+      notchBumpCursorTimer = null;
+    }
+    return;
+  }
+  if (notchBumpCursorTimer || !notchWindow || notchWindow.isDestroyed()) return;
+  notchLastCursorInside = null;
+  // Lightweight 20 Hz (50ms) cursor watch ONLY while resting in bump state (stops while revealed)
+  notchBumpCursorTimer = setInterval(() => {
+    if (!notchWindow || notchWindow.isDestroyed() || notchPrefHidden || notchFullscreenHidden || notchManualHidden) {
+      return;
+    }
+    try {
+      const pt = screen.getCursorScreenPoint();
+      const disp = screen.getDisplayNearestPoint(pt);
+      const b = disp.bounds;
+      const cx = b.x + b.width / 2;
+      const relY = pt.y - b.y;
+      const inside =
+        (relY >= -2 && relY <= 8 && Math.abs(pt.x - cx) <= 120) ||
+        (relY >= -2 && relY <= 14 && Math.abs(pt.x - cx) <= 72);
+      if (inside !== notchLastCursorInside) {
+        notchLastCursorInside = inside;
+        notchWindow.webContents.send("monday:notch-hotzone", { inside });
+      }
+    } catch {}
+  }, 50);
+}
+
 function syncNotchVisibility() {
   if (!notchWindow || notchWindow.isDestroyed()) return;
   const shouldHide = notchPrefHidden || notchFullscreenHidden || notchManualHidden;
   if (shouldHide) {
     if (notchWindow.isVisible()) notchWindow.hide();
+    updateNotchBumpCursorWatch(false);
     return;
   }
   positionNotchWindow();
   if (!HEADLESS_TEST && !notchWindow.isVisible()) {
     notchWindow.showInactive();
   }
+  reassertNotchZOrder();
 }
 
 function createNotchWindow() {
@@ -428,7 +478,7 @@ function createNotchWindow() {
     maxHeight: height,
     x,
     y,
-    show: !HEADLESS_TEST,
+    show: false,
     frame: false,
     transparent: true,
     alwaysOnTop: true,
@@ -446,16 +496,23 @@ function createNotchWindow() {
     },
   });
 
-  notchWindow.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
-  notchWindow.setAlwaysOnTop(true, "screen-saver");
-  notchWindow.setIgnoreMouseEvents(true, { forward: true });
-  notchWindow.setBounds({ x, y, width, height }, false);
   notchWindow.loadURL(getAppUrl("island"));
-  if (!HEADLESS_TEST) {
-    notchWindow.once("ready-to-show", () => {
-      syncNotchVisibility();
-    });
-  }
+  const applyNotchWinFlags = () => {
+    if (!notchWindow || notchWindow.isDestroyed()) return;
+    notchWindow.setBounds({ x, y, width, height }, false);
+    notchWindow.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
+    notchWindow.setAlwaysOnTop(true, "screen-saver");
+    if (!HEADLESS_TEST) {
+      notchWindow.showInactive();
+    }
+    notchWindow.setIgnoreMouseEvents(true, { forward: true });
+    reassertNotchZOrder();
+  };
+  notchWindow.once("ready-to-show", applyNotchWinFlags);
+  notchWindow.webContents.once("did-finish-load", () => {
+    applyNotchWinFlags();
+    updateNotchBumpCursorWatch(true);
+  });
 }
 
 function positionSidePanelWindow() {
@@ -699,8 +756,15 @@ app.whenReady().then(() => {
   for (const evt of ["display-metrics-changed", "display-added", "display-removed"]) {
     screen.on(evt, () => {
       positionNotchWindow();
+      reassertNotchZOrder();
       positionSidePanelWindow();
       reclampMainWindowToScreen();
+    });
+  }
+  for (const pEvt of ["resume", "unlock-screen"]) {
+    powerMonitor.on(pEvt, () => {
+      syncNotchVisibility();
+      syncSidePanelVisibility();
     });
   }
 
@@ -727,6 +791,11 @@ app.whenReady().then(() => {
   ipcMain.handle("monday:notch-hidden", (_event, hidden) => {
     notchPrefHidden = Boolean(hidden);
     syncNotchVisibility();
+  });
+
+  ipcMain.handle("monday:notch-bump-state", (event, isBump) => {
+    if (!notchWindow || notchWindow.isDestroyed() || event.sender !== notchWindow.webContents) return;
+    updateNotchBumpCursorWatch(Boolean(isBump));
   });
 
   ipcMain.handle("monday:notch-context", (_event, ctx) => {
