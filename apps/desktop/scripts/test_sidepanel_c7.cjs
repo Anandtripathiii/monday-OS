@@ -255,7 +255,7 @@ async function run() {
     await mainWin.webContents.executeJavaScript('document.querySelector("button")?.closest?.("div")');
     const hasSpSettings = await mainWin.webContents.executeJavaScript('document.body.innerText.includes("Side panel handle") && document.body.innerText.includes("Reset position") && document.body.innerText.includes("Show tips again")');
     assert.equal(hasSpSettings, true, "Settings > General must render Side panel handle, Reset position, and Show tips again");
-    await mainWin.webContents.executeJavaScript('([...document.querySelectorAll("div")].find(d => d.textContent?.includes("Side panel handle")) || document.body).scrollIntoView({ block: "center" })');
+    await mainWin.webContents.executeJavaScript('([...document.querySelectorAll("div")].find(d => d.textContent?.trim() === "Side panel handle") || document.body).scrollIntoView({ block: "center" })');
     await new Promise((r) => setTimeout(r, 200));
     fs.writeFileSync(path.join(proofDir, "06_settings_sidepanel_controls.png"), (await mainWin.webContents.capturePage()).toPNG());
     mainWin.hide();
@@ -270,7 +270,9 @@ async function run() {
     await spWin.webContents.executeJavaScript(`(async () => {
       const hz = document.querySelector(".sp-handle-zone");
       hz?.dispatchEvent(new MouseEvent("mousedown", { clientY: 360, button: 0, bubbles: true }));
+      await new Promise((r) => setTimeout(r, 45));
       window.dispatchEvent(new MouseEvent("mousemove", { clientY: 220, bubbles: true }));
+      await new Promise((r) => setTimeout(r, 45));
       window.dispatchEvent(new MouseEvent("mouseup", { clientY: 220, bubbles: true }));
     })()`);
     await new Promise((r) => setTimeout(r, 300));
