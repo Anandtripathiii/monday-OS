@@ -6,13 +6,14 @@ package ai.monday.assistant.core.voice
  */
 object DictationPipeline {
     private val FILLER_RE = Regex("\\b(umm+|uhh+|err+|ah+|matlab|yaar)\\b", RegexOption.IGNORE_CASE)
-    private val SELF_CORRECTION_RE = Regex("\\b[^,.!?\\s]+,\\s*(?:sorry|no|nahi|actually),\\s*", RegexOption.IGNORE_CASE)
+    private val SELF_CORRECTION_RE = Regex("\\b[^,.!?\\s]+(?:,\\s*|\\s+)(?:sorry|no|nahi|actually),?\\s+", RegexOption.IGNORE_CASE)
     private val SNAKE_CASE_RE = Regex("^snake\\s+case\\s+(.+)$", RegexOption.IGNORE_CASE)
 
     fun cleanLight(raw: String): String {
         var s = raw.trim()
-        s = SELF_CORRECTION_RE.replace(s, "")
         s = FILLER_RE.replace(s, "")
+        s = s.replace(Regex("\\s+"), " ").trim()
+        s = SELF_CORRECTION_RE.replace(s, "")
         s = s.replace(Regex("\\s+"), " ").trim()
         return s.trimStart(',', ' ').trim()
     }
