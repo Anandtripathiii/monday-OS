@@ -1246,7 +1246,7 @@ export default function App() {
                   <div className="card" style={{ padding: "12px 16px", cursor: "pointer" }} onClick={() => setTab("calendar")}>
                     <div style={{ fontSize: 11, color: "var(--text-muted)", textTransform: "uppercase", letterSpacing: "0.06em" }}>Next Event</div>
                     <div style={{ fontSize: 13.5, fontWeight: 600, marginTop: 4, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-                      {calendarData.events[0]?.title || "Calendar clear"}
+                      {calendarData?.events?.[0]?.title || "Calendar clear"}
                     </div>
                   </div>
                   <div className="card" style={{ padding: "12px 16px", cursor: "pointer" }} onClick={() => setTab("tasks")}>

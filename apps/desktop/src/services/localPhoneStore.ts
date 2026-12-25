@@ -173,28 +173,87 @@ export async function handleStandaloneRequest(path: string, options?: RequestIni
   }
   if (cleanPath === "/calendar/events") {
     if (method === "POST") {
-      const item = { id: uid(), title: body.title || "Event", start_at: body.start_at || now, end_at: body.end_at || now, source: "local" };
+      const item = {
+        id: uid(),
+        title: body.title || "Event",
+        start_at: body.start_at || now,
+        end_at: body.end_at || now,
+        source: "local",
+      };
       st.calendarEvents.unshift(item);
       saveState(st);
       return item;
     }
-    return st.calendarEvents;
+    return {
+      events: st.calendarEvents,
+      status: { connected: false, microsoft: { connected: false }, auto_sync: false },
+    };
+  }
+  if (cleanPath.startsWith("/calendar/events/")) {
+    const id = cleanPath.split("/").pop();
+    if (method === "DELETE") {
+      st.calendarEvents = st.calendarEvents.filter((e) => e.id !== id);
+      saveState(st);
+      return { deleted: true };
+    }
+    if (method === "PATCH") {
+      st.calendarEvents = st.calendarEvents.map((e) => (e.id === id ? { ...e, ...body } : e));
+      saveState(st);
+      return st.calendarEvents.find((e) => e.id === id) || {};
+    }
   }
   if (cleanPath === "/expenses") {
     if (method === "POST") {
-      const item = { id: uid(), title: body.title || body.merchant || "Expense", amount: Number(body.amount || 0), category: body.category || "General", spent_at: body.spent_at || now };
+      const item = {
+        id: uid(),
+        title: body.title || body.merchant || "Expense",
+        merchant: body.merchant || body.title || "Expense",
+        amount: Number(body.amount || 0),
+        category: body.category || "General",
+        spent_at: body.spent_at || now,
+      };
       st.expenses.unshift(item);
       saveState(st);
       return item;
     }
-    return st.expenses;
+    const total = st.expenses.reduce((s, e) => s + Number(e.amount || 0), 0);
+    const byCat: Record<string, number> = {};
+    for (const e of st.expenses) {
+      const c = String(e.category || "General");
+      byCat[c] = (byCat[c] || 0) + Number(e.amount || 0);
+    }
+    const categories = Object.entries(byCat)
+      .map(([category, amount]) => ({ category, amount }))
+      .sort((a, b) => b.amount - a.amount);
+    return {
+      summary: { total_amount: total, count: st.expenses.length, categories },
+      items: st.expenses,
+    };
+  }
+  if (cleanPath.startsWith("/expenses/") && method === "DELETE") {
+    const id = cleanPath.split("/").pop();
+    st.expenses = st.expenses.filter((e) => e.id !== id);
+    saveState(st);
+    return { deleted: true };
   }
   if (cleanPath === "/dashboard/summary") {
+    const total = st.expenses.reduce((s, e) => s + Number(e.amount || 0), 0);
+    const byCat: Record<string, number> = {};
+    for (const e of st.expenses) {
+      const c = String(e.category || "General");
+      byCat[c] = (byCat[c] || 0) + Number(e.amount || 0);
+    }
+    const categories = Object.entries(byCat)
+      .map(([category, amount]) => ({ category, amount }))
+      .sort((a, b) => b.amount - a.amount);
     return {
       tasks_open: st.userTasks.filter((t) => t.status !== "done").length,
       reminders_count: st.reminders.length,
       notes_count: st.notes.length,
-      expenses_total: st.expenses.reduce((s, e) => s + Number(e.amount || 0), 0),
+      expenses_summary: { total_amount: total, count: st.expenses.length, categories },
+      calendar_upcoming: st.calendarEvents.slice(0, 5),
+      calendar_status: { connected: false, microsoft: { connected: false }, auto_sync: false },
+      pending_reminders: st.reminders.slice(0, 5),
     };
   }
   if (cleanPath === "/conversations") return st.conversations;
@@ -244,6 +303,11 @@ export async function handleStandaloneRequest(path: string, options?: RequestIni
   if (cleanPath === "/history") return { items: st.history, showing: st.history.length, total: st.history.length, apps: [] };
   if (cleanPath === "/insights") return { words_dictated: 0, sessions: 0, unlock_threshold: 100, unlocked: false };
   if (cleanPath === "/dictation/rules") return st.dictationRules;
+  if (cleanPath === "/dictation/groq-key") return { configured: false };
+  if (cleanPath === "/dictation/accuracy-phrases") return [];
+  if (cleanPath === "/dictation/cleanup") return { cleaned: String(body.raw_text || "") };
+  if (cleanPath === "/ai/tuning") return { examples: [], status: "ready" };
+  if (cleanPath === "/system/performance") return { cpu_percent: 0, memory_mb: 0 };
   if (cleanPath === "/devices") return [{ id: "this-phone", name: "This Phone", platform: "android", status: "online", capabilities: ["mobile", "standalone"] }];
   if (cleanPath === "/voices") {
     return [
