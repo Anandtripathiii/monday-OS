@@ -732,3 +732,33 @@ select.input option {
   position: static;
   background: transparent;
 }
+
+
+/* Mobile / Phone Browser Responsive Layout (Zero-Bloat PWA) */
+@media (max-width: 768px) {
+  .app-frame { border-radius: 0; }
+  .app-titlebar { display: none; }
+  .layout > .sidebar {
+    flex: 0 0 54px;
+    width: 54px;
+    padding: 8px 6px;
+  }
+  .layout > .sidebar[data-expanded="true"] {
+    position: fixed;
+    left: 0;
+    top: 0;
+    bottom: 0;
+    width: 230px;
+    z-index: 60;
+  }
+  .content {
+    padding: 14px 12px calc(18px + env(safe-area-inset-bottom, 0px));
+  }
+  .grid-2, .grid-3 {
+    grid-template-columns: 1fr;
+  }
+  .workspace-dialog {
+    width: calc(100vw - 16px);
+    max-height: calc(100dvh - 16px);
+  }
+}

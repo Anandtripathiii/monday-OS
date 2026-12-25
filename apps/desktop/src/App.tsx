@@ -39,15 +39,17 @@ import {
 import {
   AudioBands,
   DeviceItem,
+  getWsUrl,
   mondayApi,
   NotificationItem,
   PermissionGrantItem,
   PermissionRequestItem,
+  setDeviceToken,
   SolutionRequestItem,
   TaskItem,
   VoiceSnapshot,
-  WS_URL,
 } from "./services/api";
+import { getRendererBridge } from "./services/ipc";
 import { AIVoiceOrb } from "./components/AIVoiceOrb";
 import { TopNotch } from "./features/notch/TopNotch";
 import { OnboardingModal } from "./components/OnboardingModal";
@@ -136,6 +138,12 @@ export default function App() {
   const [wakeProbeInfo, setWakeProbeInfo] = useState<any>(null);
   const [speakerTestInfo, setSpeakerTestInfo] = useState<any>(null);
   const [pairCodeData, setPairCodeData] = useState<any>(null);
+  const [pairCopied, setPairCopied] = useState(false);
+  const isRemoteBrowser = !getRendererBridge();
+  const [authRequired, setAuthRequired] = useState(false);
+  const [pairInputCode, setPairInputCode] = useState("");
+  const [pairBusy, setPairBusy] = useState(false);
+  const [pairErr, setPairErr] = useState("");
   const partialSeqRef = useRef<{ id: string; seq: number }>({ id: "", seq: 0 });
   const seenVoiceFinalsRef = useRef<Set<string>>(new Set());
   const notchSeqRef = useRef(0);
@@ -348,13 +356,56 @@ export default function App() {
   }, [mode]);
 
   useEffect(() => {
+    const onAuthReq = () => {
+      if (isRemoteBrowser) setAuthRequired(true);
+    };
+    window.addEventListener("monday:auth-required", onAuthReq);
+
+    if (isRemoteBrowser && typeof window !== "undefined") {
+      const sp = new URLSearchParams(window.location.search);
+      const urlCode = (sp.get("pair") || "").trim();
+      if (urlCode) {
+        setPairBusy(true);
+        const deviceName = /Android/i.test(navigator.userAgent)
+          ? "Android Phone"
+          : /iPhone|iPad/i.test(navigator.userAgent)
+            ? "iPhone"
+            : "Phone Browser";
+        mondayApi
+          .completePairing({
+            code: urlCode,
+            device_name: deviceName,
+            platform: "mobile",
+            capabilities: ["web", "remote", "chat"],
+          })
+          .then((res) => {
+            if (res?.device_token) {
+              setDeviceToken(String(res.device_token));
+              setAuthRequired(false);
+              sp.delete("pair");
+              const qs = sp.toString();
+              window.history.replaceState({}, "", `${window.location.pathname}${qs ? `?${qs}` : ""}${window.location.hash}`);
+              void refreshAll();
+            }
+          })
+          .catch((err) => {
+            setPairErr(err instanceof Error ? err.message : "Pairing link expired or invalid.");
+            setAuthRequired(true);
+          })
+          .finally(() => setPairBusy(false));
+      }
+    }
+    return () => window.removeEventListener("monday:auth-required", onAuthReq);
+  }, [isRemoteBrowser]);
+
+  useEffect(() => {
     let ws: WebSocket | null = null;
     let closedByEffect = false;
 
     const connectWs = () => {
       if (closedByEffect) return;
       try {
-        ws = new WebSocket(WS_URL);
+        ws = new WebSocket(getWsUrl());
         ws.onmessage = (ev) => {
           const msg = JSON.parse(ev.data);
           if (msg.type === "voice_state_changed" || msg.type === "hello") {
@@ -741,6 +792,72 @@ export default function App() {
         activeTask={activeTasks[0]}
         lastReply={lastAssistantMsg}
       />
+    );
+  }
+
+  if (isRemoteBrowser && authRequired) {
+    return (
+      <div
+        className="app-shell"
+        style={{
+          minHeight: "100dvh",
+          display: "grid",
+          placeItems: "center",
+          padding: 20,
+        }}
+      >
+        <div className="card" style={{ width: "min(400px, 100%)", display: "flex", flexDirection: "column", gap: 14 }}>
+          <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+            <div className="brand-mark" />
+            <div style={{ fontSize: 18, fontWeight: 700 }}>MONDAY on Phone</div>
+          </div>
+          <div style={{ fontSize: 13, color: "var(--text-secondary)", lineHeight: 1.5 }}>
+            Enter the 6-digit pairing code from your PC (Settings &rarr; Audio &amp; Mobile Pairing &rarr; Pair Phone) or open the Phone Link generated on your PC.
+          </div>
+          <input
+            type="text"
+            inputMode="numeric"
+            maxLength={6}
+            placeholder="6-digit pairing code"
+            value={pairInputCode}
+            onChange={(e) => setPairInputCode(e.target.value.replace(/\D+/g, ""))}
+            style={{ fontSize: 18, letterSpacing: "0.2em", textAlign: "center" }}
+          />
+          {pairErr && <div style={{ fontSize: 12.5, color: "var(--danger, var(--accent))" }}>{pairErr}</div>}
+          <button
+            className="btn btn-primary"
+            disabled={pairBusy || pairInputCode.trim().length < 6}
+            onClick={async () => {
+              setPairBusy(true);
+              setPairErr("");
+              try {
+                const deviceName = /Android/i.test(navigator.userAgent)
+                  ? "Android Phone"
+                  : /iPhone|iPad/i.test(navigator.userAgent)
+                    ? "iPhone"
+                    : "Phone Browser";
+                const res = await mondayApi.completePairing({
+                  code: pairInputCode.trim(),
+                  device_name: deviceName,
+                  platform: "mobile",
+                  capabilities: ["web", "remote", "chat"],
+                });
+                if (res?.device_token) {
+                  setDeviceToken(String(res.device_token));
+                  setAuthRequired(false);
+                  window.location.reload();
+                }
+              } catch (err) {
+                setPairErr(err instanceof Error ? err.message : "Invalid or expired code.");
+              } finally {
+                setPairBusy(false);
+              }
+            }}
+          >
+            {pairBusy ? "Connecting..." : "Connect to PC"}
+          </button>
+        </div>
+      </div>
     );
   }
 
@@ -1643,9 +1760,45 @@ export default function App() {
                         <div className="sub-tile">
                           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 8 }}>
                             <span style={{ fontWeight: 600, fontSize: 13 }}>Audio &amp; Mobile Pairing</span>
-                            <button className="btn" style={{ padding: "3px 8px", fontSize: 11 }} onClick={async () => setPairCodeData(await mondayApi.initPairing())}>Pair Phone</button>
+                            <button
+                              className="btn"
+                              style={{ padding: "3px 8px", fontSize: 11 }}
+                              onClick={async () => {
+                                setPairCopied(false);
+                                setPairCodeData(await mondayApi.initPairing());
+                              }}
+                            >
+                              Pair Phone
+                            </button>
                           </div>
-                          {pairCodeData && <div className="mono" style={{ fontSize: 15, fontWeight: 700, marginBottom: 6 }}>Code: {pairCodeData.code}</div>}
+                          {pairCodeData && (
+                            <div style={{ display: "flex", flexDirection: "column", gap: 6, marginBottom: 8 }}>
+                              <div className="mono" style={{ fontSize: 15, fontWeight: 700 }}>
+                                Code: {pairCodeData.code}
+                              </div>
+                              {Array.isArray(pairCodeData.pair_urls) && pairCodeData.pair_urls[0] && (
+                                <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
+                                  <span className="mono" style={{ fontSize: 11, color: "var(--text-secondary)", wordBreak: "break-all" }}>
+                                    {pairCodeData.pair_urls[0]}
+                                  </span>
+                                  <button
+                                    className="btn"
+                                    style={{ padding: "2px 8px", fontSize: 11 }}
+                                    onClick={async () => {
+                                      try {
+                                        await navigator.clipboard.writeText(String(pairCodeData.pair_urls[0]));
+                                        setPairCopied(true);
+                                      } catch {
+                                        // ignore
+                                      }
+                                    }}
+                                  >
+                                    {pairCopied ? "Copied!" : "Copy Phone Link"}
+                                  </button>
+                                </div>
+                              )}
+                            </div>
+                          )}
                           <div className="mono" style={{ fontSize: 11.5, color: "var(--text-secondary)" }}>
                             Health: {diagnostics?.health_status || voiceHealth} • STT: {diagnostics?.last_stt_ms ?? "—"} ms • Plan: {diagnostics?.last_plan_ms ?? "—"} ms
                           </div>

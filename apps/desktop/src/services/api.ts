@@ -1,9 +1,41 @@
 import { getRendererBridge } from "./ipc";
 
-const configuredPort = getRendererBridge()?.backendPort;
-const port = Number.isInteger(configuredPort) && configuredPort! > 0 && configuredPort! <= 65535 ? configuredPort : 8765;
-export const API_BASE = `http://127.0.0.1:${port}/api/v1`;
-export const WS_URL = `ws://127.0.0.1:${port}/ws/events`;
+const bridgePort = getRendererBridge()?.backendPort;
+const isElectron = Boolean(getRendererBridge());
+const port = Number.isInteger(bridgePort) && bridgePort! > 0 && bridgePort! <= 65535 ? bridgePort : 8765;
+export const API_BASE = isElectron
+  ? `http://127.0.0.1:${port}/api/v1`
+  : `${typeof window !== "undefined" ? window.location.origin : `http://127.0.0.1:${port}`}/api/v1`;
+
+export function getDeviceToken(): string {
+  try {
+    return typeof localStorage !== "undefined" ? localStorage.getItem("monday_device_token") || "" : "";
+  } catch {
+    return "";
+  }
+}
+
+export function setDeviceToken(token: string): void {
+  try {
+    if (typeof localStorage !== "undefined") {
+      if (token) localStorage.setItem("monday_device_token", token);
+      else localStorage.removeItem("monday_device_token");
+    }
+  } catch {
+    // ignore
+  }
+}
+
+export function getWsUrl(): string {
+  if (isElectron || typeof window === "undefined") {
+    return `ws://127.0.0.1:${port}/ws/events`;
+  }
+  const proto = window.location.protocol === "https:" ? "wss:" : "ws:";
+  const tok = getDeviceToken();
+  return `${proto}//${window.location.host}/ws/events${tok ? `?token=${encodeURIComponent(tok)}` : ""}`;
+}
+
+export const WS_URL = getWsUrl();
 
 export interface VoiceSnapshot {
   voice_state: string;
@@ -109,10 +141,19 @@ export interface NotificationItem {
 }
 
 async function req<T>(path: string, options?: RequestInit): Promise<T> {
+  const tok = getDeviceToken();
+  const headers: Record<string, string> = {
+    "Content-Type": "application/json",
+    ...(tok ? { "X-Monday-Device-Token": tok } : {}),
+    ...((options?.headers as Record<string, string>) || {}),
+  };
   const res = await fetch(`${API_BASE}${path}`, {
-    headers: { "Content-Type": "application/json" },
     ...options,
+    headers,
   });
+  if (res.status === 401 && typeof window !== "undefined") {
+    window.dispatchEvent(new CustomEvent("monday:auth-required"));
+  }
   if (!res.ok) {
     const txt = await res.text();
     throw new Error(txt || `HTTP ${res.status}`);
@@ -181,7 +222,10 @@ export const mondayApi = {
     req<any>("/reminders", { method: "POST", body: JSON.stringify({ title, due_at }) }),
   listWorkspaceFiles: () => req<{ workspace_root: string; files: any[] }>("/files/workspace"),
   listDevices: () => req<DeviceItem[]>("/devices"),
+  getRemoteStatus: () => req<{ port: number; remote_enabled: boolean; lan_urls: string[] }>("/devices/remote-status"),
   initPairing: () => req<any>("/devices/pair/init", { method: "POST" }),
+  completePairing: (payload: { code: string; device_name: string; platform: string; capabilities: string[] }) =>
+    req<any>("/devices/pair/complete", { method: "POST", body: JSON.stringify(payload) }),
   revokeDevice: (id: string) => req<any>(`/devices/${id}/revoke`, { method: "POST" }),
   listMemory: () => req<any[]>("/memory"),
   saveMemory: (key: string, value: string, category = "preference") =>
