@@ -298,7 +298,10 @@ export async function handleStandaloneRequest(path: string, options?: RequestIni
     st.conversations = [conv, ...st.conversations.filter((x) => x.id !== conv.id)];
     st.history.unshift({
       id: uid(),
+      mode: "agent",
       kind: "agent",
+      title: txt,
+      subtitle: reply,
       raw_text: txt,
       cleaned_text: txt,
       final_text: reply,
@@ -309,7 +312,19 @@ export async function handleStandaloneRequest(path: string, options?: RequestIni
     return { reply, text: reply, conversation_id: conv.id };
   }
   if (cleanPath === "/notifications") return { items: st.notifications, unread_count: 0, capabilities: {} };
-  if (cleanPath === "/history") return { items: st.history, showing: st.history.length, total: st.history.length, apps: ["MONDAY Phone"] };
+  if (cleanPath === "/history") {
+    const qs = path.includes("?") ? new URLSearchParams(path.split("?")[1]) : null;
+    const q = (qs?.get("q") || "").trim().toLowerCase();
+    const mode = (qs?.get("mode") || "all").toLowerCase();
+    const appName = qs?.get("app_name") || "";
+    const filtered = st.history.filter((h) => {
+      if (mode !== "all" && h.mode !== mode) return false;
+      if (appName && appName !== "all" && h.app_name !== appName) return false;
+      if (q && !`${h.title} ${h.subtitle || ""}`.toLowerCase().includes(q)) return false;
+      return true;
+    });
+    return { items: filtered, showing: filtered.length, total: st.history.length, apps: ["MONDAY Phone"] };
+  }
   if (cleanPath.startsWith("/history/") && method === "DELETE") {
     const id = cleanPath.split("/").pop();
     st.history = st.history.filter((h) => h.id !== id);

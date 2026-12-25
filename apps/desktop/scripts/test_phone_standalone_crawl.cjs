@@ -57,6 +57,31 @@ async function run() {
   await win.loadURL("https://appassets.androidplatform.net/assets/www/index.html");
   await new Promise((r) => setTimeout(r, 900));
 
+  // Dismiss first-run Phone Permissions modal if present
+  await win.webContents.executeJavaScript(`
+    (() => {
+      const btn = Array.from(document.querySelectorAll('button')).find(b => (b.textContent || '').includes('Continue to MONDAY'));
+      if (btn) btn.click();
+    })()
+  `);
+  await new Promise((r) => setTimeout(r, 250));
+
+  // Send a command from Home input ("add task buy milk") and verify History + Tasks update
+  const homeSent = await win.webContents.executeJavaScript(`
+    (() => {
+      const form = document.querySelector('form');
+      const inp = form?.querySelector('input');
+      if (!inp) return false;
+      const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set;
+      setter.call(inp, 'add task buy milk');
+      inp.dispatchEvent(new Event('input', { bubbles: true }));
+      form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+      return true;
+    })()
+  `);
+  assert.equal(homeSent, true, "Home command form not found");
+  await new Promise((r) => setTimeout(r, 400));
+
   const tabsToVisit = [
     "Home",
     "Dashboard",
@@ -83,6 +108,9 @@ async function run() {
     await new Promise((r) => setTimeout(r, 250));
     const bodyText = await win.webContents.executeJavaScript("document.body.innerText || ''");
     assert.equal(bodyText.includes("MONDAY could not load"), false, `Crashed on tab ${label}: ${bodyText}`);
+    if (label === "Tasks" || label === "History") {
+      assert.equal(bodyText.toLowerCase().includes("buy milk"), true, `Expected 'buy milk' in ${label}`);
+    }
     visited.push({ label, clicked });
   }
 
