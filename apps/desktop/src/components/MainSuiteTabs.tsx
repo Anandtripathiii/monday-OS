@@ -238,14 +238,64 @@ export const DictationSettingsView: React.FC<{
   const [bulkText, setBulkText] = useState("");
   const [sampleRaw, setSampleRaw] = useState("umm Tuesday, sorry, Friday send my link pls");
   const [sampleOut, setSampleOut] = useState("");
+  const [groqStatus, setGroqStatus] = useState<{ configured?: boolean; masked?: string }>({});
+  const [groqKeyInput, setGroqKeyInput] = useState("");
+  const [groqBusy, setGroqBusy] = useState(false);
+  const [groqMsg, setGroqMsg] = useState("");
+  const [showGroqConsent, setShowGroqConsent] = useState(false);
+  const [privateAppsDraft, setPrivateAppsDraft] = useState<string>(() => {
+    try {
+      const arr = JSON.parse(String(prefs?.dictation_private_apps_json || "[]"));
+      return Array.isArray(arr) ? arr.join(", ") : "";
+    } catch {
+      return "";
+    }
+  });
+  const [lastDictation, setLastDictation] = useState<any>(null);
+  const [lastTab, setLastTab] = useState<"heard" | "cleaned" | "final">("final");
+  const [markedWrong, setMarkedWrong] = useState(false);
+  const [accuracyPhrases, setAccuracyPhrases] = useState<Array<{ id: string; lang: string; expected: string }>>([]);
+  const [accuracyIdx, setAccuracyIdx] = useState(0);
+  const [recordingPhrase, setRecordingPhrase] = useState(false);
+  const [accuracyResults, setAccuracyResults] = useState<
+    Array<{ id: string; lang: string; expected: string; actual: string; wer: number; cer: number; ms: number }>
+  >([]);
+  const [accuracyStatus, setAccuracyStatus] = useState("");
+  const recRef = React.useRef<{ stop: () => Promise<string> } | null>(null);
 
   const userName = prefs?.first_name || prefs?.display_name || "Anand";
   const level = String(prefs?.dictation_cleanup_level || "light");
+  const provider = String(prefs?.dictation_provider || "local").toLowerCase();
+  const groqModel = String(prefs?.dictation_groq_model || "whisper-large-v3-turbo");
+  const hindiScript = String(prefs?.dictation_hindi_script || "roman");
 
   const loadRules = async () => {
-    const rows = await mondayApi.listDictationRules();
-    setRules(rows);
+    try {
+      const [rows, gk, hist, phrases] = await Promise.all([
+        mondayApi.listDictationRules().catch(() => []),
+        mondayApi.getGroqKeyStatus().catch(() => ({})),
+        mondayApi.listUnifiedHistory("", "", "dictation").catch(() => ({ items: [] })),
+        mondayApi.getAccuracyPhrases().catch(() => []),
+      ]);
+      setRules(rows);
+      setGroqStatus(gk || {});
+      const items = Array.isArray(hist?.items) ? hist.items : [];
+      const firstDict = items.find((it: any) => it.kind === "dictation" || it.raw_text || it.cleaned_text) || items[0] || null;
+      setLastDictation(firstDict);
+      if (Array.isArray(phrases) && phrases.length > 0) setAccuracyPhrases(phrases);
+    } catch {
+      // ignore
+    }
   };
+
+  useEffect(() => {
+    try {
+      const arr = JSON.parse(String(prefs?.dictation_private_apps_json || "[]"));
+      if (Array.isArray(arr)) setPrivateAppsDraft(arr.join(", "));
+    } catch {
+      // ignore
+    }
+  }, [prefs?.dictation_private_apps_json]);
 
   useEffect(() => {
     loadRules();
@@ -421,6 +471,432 @@ export const DictationSettingsView: React.FC<{
           <Upload size={13} /> Import Lines
         </button>
       </div>
+
+      {/* Provider & Privacy */}
+      <div className="card" style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+          <div>
+            <div style={{ fontSize: 13.5, fontWeight: 600 }}>Provider & Privacy</div>
+            <div style={{ fontSize: 12, color: "var(--text-secondary)" }}>
+              Choose between offline Local transcription or Fast cloud (Groq) with Credential Manager storage.
+            </div>
+          </div>
+          <div style={{ display: "flex", gap: 6 }}>
+            <button
+              className={provider === "local" ? "btn btn-primary" : "btn"}
+              onClick={() => void onPatchPrefs({ dictation_provider: "local" })}
+            >
+              Local
+            </button>
+            <button
+              className={provider === "groq" ? "btn btn-primary" : "btn"}
+              onClick={() => {
+                if (!prefs?.dictation_groq_consent) {
+                  setShowGroqConsent(true);
+                } else {
+                  void onPatchPrefs({ dictation_provider: "groq" });
+                }
+              }}
+            >
+              Fast cloud (Groq)
+            </button>
+          </div>
+        </div>
+
+        <div className="grid-2">
+          <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+            <span style={{ fontSize: 12, color: "var(--text-secondary)" }}>Groq Whisper Model</span>
+            <div style={{ display: "flex", gap: 6 }}>
+              {(["whisper-large-v3-turbo", "whisper-large-v3"] as const).map((m) => (
+                <button
+                  key={m}
+                  className={groqModel === m ? "btn btn-primary" : "btn"}
+                  onClick={() => void onPatchPrefs({ dictation_groq_model: m })}
+                >
+                  {m === "whisper-large-v3-turbo" ? "v3-turbo (Fast)" : "v3 (Max Accuracy)"}
+                </button>
+              ))}
+            </div>
+          </div>
+          <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+            <span style={{ fontSize: 12, color: "var(--text-secondary)" }}>Hindi Script Output</span>
+            <div style={{ display: "flex", gap: 6 }}>
+              <button
+                className={hindiScript === "roman" ? "btn btn-primary" : "btn"}
+                onClick={() => void onPatchPrefs({ dictation_hindi_script: "roman" })}
+              >
+                Roman (Hinglish)
+              </button>
+              <button
+                className={hindiScript === "devanagari" ? "btn btn-primary" : "btn"}
+                onClick={() => void onPatchPrefs({ dictation_hindi_script: "devanagari" })}
+              >
+                Devanagari
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+            <span style={{ fontSize: 12, color: "var(--text-secondary)" }}>
+              Groq API Key ({groqStatus?.configured ? `Saved: ${groqStatus.masked}` : "Not set — stored in Windows Credential Manager"})
+            </span>
+            <a
+              href="https://console.groq.com/keys"
+              target="_blank"
+              rel="noreferrer"
+              style={{ fontSize: 12, color: "var(--accent)", display: "inline-flex", alignItems: "center", gap: 4 }}
+            >
+              Get Groq key <ExternalLink size={12} />
+            </a>
+          </div>
+          <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+            <input
+              type="password"
+              value={groqKeyInput}
+              onChange={(e) => setGroqKeyInput(e.target.value)}
+              placeholder="gsk_..."
+              style={{ flex: 1, minWidth: 220 }}
+            />
+            <button
+              className="btn btn-primary"
+              disabled={groqBusy || !groqKeyInput.trim()}
+              onClick={async () => {
+                setGroqBusy(true);
+                setGroqMsg("");
+                try {
+                  const res = await mondayApi.saveGroqKey({ api_key: groqKeyInput.trim(), verify: true });
+                  setGroqStatus(res);
+                  setGroqKeyInput("");
+                  setGroqMsg(res?.verified ? "Key saved & verified." : "Key saved.");
+                } catch (err) {
+                  setGroqMsg(err instanceof Error ? err.message : "Failed to save key.");
+                } finally {
+                  setGroqBusy(false);
+                }
+              }}
+            >
+              Save
+            </button>
+            <button
+              className="btn"
+              disabled={groqBusy}
+              onClick={async () => {
+                setGroqBusy(true);
+                setGroqMsg("");
+                try {
+                  const res = await mondayApi.saveGroqKey({
+                    api_key: groqKeyInput.trim() || undefined,
+                    verify: true,
+                    test_only: true,
+                  });
+                  setGroqMsg(res?.verified ? "Groq connection OK." : res?.error || "Test failed.");
+                } catch (err) {
+                  setGroqMsg(err instanceof Error ? err.message : "Test failed.");
+                } finally {
+                  setGroqBusy(false);
+                }
+              }}
+            >
+              Test
+            </button>
+            {groqStatus?.configured && (
+              <button
+                className="btn"
+                disabled={groqBusy}
+                onClick={async () => {
+                  setGroqBusy(true);
+                  try {
+                    await mondayApi.deleteGroqKey();
+                    setGroqStatus({ configured: false });
+                    setGroqMsg("Key removed from Credential Manager.");
+                  } finally {
+                    setGroqBusy(false);
+                  }
+                }}
+              >
+                Remove
+              </button>
+            )}
+          </div>
+          {groqMsg && <div style={{ fontSize: 12, color: "var(--accent)" }}>{groqMsg}</div>}
+        </div>
+
+        <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+          <span style={{ fontSize: 12, color: "var(--text-secondary)" }}>
+            Private Apps (always stay Local, comma-separated)
+          </span>
+          <div style={{ display: "flex", gap: 8 }}>
+            <input
+              value={privateAppsDraft}
+              onChange={(e) => setPrivateAppsDraft(e.target.value)}
+              placeholder="1password, bitwarden, keepass, incognito"
+              style={{ flex: 1 }}
+            />
+            <button
+              className="btn"
+              onClick={() => {
+                const list = privateAppsDraft
+                  .split(",")
+                  .map((s) => s.trim())
+                  .filter(Boolean);
+                void onPatchPrefs({ dictation_private_apps_json: JSON.stringify(list) });
+              }}
+            >
+              Save Apps
+            </button>
+          </div>
+        </div>
+
+        <ToggleSwitch
+          label="Noise suppression"
+          hint="Gentle speech-band filtering before transcription."
+          checked={Boolean(prefs?.dictation_noise_suppression)}
+          onChange={(v) => void onPatchPrefs({ dictation_noise_suppression: v })}
+        />
+        <ToggleSwitch
+          label="Keep recordings"
+          hint="Off by default — audio stays only in RAM and is discarded after transcription."
+          checked={Boolean(prefs?.dictation_keep_recordings)}
+          onChange={(v) => void onPatchPrefs({ dictation_keep_recordings: v })}
+        />
+
+        <div style={{ display: "flex", gap: 8 }}>
+          <button
+            className="btn"
+            onClick={async () => {
+              await mondayApi.undoLastDictation().catch(() => {});
+            }}
+          >
+            <RotateCcw size={13} /> Undo last dictation
+          </button>
+          <button
+            className="btn"
+            onClick={async () => {
+              await mondayApi.pasteLastDictation().catch(() => {});
+            }}
+          >
+            <Copy size={13} /> Paste last dictation
+          </button>
+        </div>
+      </div>
+
+      {/* Last Dictation */}
+      <div className="card" style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+          <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+            <div style={{ fontSize: 13.5, fontWeight: 600 }}>Last Dictation</div>
+            {lastDictation && (
+              <span className="pill" style={{ fontSize: 11 }}>
+                {String(lastDictation.provider || provider).toLowerCase() === "groq" ? "Cloud (Groq)" : "Local"}
+              </span>
+            )}
+          </div>
+          <div style={{ display: "flex", gap: 6 }}>
+            {(["heard", "cleaned", "final"] as const).map((t) => (
+              <button
+                key={t}
+                className={lastTab === t ? "btn btn-primary" : "btn"}
+                onClick={() => setLastTab(t)}
+              >
+                {t[0].toUpperCase() + t.slice(1)}
+              </button>
+            ))}
+            <button
+              className="btn"
+              onClick={() => {
+                setMarkedWrong(true);
+                if (lastDictation?.raw_text) setSpellingWrong(String(lastDictation.raw_text));
+                if (lastDictation?.id) void mondayApi.flagHistoryItem(String(lastDictation.id), "Marked wrong in Last Dictation card").catch(() => {});
+              }}
+            >
+              <Flag size={13} /> {markedWrong ? "Marked" : "Mark as wrong"}
+            </button>
+          </div>
+        </div>
+        <div className="sub-tile" style={{ fontSize: 13, minHeight: 42 }}>
+          {lastDictation
+            ? lastTab === "heard"
+              ? lastDictation.raw_text || "(empty)"
+              : lastTab === "cleaned"
+                ? lastDictation.cleaned_text || lastDictation.raw_text || "(empty)"
+                : lastDictation.formatted_text || lastDictation.final_text || lastDictation.cleaned_text || lastDictation.raw_text || "(empty)"
+            : "No recent dictation recorded yet."}
+        </div>
+        {lastDictation && (lastDictation.duration_ms || lastDictation.total_ms) && (
+          <div style={{ fontSize: 11.5, color: "var(--text-secondary)" }}>
+            Total: {Math.round(Number(lastDictation.total_ms || lastDictation.duration_ms || 0))} ms
+            {lastDictation.step1_ms ? ` · Transcribe: ${Math.round(Number(lastDictation.step1_ms))} ms` : ""}
+            {lastDictation.step2_ms ? ` · Clean: ${Math.round(Number(lastDictation.step2_ms))} ms` : ""}
+            {lastDictation.step3_ms ? ` · Format: ${Math.round(Number(lastDictation.step3_ms))} ms` : ""}
+          </div>
+        )}
+      </div>
+
+      {/* 40-Phrase Accuracy Test Tool */}
+      <div className="card" style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+          <div>
+            <div style={{ fontSize: 13.5, fontWeight: 600 }}>40-Phrase Accuracy Test Tool</div>
+            <div style={{ fontSize: 12, color: "var(--text-secondary)" }}>
+              Record real English, Hindi, and Hinglish test phrases to measure WER, CER, and latency.
+            </div>
+          </div>
+          <div style={{ display: "flex", gap: 6 }}>
+            <button
+              className={recordingPhrase ? "btn btn-primary" : "btn"}
+              onClick={async () => {
+                const phrase = accuracyPhrases[accuracyIdx];
+                if (!phrase) return;
+                if (!recordingPhrase) {
+                  try {
+                    const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+                    const ctx = new AudioContext({ sampleRate: 16000 });
+                    const src = ctx.createMediaStreamSource(stream);
+                    const proc = ctx.createScriptProcessor(4096, 1, 1);
+                    const chunks: Float32Array[] = [];
+                    proc.onaudioprocess = (ev) => {
+                      chunks.push(new Float32Array(ev.inputBuffer.getChannelData(0)));
+                    };
+                    src.connect(proc);
+                    proc.connect(ctx.destination);
+                    recRef.current = {
+                      stop: async () => {
+                        proc.disconnect();
+                        src.disconnect();
+                        stream.getTracks().forEach((t) => t.stop());
+                        await ctx.close();
+                        const totalLen = chunks.reduce((a, c) => a + c.length, 0);
+                        const buf = new ArrayBuffer(44 + totalLen * 2);
+                        const view = new DataView(buf);
+                        const writeStr = (o: number, s: string) => {
+                          for (let i = 0; i < s.length; i++) view.setUint8(o + i, s.charCodeAt(i));
+                        };
+                        writeStr(0, "RIFF");
+                        view.setUint32(4, 36 + totalLen * 2, true);
+                        writeStr(8, "WAVEfmt ");
+                        view.setUint32(16, 16, true);
+                        view.setUint16(20, 1, true);
+                        view.setUint16(22, 1, true);
+                        view.setUint32(24, 16000, true);
+                        view.setUint32(28, 32000, true);
+                        view.setUint16(32, 2, true);
+                        view.setUint16(34, 16, true);
+                        writeStr(36, "data");
+                        view.setUint32(40, totalLen * 2, true);
+                        let off = 44;
+                        for (const c of chunks) {
+                          for (let i = 0; i < c.length; i++) {
+                            const s = Math.max(-1, Math.min(1, c[i]));
+                            view.setInt16(off, s < 0 ? s * 0x8000 : s * 0x7fff, true);
+                            off += 2;
+                          }
+                        }
+                        let bin = "";
+                        const bytes = new Uint8Array(buf);
+                        for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+                        return btoa(bin);
+                      },
+                    };
+                    setRecordingPhrase(true);
+                    setAccuracyStatus(`Recording phrase ${accuracyIdx + 1}/${accuracyPhrases.length}...`);
+                  } catch (err) {
+                    setAccuracyStatus(err instanceof Error ? err.message : "Microphone unavailable.");
+                  }
+                } else if (recRef.current) {
+                  setRecordingPhrase(false);
+                  const wavB64 = await recRef.current.stop();
+                  recRef.current = null;
+                  setAccuracyStatus("Transcribing & scoring...");
+                  const t0 = performance.now();
+                  const tr = await mondayApi.transcribeAudio({ wav_base64: wavB64 });
+                  const ms = Math.round(performance.now() - t0);
+                  const actual = String(tr?.final_text || tr?.cleaned_text || tr?.raw_text || "");
+                  const ev = await mondayApi.evaluateAccuracySample({ expected: phrase.expected, actual });
+                  setAccuracyResults((prev) => [
+                    ...prev.filter((r) => r.id !== phrase.id),
+                    { id: phrase.id, lang: phrase.lang, expected: phrase.expected, actual, wer: ev.wer, cer: ev.cer, ms },
+                  ]);
+                  setAccuracyStatus(`Scored ${phrase.id}: WER ${(ev.wer * 100).toFixed(1)}% · ${ms} ms`);
+                  if (accuracyIdx + 1 < accuracyPhrases.length) setAccuracyIdx(accuracyIdx + 1);
+                }
+              }}
+            >
+              {recordingPhrase ? "Stop & Score" : "Record a test set"}
+            </button>
+            <button
+              className="btn"
+              disabled={accuracyResults.length === 0}
+              onClick={() => {
+                const avgWer = accuracyResults.reduce((a, r) => a + r.wer, 0) / accuracyResults.length;
+                const avgCer = accuracyResults.reduce((a, r) => a + r.cer, 0) / accuracyResults.length;
+                const avgMs = accuracyResults.reduce((a, r) => a + r.ms, 0) / accuracyResults.length;
+                setAccuracyStatus(
+                  `Test summary (${accuracyResults.length} phrases): Avg WER ${(avgWer * 100).toFixed(1)}%, Avg CER ${(avgCer * 100).toFixed(1)}%, Avg ${Math.round(avgMs)} ms`
+                );
+              }}
+            >
+              Run accuracy test
+            </button>
+          </div>
+        </div>
+        {accuracyPhrases[accuracyIdx] && (
+          <div className="sub-tile" style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
+            <div style={{ fontSize: 13 }}>
+              <span className="pill" style={{ marginRight: 8 }}>{accuracyPhrases[accuracyIdx].lang}</span>
+              <span>
+                #{accuracyIdx + 1}/{accuracyPhrases.length}: "{accuracyPhrases[accuracyIdx].expected}"
+              </span>
+            </div>
+            <div style={{ display: "flex", gap: 4 }}>
+              <button className="btn" disabled={accuracyIdx === 0} onClick={() => setAccuracyIdx((i) => Math.max(0, i - 1))}>
+                <ChevronLeft size={13} />
+              </button>
+              <button
+                className="btn"
+                disabled={accuracyIdx >= accuracyPhrases.length - 1}
+                onClick={() => setAccuracyIdx((i) => Math.min(accuracyPhrases.length - 1, i + 1))}
+              >
+                <ChevronRight size={13} />
+              </button>
+            </div>
+          </div>
+        )}
+        {accuracyStatus && <div style={{ fontSize: 12, color: "var(--accent)" }}>{accuracyStatus}</div>}
+      </div>
+
+      {showGroqConsent && (
+        <div className="modal-backdrop" role="dialog" aria-modal="true" aria-label="Cloud dictation consent">
+          <div className="card" style={{ maxWidth: 420, display: "flex", flexDirection: "column", gap: 12 }}>
+            <div style={{ fontSize: 15, fontWeight: 600 }}>Use Fast Cloud (Groq) Dictation?</div>
+            <div style={{ fontSize: 13, color: "var(--text-secondary)" }}>
+              When Fast cloud is enabled, your dictation audio clip is sent over HTTPS to Groq Whisper for transcription.
+              Private apps always stay local, and audio is never saved to disk unless you enable Keep recordings.
+            </div>
+            <div style={{ display: "flex", justifyContent: "flex-end", gap: 8 }}>
+              <button
+                className="btn"
+                onClick={() => {
+                  setShowGroqConsent(false);
+                  void onPatchPrefs({ dictation_provider: "local", dictation_groq_consent: false });
+                }}
+              >
+                Keep local
+              </button>
+              <button
+                className="btn btn-primary"
+                onClick={() => {
+                  setShowGroqConsent(false);
+                  void onPatchPrefs({ dictation_provider: "groq", dictation_groq_consent: true });
+                }}
+              >
+                Allow
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

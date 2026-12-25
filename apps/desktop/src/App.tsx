@@ -141,6 +141,8 @@ export default function App() {
   const notchSeqRef = useRef(0);
   const [notchReply, setNotchReply] = useState<{ text: string; seq: number }>({ text: "", seq: 0 });
   const [notchError, setNotchError] = useState<{ text: string; seq: number }>({ text: "", seq: 0 });
+  const [dictationActive, setDictationActive] = useState(false);
+  const [dictationDoneText, setDictationDoneText] = useState("");
   const [noteTitle, setNoteTitle] = useState("");
   const [noteBody, setNoteBody] = useState("");
   const [autoLaunch, setAutoLaunch] = useState(false);
@@ -364,6 +366,19 @@ export default function App() {
               notchSeqRef.current += 1;
               setNotchError({ text: micDaemonError || "Voice service unavailable.", seq: notchSeqRef.current });
             }
+          } else if (msg.type === "dictation_state") {
+            const active = Boolean(msg.payload?.active);
+            setDictationActive(active);
+            if (active) {
+              setDictationDoneText("");
+            }
+          } else if (msg.type === "dictation_done") {
+            setDictationActive(false);
+            const label = String(msg.payload?.status_text || msg.payload?.text || "Dictated");
+            setDictationDoneText(label);
+            window.setTimeout(() => {
+              setDictationDoneText((cur) => (cur === label ? "" : cur));
+            }, 1200);
           } else if (msg.type === "audio_level") {
             if (document.hidden) return;
             const nowMs = performance.now();
@@ -692,6 +707,8 @@ export default function App() {
         isSpeaking={speakingState.active}
         errorText={isErrState ? (micDaemonError || "Voice service unavailable.") : notchError.text}
         errorSeq={isErrState ? Math.max(1, notchError.seq) : notchError.seq}
+        dictationActive={dictationActive}
+        dictationDoneText={dictationDoneText}
         shortcutAgent={String(settings.shortcut_agent || "LeftCtrl+LeftAlt")}
         visibilityMode={
           (settings.top_notch_mode as "hover" | "always" | "hidden") ||
@@ -1009,7 +1026,7 @@ export default function App() {
                               ? `Listening for "${settings.wake_word || "Monday"}" — or use this command box`
                               : `Standing by — click the Orb or press ${settings.shortcut_agent || "LeftCtrl+LeftAlt"}`}
                     </div>
-                    {partialTranscript && (
+                    {partialTranscript && (wfMode === "listening" || wfMode === "thinking") && (
                       <div style={{ fontSize: 14, color: "var(--accent)", marginTop: 6, fontStyle: "italic" }}>
                         "{partialTranscript}"
                       </div>

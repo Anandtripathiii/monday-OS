@@ -275,6 +275,19 @@ export const mondayApi = {
   commitDictation: (payload: { raw_text: string; level?: string; app_name?: string; style?: string; language?: string; inject_cursor?: boolean; duration_ms?: number }) =>
     req<any>("/dictation/commit", { method: "POST", body: JSON.stringify(payload) }),
   pasteLastDictation: () => req<any>("/dictation/paste-last", { method: "POST" }),
+  undoLastDictation: () => req<any>("/dictation/undo-last", { method: "POST" }),
+  getGroqKeyStatus: () => req<any>("/dictation/groq-key"),
+  saveGroqKey: (payload: { api_key?: string; verify?: boolean; test_only?: boolean }) =>
+    req<any>("/dictation/groq-key", { method: "POST", body: JSON.stringify(payload) }),
+  deleteGroqKey: () => req<any>("/dictation/groq-key", { method: "DELETE" }),
+  transcribeAudio: (payload: { wav_base64: string; app_name?: string; app_title?: string; style?: string }) =>
+    req<any>("/dictation/transcribe-audio", { method: "POST", body: JSON.stringify(payload) }),
+  getAccuracyPhrases: () => req<Array<{ id: string; lang: string; expected: string }>>("/dictation/accuracy-phrases"),
+  evaluateAccuracySample: (payload: { expected: string; actual: string }) =>
+    req<{ wer: number; cer: number; expected: string; actual: string }>("/dictation/accuracy-evaluate", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
   listDictationRules: () => req<any[]>("/dictation/rules"),
   addDictationRule: (kind: "spelling" | "phrase", source_text: string, target_text: string) =>
     req<any>("/dictation/rules", { method: "POST", body: JSON.stringify({ kind, source_text, target_text }) }),

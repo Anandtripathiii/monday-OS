@@ -13,6 +13,8 @@ export function MicCheck() {
   const [devices, setDevices] = useState<MediaDeviceInfo[]>([]);
   const [deviceId, setDeviceId] = useState("");
   const [level, setLevel] = useState(0);
+  const [sampleRate, setSampleRate] = useState<number | null>(null);
+  const [btWarning, setBtWarning] = useState("");
   const [recording, setRecording] = useState(false);
   const [status, setStatus] = useState("");
   const [audioUrl, setAudioUrl] = useState("");
@@ -72,6 +74,14 @@ export function MicCheck() {
       }).catch(() => {});
       const audio = new AudioContext();
       context.current = audio;
+      setSampleRate(audio.sampleRate);
+      const selDev = devices.find((d) => d.deviceId === deviceId) || devices[0];
+      const lbl = String(selDev?.label || "");
+      if (/hands[- ]?free|hfp|ag audio/i.test(lbl) || (audio.sampleRate <= 16000 && /airpods|buds|bluetooth|headset/i.test(lbl))) {
+        setBtWarning("Bluetooth Hands-Free mode detected (lower voice quality). Switch to your built-in Microphone Array if recognition sounds muffled.");
+      } else {
+        setBtWarning("");
+      }
       const analyser = audio.createAnalyser();
       audio.createMediaStreamSource(input).connect(analyser);
       const samples = new Float32Array(analyser.fftSize);

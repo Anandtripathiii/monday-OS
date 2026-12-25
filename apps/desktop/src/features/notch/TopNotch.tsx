@@ -47,6 +47,8 @@ export interface TopNotchProps {
   hasUnread?: boolean;
   hidden?: boolean;
   reducedMotion?: boolean;
+  dictationActive?: boolean;
+  dictationDoneText?: string;
   preview: NotchPreview | null;
   solution?: NotchSolution | null;
   onSendCommand: (text: string) => Promise<void>;
@@ -74,6 +76,8 @@ export const TopNotch: React.FC<TopNotchProps> = ({
   hasUnread = false,
   hidden = false,
   reducedMotion = false,
+  dictationActive = false,
+  dictationDoneText = "",
   preview,
   solution = null,
   onSendCommand,
@@ -262,12 +266,13 @@ export const TopNotch: React.FC<TopNotchProps> = ({
     if (showingError || voiceState === "error") return "error";
     if (showingReply || isSpeaking) return "replying";
     if (typingOpen) return "typing";
+    if (dictationActive) return "listening";
     if (voiceState === "listening" || voiceState === "wake_word_detected") return "listening";
     if (localThinking || voiceState === "understanding") return "thinking";
     return "idle";
   })();
 
-  const isSessionActive = activeNotchState !== "idle";
+  const isSessionActive = activeNotchState !== "idle" || Boolean(dictationDoneText);
 
   // Hold revealed state for 1.5s after a session ends before shrinking back to bump (unless hovered)
   useEffect(() => {
@@ -543,7 +548,13 @@ export const TopNotch: React.FC<TopNotchProps> = ({
 
         {/* Row 2+: state-driven single-line idle/typing/listening/thinking vs expanded reply/confirm/error */}
         <div className="notch-row-2" style={{ ...contentStyle, display: "flex", flexDirection: "column", justifyContent: "center", gap: 8, minHeight: 26 }}>
-          {state === "idle" && <HintLine shortcutAgent={shortcutAgent} />}
+          {state === "idle" && (
+            dictationDoneText ? (
+              <div className="notch-status-line" role="status">{dictationDoneText}</div>
+            ) : (
+              <HintLine shortcutAgent={shortcutAgent} />
+            )
+          )}
 
           {state === "typing" && (
             <form onSubmit={(e) => void submitTypedCommand(e)} style={{ display: "flex", width: "100%", alignItems: "center" }}>
@@ -579,7 +590,7 @@ export const TopNotch: React.FC<TopNotchProps> = ({
             partialTranscript ? (
               <FadeText text={partialTranscript} singleLine reducedMotion={reducedMotion} />
             ) : (
-              <div className="notch-status-line">Listening...</div>
+              <div className="notch-status-line">{dictationActive ? "Dictating..." : "Listening..."}</div>
             )
           )}
 
