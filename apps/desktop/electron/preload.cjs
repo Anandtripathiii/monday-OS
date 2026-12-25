@@ -8,7 +8,7 @@ contextBridge.exposeInMainWorld("mondayDesktop", {
   setNotchHidden: (hidden) => ipcRenderer.invoke("monday:notch-hidden", Boolean(hidden)),
   setNotchBumpState: (isBump) => ipcRenderer.invoke("monday:notch-bump-state", Boolean(isBump)),
   onNotchHotzone: (cb) => {
-    const listener = (_event, payload) => cb(Boolean(payload?.inside));
+    const listener = (_event, payload) => cb(Boolean(payload?.inside), Boolean(payload?.forceLeaveDom));
     ipcRenderer.on("monday:notch-hotzone", listener);
     return () => ipcRenderer.removeListener("monday:notch-hotzone", listener);
   },

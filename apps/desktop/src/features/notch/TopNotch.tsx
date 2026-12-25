@@ -323,7 +323,10 @@ export const TopNotch: React.FC<TopNotchProps> = ({
   );
 
   useEffect(() => {
-    const offNative = getRendererBridge()?.onNotchHotzone?.((inside: boolean) => {
+    const offNative = getRendererBridge()?.onNotchHotzone?.((inside: boolean, forceLeaveDom?: boolean) => {
+      if (forceLeaveDom && !inside) {
+        zoneSourcesRef.current.dom = false;
+      }
       syncCombinedZone("native", inside);
     });
     const onWinHotzone = (ev: Event) => {

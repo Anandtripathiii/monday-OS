@@ -395,6 +395,7 @@ function positionNotchWindow() {
 
 let notchBumpCursorTimer = null;
 let notchLastCursorInside = null;
+let notchIsBumpMode = true;
 
 function reassertNotchZOrder() {
   if (!notchWindow || notchWindow.isDestroyed()) return;
@@ -409,16 +410,17 @@ function reassertNotchZOrder() {
 }
 
 function updateNotchBumpCursorWatch(isBump) {
-  if (!isBump) {
+  notchIsBumpMode = Boolean(isBump);
+  if (!notchWindow || notchWindow.isDestroyed()) {
     if (notchBumpCursorTimer) {
       clearInterval(notchBumpCursorTimer);
       notchBumpCursorTimer = null;
     }
     return;
   }
-  if (notchBumpCursorTimer || !notchWindow || notchWindow.isDestroyed()) return;
+  if (notchBumpCursorTimer) return;
   notchLastCursorInside = null;
-  // Lightweight 20 Hz (50ms) cursor watch ONLY while resting in bump state (stops while revealed)
+  // Lightweight 20 Hz (50ms) cursor watch: triggers hotzone entry in bump state AND prevents missed mouseleave when open
   notchBumpCursorTimer = setInterval(() => {
     if (!notchWindow || notchWindow.isDestroyed() || notchPrefHidden || notchFullscreenHidden || notchManualHidden) {
       return;
@@ -429,12 +431,20 @@ function updateNotchBumpCursorWatch(isBump) {
       const b = disp.bounds;
       const cx = b.x + b.width / 2;
       const relY = pt.y - b.y;
-      const inside =
-        (relY >= -2 && relY <= 8 && Math.abs(pt.x - cx) <= 120) ||
-        (relY >= -2 && relY <= 14 && Math.abs(pt.x - cx) <= 72);
-      if (inside !== notchLastCursorInside) {
-        notchLastCursorInside = inside;
-        notchWindow.webContents.send("monday:notch-hotzone", { inside });
+      if (notchIsBumpMode) {
+        const inside =
+          (relY >= -2 && relY <= 8 && Math.abs(pt.x - cx) <= 120) ||
+          (relY >= -2 && relY <= 14 && Math.abs(pt.x - cx) <= 72);
+        if (inside !== notchLastCursorInside) {
+          notchLastCursorInside = inside;
+          notchWindow.webContents.send("monday:notch-hotzone", { inside, forceLeaveDom: !inside });
+        }
+      } else {
+        const outsideOpenNotch = relY > 236 || Math.abs(pt.x - cx) > 340;
+        if (outsideOpenNotch && notchLastCursorInside !== false) {
+          notchLastCursorInside = false;
+          notchWindow.webContents.send("monday:notch-hotzone", { inside: false, forceLeaveDom: true });
+        }
       }
     } catch {}
   }, 50);
