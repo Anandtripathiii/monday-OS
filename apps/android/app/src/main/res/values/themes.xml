@@ -1,0 +1,7 @@
+<resources>
+    <style name="Theme.Monday" parent="Theme.AppCompat.DayNight.NoActionBar">
+        <item name="android:windowBackground">#0B0909</item>
+        <item name="android:statusBarColor">#0B0909</item>
+        <item name="android:navigationBarColor">#0B0909</item>
+    </style>
+</resources>
