@@ -10,6 +10,7 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
+import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
 import android.webkit.PermissionRequest
@@ -26,11 +27,16 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import ai.monday.assistant.voice.MondayOverlayService
+import org.json.JSONObject
+import java.net.DatagramPacket
+import java.net.DatagramSocket
+import java.net.InetAddress
+import java.util.concurrent.Executors
 
 class MainActivity : AppCompatActivity() {
     private var webView: WebView? = null
-    private var setupView: LinearLayout? = null
     private var pendingWebPerm: PermissionRequest? = null
+    private val ioExecutor = Executors.newSingleThreadExecutor()
 
     private val permLauncher = registerForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
@@ -86,49 +92,36 @@ class MainActivity : AppCompatActivity() {
         }
         webView = wv
 
-        val setup = LinearLayout(this).apply {
+        // Clean splash/offline view (no manual IP form shown unless offline + user taps Manual)
+        val splash = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
             setPadding(56, 96, 56, 56)
             setBackgroundColor(Color.parseColor("#0B0909"))
             layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
         }
         val title = TextView(this).apply {
-            text = "MONDAY on Android"
-            textSize = 22f
+            text = "MONDAY"
+            textSize = 26f
+            gravity = Gravity.CENTER
             setTextColor(Color.WHITE)
         }
-        val hint = TextView(this).apply {
-            text = "Paste your PC Phone Link (Settings → Audio & Mobile Pairing → Pair Phone) or enter http://<PC-IP>:8765"
-            textSize = 13.5f
+        val statusText = TextView(this).apply {
+            text = "Starting..."
+            textSize = 14f
+            gravity = Gravity.CENTER
             setTextColor(Color.parseColor("#B5AAAA"))
             setPadding(0, 16, 0, 28)
         }
-        val urlInput = EditText(this).apply {
-            setText(savedUrl)
-            setHint("http://192.168.1.10:8765/?pair=123456")
-            setTextColor(Color.WHITE)
-            setHintTextColor(Color.parseColor("#776E6E"))
-            setBackgroundColor(Color.parseColor("#181414"))
-            setPadding(28, 24, 28, 24)
-        }
-        val connectBtn = Button(this).apply {
-            text = "Connect to PC"
+        val retryBtn = Button(this).apply {
+            text = "Retry"
+            visibility = View.GONE
             setTextColor(Color.WHITE)
             setBackgroundColor(Color.parseColor("#FF5A4F"))
-            setOnClickListener {
-                val raw = urlInput.text.toString().trim()
-                if (raw.isNotEmpty()) {
-                    val normalized = if (raw.startsWith("http://") || raw.startsWith("https://")) raw else "http://$raw"
-                    val baseOnly = Uri.parse(normalized).let { "${it.scheme}://${it.encodedAuthority}" }
-                    prefs.edit().putString("pc_url", baseOnly).apply()
-                    setup.visibility = View.GONE
-                    wv.visibility = View.VISIBLE
-                    wv.loadUrl(normalized)
-                }
-            }
         }
         val bubbleBtn = Button(this).apply {
-            text = "Enable Floating Quick Bubble"
+            text = "Enable Quick Bubble"
+            visibility = View.GONE
             setTextColor(Color.WHITE)
             setBackgroundColor(Color.parseColor("#241F1F"))
             setOnClickListener {
@@ -139,27 +132,131 @@ class MainActivity : AppCompatActivity() {
                 }
             }
         }
+        val manualBox = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            visibility = View.GONE
+            setPadding(0, 24, 0, 0)
+        }
+        val urlInput = EditText(this).apply {
+            setText(savedUrl)
+            setHint("http://192.168.x.x:8765")
+            setTextColor(Color.WHITE)
+            setHintTextColor(Color.parseColor("#776E6E"))
+            setBackgroundColor(Color.parseColor("#181414"))
+            setPadding(24, 20, 24, 20)
+        }
+        val manualConnectBtn = Button(this).apply {
+            text = "Connect"
+            setTextColor(Color.WHITE)
+            setBackgroundColor(Color.parseColor("#FF5A4F"))
+            setOnClickListener {
+                val raw = urlInput.text.toString().trim()
+                if (raw.isNotEmpty()) {
+                    val normalized = if (raw.startsWith("http://") || raw.startsWith("https://")) raw else "http://$raw"
+                    val baseOnly = Uri.parse(normalized).let { "${it.scheme}://${it.encodedAuthority}" }
+                    prefs.edit().putString("pc_url", baseOnly).apply()
+                    splash.visibility = View.GONE
+                    wv.visibility = View.VISIBLE
+                    wv.loadUrl(normalized)
+                }
+            }
+        }
+        manualBox.addView(urlInput)
+        manualBox.addView(manualConnectBtn)
 
-        setup.addView(title)
-        setup.addView(hint)
-        setup.addView(urlInput)
-        setup.addView(connectBtn)
-        setup.addView(bubbleBtn)
-        setupView = setup
+        val manualToggle = TextView(this).apply {
+            text = "Enter host manually"
+            textSize = 12.5f
+            gravity = Gravity.CENTER
+            visibility = View.GONE
+            setTextColor(Color.parseColor("#8A8080"))
+            setPadding(0, 20, 0, 0)
+            setOnClickListener {
+                manualBox.visibility = if (manualBox.visibility == View.VISIBLE) View.GONE else View.VISIBLE
+            }
+        }
 
-        root.addView(setup)
+        splash.addView(title)
+        splash.addView(statusText)
+        splash.addView(retryBtn)
+        splash.addView(bubbleBtn)
+        splash.addView(manualToggle)
+        splash.addView(manualBox)
+
+        root.addView(splash)
         root.addView(wv)
         setContentView(root)
 
         requestInitialPhonePermissions()
 
+        val startDiscovery = {
+            statusText.text = "Starting..."
+            retryBtn.visibility = View.GONE
+            bubbleBtn.visibility = View.GONE
+            manualToggle.visibility = View.GONE
+            ioExecutor.execute {
+                val discovered = discoverMondayOnLan()
+                runOnUiThread {
+                    val target = discovered ?: savedUrl
+                    if (target.isNotEmpty()) {
+                        if (discovered != null) {
+                            prefs.edit().putString("pc_url", discovered).apply()
+                        }
+                        splash.visibility = View.GONE
+                        wv.visibility = View.VISIBLE
+                        wv.loadUrl(target)
+                    } else {
+                        statusText.text = "Open MONDAY on your PC (same Wi-Fi), then tap Retry."
+                        retryBtn.visibility = View.VISIBLE
+                        bubbleBtn.visibility = View.VISIBLE
+                        manualToggle.visibility = View.VISIBLE
+                    }
+                }
+            }
+        }
+
+        retryBtn.setOnClickListener { startDiscovery() }
+
         if (savedUrl.isNotEmpty()) {
-            setup.visibility = View.GONE
+            splash.visibility = View.GONE
             wv.visibility = View.VISIBLE
             wv.loadUrl(savedUrl)
+            // Quietly refresh PC IP in background in case router reassigned DHCP IP
+            ioExecutor.execute {
+                val fresh = discoverMondayOnLan()
+                if (fresh != null && fresh != savedUrl) {
+                    prefs.edit().putString("pc_url", fresh).apply()
+                    runOnUiThread { wv.loadUrl(fresh) }
+                }
+            }
         } else {
-            setup.visibility = View.VISIBLE
+            splash.visibility = View.VISIBLE
             wv.visibility = View.GONE
+            startDiscovery()
+        }
+    }
+
+    private fun discoverMondayOnLan(): String? {
+        return try {
+            val socket = DatagramSocket().apply {
+                broadcast = true
+                soTimeout = 1600
+            }
+            val msg = "MONDAY_DISCOVER".toByteArray(Charsets.UTF_8)
+            socket.send(DatagramPacket(msg, msg.size, InetAddress.getByName("255.255.255.255"), 18766))
+            val buf = ByteArray(512)
+            val resp = DatagramPacket(buf, buf.size)
+            socket.receive(resp)
+            socket.close()
+            val json = JSONObject(String(resp.data, 0, resp.length, Charsets.UTF_8))
+            if (json.optString("app") == "MONDAY") {
+                val port = json.optInt("port", 8765)
+                "http://${resp.address.hostAddress}:$port"
+            } else {
+                null
+            }
+        } catch (_: Exception) {
+            null
         }
     }
 
@@ -185,5 +282,10 @@ class MainActivity : AppCompatActivity() {
         } else {
             super.onBackPressed()
         }
+    }
+
+    override fun onDestroy() {
+        ioExecutor.shutdownNow()
+        super.onDestroy()
     }
 }
