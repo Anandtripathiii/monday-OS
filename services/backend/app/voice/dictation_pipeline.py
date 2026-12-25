@@ -14,10 +14,15 @@ from app.voice.dictation_transcribe import DictationTranscriber
 
 
 def is_private_app(app_name: str, app_title: str, private_apps_json: str) -> bool:
-    try:
-        items = json.loads(private_apps_json or "[]")
-    except Exception:
+    raw = (private_apps_json or "").strip()
+    if not raw:
         items = ["1password", "bitwarden", "keepass", "dashlane", "lastpass"]
+    else:
+        try:
+            parsed = json.loads(raw)
+            items = parsed if isinstance(parsed, list) else ["1password", "bitwarden", "keepass", "dashlane", "lastpass"]
+        except Exception:
+            items = ["1password", "bitwarden", "keepass", "dashlane", "lastpass"]
     hay = f"{app_name or ''} {app_title or ''}".lower()
     return any(str(tok).lower().strip() in hay for tok in items if str(tok).strip())
 
