@@ -13,4 +13,14 @@ dependencyResolutionManagement {
     }
 }
 rootProject.name = "MONDAY-Android"
-include(":app")
+include(
+    ":app",
+    ":core-ui",
+    ":core-data",
+    ":core-voice",
+    ":core-agent",
+    ":service-overlay",
+    ":service-ime",
+    ":service-access",
+    ":service-notify"
+)
