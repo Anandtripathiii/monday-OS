@@ -84,14 +84,16 @@ function startBackendSidecar() {
     MONDAY_CONNECTOR_CHANNEL: connectorChannel,
     MONDAY_BRAND_CONFIG: brandPath,
     MONDAY_SANDBOX_ROOT: process.env.MONDAY_SANDBOX_ROOT || dataRoot,
+    MONDAY_UI_DIST_DIR: path.join(__dirname, "..", "dist"),
   };
   if (app.isPackaged) {
     env.MONDAY_DB_PATH = path.join(app.getPath("userData"), "monday.db");
   }
 
+  const bindHost = process.env.MONDAY_REMOTE_ACCESS === "0" ? "127.0.0.1" : "0.0.0.0";
   backendProc = spawn(
     py,
-    ["-m", "uvicorn", "app.main:app", "--host", "127.0.0.1", "--port", BACKEND_PORT],
+    ["-m", "uvicorn", "app.main:app", "--host", bindHost, "--port", BACKEND_PORT],
     { cwd: backendDir, env, stdio: "pipe", windowsHide: true }
   );
 

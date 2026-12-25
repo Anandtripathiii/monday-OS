@@ -7,11 +7,12 @@ import os
 import re
 import time
 import uuid
+from pathlib import Path
 from typing import Any
 
-from fastapi import FastAPI, HTTPException, WebSocket, WebSocketDisconnect
+from fastapi import FastAPI, HTTPException, Request, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, JSONResponse
 from pydantic import BaseModel, Field
 
 from app.ai.gateway import AIGateway
@@ -519,6 +520,50 @@ def create_app(custom_settings: Settings | None = None) -> FastAPI:
         allow_methods=["*"],
         allow_headers=["*"],
     )
+
+    def _is_local_client(host: str | None) -> bool:
+        return (host or "") in ("127.0.0.1", "::1", "localhost", "testclient", "")
+
+    def _get_lan_urls(port: int) -> list[str]:
+        import socket
+        ips: list[str] = []
+        try:
+            s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+            s.settimeout(0.2)
+            s.connect(("8.8.8.8", 80))
+            ip = s.getsockname()[0]
+            s.close()
+            if ip and not ip.startswith("127."):
+                ips.append(ip)
+        except Exception:
+            pass
+        try:
+            for info in socket.getaddrinfo(socket.gethostname(), None, socket.AF_INET):
+                ip = info[4][0]
+                if ip and not ip.startswith("127.") and ip not in ips:
+                    ips.append(ip)
+        except Exception:
+            pass
+        return [f"http://{ip}:{port}" for ip in ips]
+
+    @app.middleware("http")
+    async def remote_device_auth_middleware(request: Request, call_next: Any) -> Any:
+        client_host = request.client.host if request.client else ""
+        if _is_local_client(client_host):
+            return await call_next(request)
+        path = request.url.path or ""
+        if not path.startswith("/api/") or path in ("/api/v1/health", "/api/v1/devices/pair/complete"):
+            return await call_next(request)
+        if request.method == "OPTIONS":
+            return await call_next(request)
+        tok = request.headers.get("x-monday-device-token") or ""
+        if not tok:
+            auth = request.headers.get("authorization") or ""
+            if auth.lower().startswith("bearer "):
+                tok = auth[7:].strip()
+        if not device_manager.verify_token(tok):
+            return JSONResponse({"detail": "Device pairing required"}, status_code=401)
+        return await call_next(request)
 
     def _play_sound(kind: str = "start") -> None:
         if os.getenv("PYTEST_CURRENT_TEST"):
@@ -1484,9 +1529,21 @@ def create_app(custom_settings: Settings | None = None) -> FastAPI:
     def list_devices() -> list[dict[str, Any]]:
         return device_manager.list_devices()
 
+    @app.get("/api/v1/devices/remote-status")
+    def get_remote_status() -> dict[str, Any]:
+        port = int(os.getenv("MONDAY_PORT", "8765"))
+        return {
+            "port": port,
+            "remote_enabled": os.getenv("MONDAY_REMOTE_ACCESS", "1") != "0",
+            "lan_urls": _get_lan_urls(port),
+        }
+
     @app.post("/api/v1/devices/pair/init")
     def init_device_pair() -> dict[str, Any]:
-        return device_manager.init_pairing()
+        port = int(os.getenv("MONDAY_PORT", "8765"))
+        res = device_manager.init_pairing()
+        res["pair_urls"] = [f"{u}/?pair={res['code']}" for u in _get_lan_urls(port)]
+        return res
 
     @app.post("/api/v1/devices/pair/complete")
     async def complete_device_pair(req: PairCompleteRequest) -> dict[str, Any]:
@@ -2568,6 +2625,12 @@ def create_app(custom_settings: Settings | None = None) -> FastAPI:
 
     @app.websocket("/ws/events")
     async def ws_events(websocket: WebSocket) -> None:
+        ws_host = websocket.client.host if websocket.client else ""
+        if not _is_local_client(ws_host):
+            tok = websocket.query_params.get("token", "")
+            if not device_manager.verify_token(tok):
+                await websocket.close(code=4401)
+                return
         await event_bus.connect(websocket)
         try:
             await websocket.send_json({"type": "hello", "timestamp": utc_now_iso(), "payload": voice_machine.snapshot()})
@@ -2575,6 +2638,17 @@ def create_app(custom_settings: Settings | None = None) -> FastAPI:
                 await websocket.receive_text()
         except WebSocketDisconnect:
             await event_bus.disconnect(websocket)
+
+    # Serve built UI for lightweight phone/browser access with zero extra server RAM
+    from fastapi.staticfiles import StaticFiles
+    ui_dist_candidates = [
+        Path(os.getenv("MONDAY_UI_DIST_DIR", "")) if os.getenv("MONDAY_UI_DIST_DIR") else None,
+        Path(__file__).resolve().parents[3] / "apps" / "desktop" / "dist",
+    ]
+    for dist_dir in ui_dist_candidates:
+        if dist_dir and (dist_dir / "index.html").is_file():
+            app.mount("/", StaticFiles(directory=str(dist_dir), html=True), name="monday-ui")
+            break
 
     return app
 

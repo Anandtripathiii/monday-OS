@@ -88,3 +88,17 @@ class DeviceManager:
         self.db.log_audit("user", "device_revoke", device_id, "revoked", {})
         await self.event_bus.emit("device_updated", {"device_id": device_id, "status": "revoked"})
         return {"device_id": device_id, "status": "revoked"}
+
+    def verify_token(self, raw_token: str) -> dict[str, Any] | None:
+        tok = (raw_token or "").strip()
+        if not tok:
+            return None
+        row = self.db.fetch_one(
+            "SELECT id, name, platform, capabilities_json, status FROM devices WHERE token_hash = ? AND status != 'revoked'",
+            (_hash_token(tok),),
+        )
+        if not row:
+            return None
+        self.db.execute("UPDATE devices SET last_seen_at = ? WHERE id = ?", (utc_now_iso(), row["id"]))
+        row["capabilities"] = json.loads(row.pop("capabilities_json") or "[]")
+        return row
