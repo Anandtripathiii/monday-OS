@@ -2,9 +2,9 @@ package ai.monday.assistant.core.data.crypto
 
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
-import android.util.Base64
 import java.security.KeyStore
 import java.security.SecureRandom
+import java.util.Base64
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
@@ -24,11 +24,11 @@ object E2ECrypto {
     fun generateDataKeyBase64(): String {
         val bytes = ByteArray(32)
         SecureRandom().nextBytes(bytes)
-        return Base64.encodeToString(bytes, Base64.NO_WRAP)
+        return Base64.getEncoder().encodeToString(bytes)
     }
 
     fun encryptPayload(plaintextJson: String, dataKeyBase64: String): String {
-        val keyBytes = Base64.decode(dataKeyBase64, Base64.NO_WRAP)
+        val keyBytes = Base64.getDecoder().decode(dataKeyBase64)
         val key = SecretKeySpec(keyBytes, "AES")
         val iv = ByteArray(IV_BYTES).also { SecureRandom().nextBytes(it) }
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
@@ -37,14 +37,14 @@ object E2ECrypto {
         val combined = ByteArray(iv.size + ciphertext.size)
         System.arraycopy(iv, 0, combined, 0, iv.size)
         System.arraycopy(ciphertext, 0, combined, iv.size, ciphertext.size)
-        return Base64.encodeToString(combined, Base64.NO_WRAP)
+        return Base64.getEncoder().encodeToString(combined)
     }
 
     fun decryptPayload(encoded: String, dataKeyBase64: String): String {
-        val combined = Base64.decode(encoded, Base64.NO_WRAP)
+        val combined = Base64.getDecoder().decode(encoded)
         val iv = combined.copyOfRange(0, IV_BYTES)
         val ciphertext = combined.copyOfRange(IV_BYTES, combined.size)
-        val keyBytes = Base64.decode(dataKeyBase64, Base64.NO_WRAP)
+        val keyBytes = Base64.getDecoder().decode(dataKeyBase64)
         val key = SecretKeySpec(keyBytes, "AES")
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
         cipher.init(Cipher.DECRYPT_MODE, key, GCMParameterSpec(GCM_TAG_BITS, iv))
@@ -78,11 +78,11 @@ object E2ECrypto {
         out[0] = iv.size.toByte()
         System.arraycopy(iv, 0, out, 1, iv.size)
         System.arraycopy(ct, 0, out, 1 + iv.size, ct.size)
-        return Base64.encodeToString(out, Base64.NO_WRAP)
+        return Base64.getEncoder().encodeToString(out)
     }
 
     fun unwrapDataKeyFromStorage(wrappedBase64: String): String {
-        val raw = Base64.decode(wrappedBase64, Base64.NO_WRAP)
+        val raw = Base64.getDecoder().decode(wrappedBase64)
         val ivLen = raw[0].toInt() and 0xFF
         val iv = raw.copyOfRange(1, 1 + ivLen)
         val ct = raw.copyOfRange(1 + ivLen, raw.size)
@@ -98,10 +98,13 @@ object E2ECrypto {
     }
 
     fun importPairingQrJson(qrJson: String): String {
-        val obj = org.json.JSONObject(qrJson)
-        require(obj.optString("app") == "MONDAY") { "Not a MONDAY pairing QR payload" }
-        val key = obj.optString("key", "")
-        val decoded = Base64.decode(key, Base64.NO_WRAP)
+        require(qrJson.contains("\"app\":\"MONDAY\"") || qrJson.contains("\"app\": \"MONDAY\"")) {
+            "Not a MONDAY pairing QR payload"
+        }
+        val m = Regex("\"key\"\\s*:\\s*\"([^\"]+)\"").find(qrJson)
+            ?: throw IllegalArgumentException("Missing E2E key in QR payload")
+        val key = m.groupValues[1]
+        val decoded = Base64.getDecoder().decode(key)
         require(decoded.size == 32) { "Expected 256-bit E2E data key" }
         return key
     }
