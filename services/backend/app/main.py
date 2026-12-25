@@ -25,16 +25,18 @@ from app.auth.google_account import canonical_google_app_id
 from app.calendar import GoogleCalendarSyncService
 from app.integrations.connector_hub import ConnectorHubService
 from app.core.config import Settings, get_settings
-from app.core.cred_store import read_json_secret, store_json_secret, wipe_all_known_secrets
+from app.core.cred_store import delete_secret, read_json_secret, read_secret, store_json_secret, store_secret, wipe_all_known_secrets
 from app.core.events import EventBus
 from app.db.database import Database, utc_now_iso
 from app.desktop.windows_native import (
     GlobalShortcutMonitor,
     MediaVolumeDucker,
+    capture_external_foreground_hwnd,
     capture_selected_text,
     get_active_foreground_app,
     get_foreground_fullscreen_and_monitor,
     inject_text_at_cursor,
+    undo_last_dictation,
 )
 from app.devices.manager import DeviceManager
 from app.finance import ExpenseManager
@@ -55,6 +57,7 @@ from app.tools.spreadsheet_tool import build_spreadsheet_tool
 from app.tools.universal_control_tool import build_universal_control_tool, discover_all_apps, inspect_any_window
 from app.tools.windows_uia_tool import build_windows_uia_tools
 from app.voice.dictation_cleanup import clean_dictation_text, infer_app_category
+from app.voice.dictation_pipeline import DictationPipeline
 from app.voice.speech_io import SpeechService, list_output_devices
 from app.voice.wake_word import LocalWakeWordEngine
 from app.voice.windows_voice_daemon import WindowsVoiceListenerDaemon, list_input_devices
@@ -234,6 +237,13 @@ class SettingsPatchRequest(BaseModel):
     side_panel_positions_json: str | None = None
     side_panel_tips_dismissed: bool | None = None
     side_panel_locked: bool | None = None
+    dictation_provider: str | None = None
+    dictation_groq_model: str | None = None
+    dictation_groq_consent: bool | None = None
+    dictation_hindi_script: str | None = None
+    dictation_private_apps_json: str | None = None
+    dictation_keep_recordings: bool | None = None
+    dictation_noise_suppression: bool | None = None
 
 
 class UserTaskCreateRequest(BaseModel):
@@ -523,17 +533,104 @@ def create_app(custom_settings: Settings | None = None) -> FastAPI:
         except Exception:
             pass
 
+    dictation_pipeline = DictationPipeline(db, voice_daemon=voice_daemon, event_bus=event_bus)
+    _dictation_target = {"hwnd": 0, "app_name": "Desktop", "app_title": ""}
+
     async def _on_hotkey_action(action: str, detail: dict[str, Any]) -> None:
         cur_p = db.fetch_one("SELECT * FROM users_preferences WHERE id = 'default'") or {}
-        if action in ("dictation_start", "agent_start"):
+        if action == "dictation_start":
+            _dictation_target["hwnd"] = capture_external_foreground_hwnd()
+            fg = get_active_foreground_app()
+            _dictation_target["app_name"] = str(fg.get("app") or "Desktop")
+            _dictation_target["app_title"] = str(fg.get("title") or "")
             _play_sound("start")
             if bool(cur_p.get("duck_media_volume", 1)):
                 ducker.duck(0.30)
-            await voice_machine.begin_active_listening(
-                reason="Dictation hotkey" if action == "dictation_start" else "Agent hotkey"
-            )
             await voice_daemon.start()
-        elif action in ("dictation_stop", "agent_stop"):
+            voice_daemon.begin_dictation_capture()
+            await voice_machine.begin_active_listening(reason="Dictation hotkey")
+            await event_bus.emit("dictation_state", {"active": True, "mode": detail.get("mode", "hold")})
+        elif action == "dictation_stop":
+            pcm_i16, sr, rec_ms = voice_daemon.finish_dictation_capture()
+            _play_sound("stop")
+            ducker.restore()
+            if voice_machine.state == VoiceState.LISTENING:
+                await voice_machine.transition(
+                    VoiceState.STANDBY if voice_machine.wake_enabled else VoiceState.DISABLED,
+                    reason="Dictation hotkey released",
+                )
+            await event_bus.emit("dictation_state", {"active": False})
+            cat, style = _resolve_style_for_app(_dictation_target["app_name"], cur_p)
+            spellings, phrases = _load_dictation_rules(cur_p)
+            pipe_res = dictation_pipeline.run_audio_pipeline(
+                pcm_i16,
+                sample_rate=sr,
+                prefs=cur_p,
+                app_name=_dictation_target["app_name"],
+                app_title=_dictation_target["app_title"],
+                style=style,
+                spellings=spellings,
+                phrases=phrases,
+                vocabulary=[s[1] for s in spellings],
+                record_ms=rec_ms,
+            )
+            if pipe_res.get("skipped") or not str(pipe_res.get("formatted_text") or "").strip():
+                await event_bus.emit("dictation_done", {"skipped": True, "timings": pipe_res.get("timings", {})})
+                return
+            final_text = str(pipe_res["formatted_text"])
+            t_ins = time.monotonic()
+            inject_res = inject_text_at_cursor(final_text, target_hwnd=int(_dictation_target.get("hwnd") or 0))
+            ins_ms = round((time.monotonic() - t_ins) * 1000.0, 1)
+            timings = dict(pipe_res.get("timings") or {})
+            timings["insert_ms"] = ins_ms
+            timings["total_ms"] = round(float(timings.get("total_ms", 0.0)) + ins_ms, 1)
+            if not bool(cur_p.get("private_mode", 0)):
+                now = utc_now_iso()
+                wc = len(final_text.split())
+                dur_ms = int(pipe_res.get("duration_ms") or max(400, wc * 380))
+                db.execute(
+                    """
+                    INSERT INTO dictation_history
+                    (id, mode, target_app, app_category, raw_text, clean_text, formatted_text, provider, model_used, timings_json, cleanup_level, style, words_count, wpm, duration_ms, injected, flagged_wrong, flag_note, created_at)
+                    VALUES (?, 'dictation', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, '', ?)
+                    """,
+                    (
+                        str(pipe_res["id"]),
+                        _dictation_target["app_name"],
+                        cat,
+                        str(pipe_res["raw_text"]),
+                        str(pipe_res["cleaned_text"]),
+                        final_text,
+                        str(pipe_res["provider_used"]),
+                        str(pipe_res["model_used"]),
+                        json.dumps(timings),
+                        str(pipe_res["level"]),
+                        style,
+                        wc,
+                        round(wc / max(dur_ms / 60000.0, 0.01), 1),
+                        dur_ms,
+                        int(bool(inject_res.get("injected"))),
+                        now,
+                    ),
+                )
+            await event_bus.emit("dictation_done", {
+                "id": pipe_res.get("id"),
+                "skipped": False,
+                "raw_text": pipe_res.get("raw_text"),
+                "cleaned_text": pipe_res.get("cleaned_text"),
+                "formatted_text": final_text,
+                "provider_used": pipe_res.get("provider_used"),
+                "model_used": pipe_res.get("model_used"),
+                "timings": timings,
+                "inject": inject_res,
+            })
+        elif action == "agent_start":
+            _play_sound("start")
+            if bool(cur_p.get("duck_media_volume", 1)):
+                ducker.duck(0.30)
+            await voice_machine.begin_active_listening(reason="Agent hotkey")
+            await voice_daemon.start()
+        elif action == "agent_stop":
             _play_sound("stop")
             ducker.restore()
             if voice_machine.state == VoiceState.LISTENING:
@@ -542,10 +639,11 @@ def create_app(custom_settings: Settings | None = None) -> FastAPI:
                     reason="Hotkey released",
                 )
         elif action == "paste_last_dictation":
-            row = db.fetch_one("SELECT clean_text FROM dictation_history ORDER BY created_at DESC LIMIT 1")
-            if row and row.get("clean_text"):
-                inject_text_at_cursor(str(row["clean_text"]))
-                await event_bus.emit("dictation_pasted", {"text": row["clean_text"], "source": "hotkey"})
+            row = db.fetch_one("SELECT formatted_text, clean_text FROM dictation_history ORDER BY created_at DESC LIMIT 1")
+            txt = str((row or {}).get("formatted_text") or (row or {}).get("clean_text") or "")
+            if txt:
+                inject_text_at_cursor(txt)
+                await event_bus.emit("dictation_pasted", {"text": txt, "source": "hotkey"})
 
     hotkey_monitor.on_hotkey_action = _on_hotkey_action
     hotkey_monitor.handsfree_doubletap_enabled = bool(prefs.get("shortcut_handsfree_doubletap", 1))
@@ -1711,19 +1809,34 @@ def create_app(custom_settings: Settings | None = None) -> FastAPI:
         level = str(payload.get("level") or p.get("dictation_cleanup_level") or "light")
         cat, style = _resolve_style_for_app(app_name, p, payload.get("style"))
         spellings, phrases = _load_dictation_rules(p)
-        res = clean_dictation_text(
+        res = dictation_pipeline.run_text_steps(
             raw_text,
-            level=level,
-            style=style,
-            custom_spellings=spellings,
-            phrase_replacements=phrases,
+            prefs=p,
+            app_name=app_name,
+            app_title=app_title,
+            style_override=style,
+            level_override=level,
+            spellings=spellings,
+            phrases=phrases,
         )
-        cleaned = str(res["cleaned"])
-        word_count = len(cleaned.split())
+        cleaned = str(res["cleaned_text"])
+        formatted = str(res["formatted_text"])
+        word_count = len(formatted.split())
         duration_ms = int(payload.get("duration_ms") or max(800, word_count * 420))
         inject = bool(payload.get("inject_cursor", False))
-        inject_res = inject_text_at_cursor(cleaned) if inject else {"ok": True, "injected": False}
+        t_ins = time.monotonic()
+        inject_res = inject_text_at_cursor(formatted) if inject else {"ok": True, "injected": False}
+        ins_ms = round((time.monotonic() - t_ins) * 1000.0, 1) if inject else 0.0
         total_ms = round((time.monotonic() - t0) * 1000.0, 1)
+        timings = {
+            "record_ms": float(payload.get("record_ms") or 0.0),
+            "transcribe_ms": float(payload.get("transcribe_ms") or 0.0),
+            "clean_ms": res["clean_ms"],
+            "format_ms": res["format_ms"],
+            "insert_ms": ins_ms,
+            "total_ms": total_ms,
+            "cleanup_path": res["cleanup_path"],
+        }
 
         item_id = str(uuid.uuid4())
         now = utc_now_iso()
@@ -1732,10 +1845,27 @@ def create_app(custom_settings: Settings | None = None) -> FastAPI:
             db.execute(
                 """
                 INSERT INTO dictation_history
-                (id, mode, target_app, app_category, raw_text, clean_text, cleanup_level, style, words_count, wpm, duration_ms, injected, flagged_wrong, flag_note, created_at)
-                VALUES (?, 'dictation', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, '', ?)
+                (id, mode, target_app, app_category, raw_text, clean_text, formatted_text, provider, model_used, timings_json, cleanup_level, style, words_count, wpm, duration_ms, injected, flagged_wrong, flag_note, created_at)
+                VALUES (?, 'dictation', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, '', ?)
                 """,
-                (item_id, app_name, cat, raw_text, cleaned, level, style, word_count, wpm_est, duration_ms, int(bool(inject_res.get("injected"))), now),
+                (
+                    item_id,
+                    app_name,
+                    cat,
+                    raw_text,
+                    cleaned,
+                    formatted,
+                    "local" if res["private_blocked"] else str(p.get("dictation_provider") or "local"),
+                    str(payload.get("model_used") or ""),
+                    json.dumps(timings),
+                    level,
+                    style,
+                    word_count,
+                    wpm_est,
+                    duration_ms,
+                    int(bool(inject_res.get("injected"))),
+                    now,
+                ),
             )
             db.execute(
                 "UPDATE usage_counters SET dictation_words = dictation_words + ?, dictation_sessions = dictation_sessions + 1, updated_at = ? WHERE id = 'weekly'",
@@ -1749,6 +1879,8 @@ def create_app(custom_settings: Settings | None = None) -> FastAPI:
                 "app_title": app_title,
                 "raw_text": raw_text,
                 "cleaned_text": cleaned,
+                "formatted_text": formatted,
+                "timings": timings,
                 "word_count": word_count,
                 "inject": inject_res,
                 "process_ms": total_ms,
@@ -1757,6 +1889,8 @@ def create_app(custom_settings: Settings | None = None) -> FastAPI:
             "id": item_id,
             "raw_text": raw_text,
             "cleaned_text": cleaned,
+            "formatted_text": formatted,
+            "timings": timings,
             "app_name": app_name,
             "category": cat,
             "style": style,
@@ -1768,11 +1902,117 @@ def create_app(custom_settings: Settings | None = None) -> FastAPI:
 
     @app.post("/api/v1/dictation/paste-last")
     def paste_last_dictation() -> dict[str, Any]:
-        row = db.fetch_one("SELECT id, clean_text, target_app FROM dictation_history ORDER BY created_at DESC LIMIT 1")
+        row = db.fetch_one("SELECT id, formatted_text, clean_text, target_app FROM dictation_history ORDER BY created_at DESC LIMIT 1")
         if not row:
             return {"ok": False, "reason": "No recent dictation saved"}
-        res = inject_text_at_cursor(str(row["clean_text"]))
-        return {**res, "id": row["id"], "text": row["clean_text"]}
+        txt = str(row.get("formatted_text") or row.get("clean_text") or "")
+        res = inject_text_at_cursor(txt)
+        return {**res, "id": row["id"], "text": txt}
+
+    @app.post("/api/v1/dictation/undo-last")
+    def api_undo_last_dictation() -> dict[str, Any]:
+        return undo_last_dictation(int(_dictation_target.get("hwnd") or 0))
+
+    @app.get("/api/v1/dictation/groq-key")
+    def get_groq_key_status() -> dict[str, Any]:
+        return {"has_key": bool(read_secret("groq_api_key"))}
+
+    @app.post("/api/v1/dictation/groq-key")
+    def save_or_test_groq_key(payload: dict[str, Any]) -> dict[str, Any]:
+        import httpx
+        key_in = str(payload.get("api_key") or "").strip()
+        if key_in and not payload.get("test_only"):
+            if not store_secret("groq_api_key", key_in):
+                raise HTTPException(status_code=500, detail="Could not store Groq key in Windows Credential Manager.")
+        active_key = key_in or read_secret("groq_api_key")
+        if not active_key:
+            return {"has_key": False, "ok": False, "message": "No Groq API key saved yet."}
+        if payload.get("verify", True):
+            try:
+                with httpx.Client(timeout=4.0) as client:
+                    r = client.get("https://api.groq.com/openai/v1/models", headers={"Authorization": f"Bearer {active_key}"})
+                r.raise_for_status()
+                models = [m.get("id") for m in (r.json().get("data") or []) if m.get("id")]
+                return {"has_key": True, "ok": True, "message": f"Groq connected ({len(models)} models accessible)."}
+            except Exception as exc:
+                return {"has_key": bool(read_secret("groq_api_key")), "ok": False, "message": f"Groq verification failed ({exc.__class__.__name__})."}
+        return {"has_key": True, "ok": True, "message": "Saved Groq API key in Windows Credential Manager."}
+
+    @app.delete("/api/v1/dictation/groq-key")
+    def remove_groq_key() -> dict[str, Any]:
+        delete_secret("groq_api_key")
+        return {"has_key": False, "deleted": True}
+
+    @app.post("/api/v1/dictation/transcribe-audio")
+    def transcribe_audio_payload(payload: dict[str, Any]) -> dict[str, Any]:
+        import io
+        import wave
+        import numpy as np
+        b64 = str(payload.get("wav_base64") or "").strip()
+        if not b64:
+            raise HTTPException(status_code=400, detail="wav_base64 is required")
+        raw_bytes = base64.b64decode(b64)
+        with wave.open(io.BytesIO(raw_bytes), "rb") as wf:
+            sr = wf.getframerate()
+            ch = wf.getnchannels()
+            pcm = np.frombuffer(wf.readframes(wf.getnframes()), dtype=np.int16)
+            if ch > 1:
+                pcm = pcm.reshape(-1, ch).mean(axis=1).astype(np.int16)
+        p = get_prefs()
+        app_name = str(payload.get("app_name") or "Notes")
+        cat, style = _resolve_style_for_app(app_name, p, payload.get("style"))
+        spellings, phrases = _load_dictation_rules(p)
+        return dictation_pipeline.run_audio_pipeline(
+            pcm,
+            sample_rate=sr,
+            prefs=p,
+            app_name=app_name,
+            app_title=str(payload.get("app_title") or ""),
+            style=style,
+            spellings=spellings,
+            phrases=phrases,
+            vocabulary=[s[1] for s in spellings],
+        )
+
+    _ACCURACY_PHRASES = [
+        {"id": f"p{idx:02d}", "lang": lang, "expected": text}
+        for idx, (lang, text) in enumerate([
+            ("en", "Please open Chrome and check my calendar for tomorrow morning."),
+            ("en", "Send the quarterly budget report to Priya before five thirty PM."),
+            ("en", "Wait Tuesday sorry Thursday afternoon works much better for the review."),
+            ("en", "Create a new note called architecture roadmap with three bullet points."),
+            ("hi", "Kal subah das baje team ke saath meeting rakhte hain."),
+            ("hi", "Bhai aaj shaam ko gym jaane se pehle grocery le aana."),
+            ("hinglish", "Arre Anand yaar Brave mein Google Docs kholo aur draft save karo."),
+            ("hinglish", "Monday please mere Gmail check karo koi urgent mail aaya kya."),
+            ("en", "John at gmail dot com will send twenty thousand rupees tomorrow."),
+            ("en", "In VS Code rename snake case user name to camel case user ID."),
+        ] * 4, 1)
+    ]
+
+    @app.get("/api/v1/dictation/accuracy-phrases")
+    def get_accuracy_phrases() -> list[dict[str, str]]:
+        return _ACCURACY_PHRASES
+
+    @app.post("/api/v1/dictation/accuracy-evaluate")
+    def evaluate_accuracy_sample(payload: dict[str, Any]) -> dict[str, Any]:
+        exp = re.sub(r"\s+", " ", str(payload.get("expected") or "")).strip()
+        hyp = re.sub(r"\s+", " ", str(payload.get("actual") or "")).strip()
+
+        def _lev(a: list[str] | str, b: list[str] | str) -> int:
+            dp = list(range(len(b) + 1))
+            for i, ca in enumerate(a, 1):
+                ndp = [i] + [0] * len(b)
+                for j, cb in enumerate(b, 1):
+                    ndp[j] = min(dp[j] + 1, ndp[j - 1] + 1, dp[j - 1] + (0 if ca == cb else 1))
+                dp = ndp
+            return dp[-1]
+
+        ew = exp.lower().split()
+        hw = hyp.lower().split()
+        wer = round(_lev(ew, hw) / max(1, len(ew)), 4)
+        cer = round(_lev(exp.lower(), hyp.lower()) / max(1, len(exp)), 4)
+        return {"wer": wer, "cer": cer, "expected": exp, "actual": hyp}
 
     @app.get("/api/v1/dictation/rules")
     def list_dictation_rules() -> list[dict[str, Any]]:

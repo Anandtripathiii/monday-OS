@@ -475,6 +475,13 @@ _PREF_MIGRATIONS = [
     ("side_panel_positions_json", "TEXT DEFAULT '{}'"),
     ("side_panel_tips_dismissed", "INTEGER DEFAULT 0"),
     ("side_panel_locked", "INTEGER DEFAULT 0"),
+    ("dictation_provider", "TEXT DEFAULT 'local'"),
+    ("dictation_groq_model", "TEXT DEFAULT 'whisper-large-v3-turbo'"),
+    ("dictation_groq_consent", "INTEGER DEFAULT 0"),
+    ("dictation_hindi_script", "TEXT DEFAULT 'roman'"),
+    ("dictation_private_apps_json", "TEXT DEFAULT '[\"1password\",\"bitwarden\",\"keepass\",\"dashlane\",\"lastpass\"]'"),
+    ("dictation_keep_recordings", "INTEGER DEFAULT 0"),
+    ("dictation_noise_suppression", "INTEGER DEFAULT 0"),
 ]
 
 
@@ -527,6 +534,15 @@ class Database:
                 conn.execute(
                     "UPDATE users_preferences SET side_panel_visibility = CASE WHEN COALESCE(hide_side_handle_when_minimized, 0) = 1 THEN 'hidden' ELSE 'show' END WHERE id = 'default'"
                 )
+            hist_cols = {row["name"] for row in conn.execute("PRAGMA table_info(dictation_history)").fetchall()}
+            for hcol, hdef in (
+                ("provider", "TEXT DEFAULT 'local'"),
+                ("model_used", "TEXT DEFAULT ''"),
+                ("formatted_text", "TEXT DEFAULT ''"),
+                ("timings_json", "TEXT DEFAULT '{}'"),
+            ):
+                if hcol not in hist_cols:
+                    conn.execute(f"ALTER TABLE dictation_history ADD COLUMN {hcol} {hdef}")
             now = utc_now_iso()
             existing = conn.execute("SELECT id FROM users_preferences WHERE id = 'default'").fetchone()
             if not existing:

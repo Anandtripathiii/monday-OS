@@ -232,33 +232,223 @@ def _clipboard_get_text() -> str:
         user32.CloseClipboard()
 
 
-def _send_ctrl_key(vk_char: int) -> bool:
+_TERMINAL_EXES = {
+    "windowsterminal.exe",
+    "wt.exe",
+    "cmd.exe",
+    "powershell.exe",
+    "pwsh.exe",
+    "mintty.exe",
+    "alacritty.exe",
+    "wezterm-gui.exe",
+    "hyper.exe",
+}
+
+_RESTORABLE_STD_FORMATS = (13, 1, 8, 17, 15, 7)  # CF_UNICODETEXT, CF_TEXT, CF_DIB, CF_DIBV5, CF_HDROP, CF_OEMTEXT
+
+
+def _snapshot_clipboard() -> list[tuple[int, bytes]]:
+    """Capture all binary clipboard blobs (text, images, file drops, custom formats) safely."""
+    if platform.system() != "Windows":
+        return []
+    user32 = ctypes.windll.user32
+    kernel32 = ctypes.windll.kernel32
+    user32.OpenClipboard.argtypes = [wintypes.HWND]
+    user32.EnumClipboardFormats.argtypes = [wintypes.UINT]
+    user32.EnumClipboardFormats.restype = wintypes.UINT
+    user32.GetClipboardData.argtypes = [wintypes.UINT]
+    user32.GetClipboardData.restype = wintypes.HANDLE
+    kernel32.GlobalSize.argtypes = [wintypes.HGLOBAL]
+    kernel32.GlobalSize.restype = ctypes.c_size_t
+    kernel32.GlobalLock.argtypes = [wintypes.HGLOBAL]
+    kernel32.GlobalLock.restype = ctypes.c_void_p
+    kernel32.GlobalUnlock.argtypes = [wintypes.HGLOBAL]
+
+    items: list[tuple[int, bytes]] = []
+    if not user32.OpenClipboard(None):
+        return items
+    try:
+        fmt = 0
+        while True:
+            fmt = int(user32.EnumClipboardFormats(fmt))
+            if not fmt:
+                break
+            if fmt < 0xC000 and fmt not in _RESTORABLE_STD_FORMATS:
+                continue
+            h = user32.GetClipboardData(fmt)
+            if not h:
+                continue
+            sz = int(kernel32.GlobalSize(h) or 0)
+            if sz <= 0 or sz > 32_000_000:
+                continue
+            ptr = kernel32.GlobalLock(h)
+            if not ptr:
+                continue
+            try:
+                buf = ctypes.string_at(ptr, sz)
+                items.append((fmt, buf))
+            finally:
+                kernel32.GlobalUnlock(h)
+    except Exception:
+        pass
+    finally:
+        user32.CloseClipboard()
+    return items
+
+
+def _restore_clipboard(items: list[tuple[int, bytes]], expected_seq: int) -> bool:
+    if platform.system() != "Windows":
+        return False
+    user32 = ctypes.windll.user32
+    kernel32 = ctypes.windll.kernel32
+    user32.GetClipboardSequenceNumber.restype = wintypes.DWORD
+    if expected_seq and int(user32.GetClipboardSequenceNumber()) != expected_seq:
+        return False  # User copied something else meanwhile
+    if not user32.OpenClipboard(None):
+        return False
+    try:
+        user32.EmptyClipboard()
+        for fmt, raw in items:
+            if not raw:
+                continue
+            hmem = kernel32.GlobalAlloc(0x0002, len(raw))
+            if not hmem:
+                continue
+            ptr = kernel32.GlobalLock(hmem)
+            if not ptr:
+                kernel32.GlobalFree(hmem)
+                continue
+            ctypes.memmove(ptr, raw, len(raw))
+            kernel32.GlobalUnlock(hmem)
+            if not user32.SetClipboardData(fmt, hmem):
+                kernel32.GlobalFree(hmem)
+        return True
+    except Exception:
+        return False
+    finally:
+        user32.CloseClipboard()
+
+
+def _send_ctrl_key(vk_char: int, with_shift: bool = False) -> bool:
     if platform.system() != "Windows":
         return False
     user32 = ctypes.windll.user32
     KEYEVENTF_KEYUP = 0x0002
     VK_CONTROL = 0x11
-    # Release Shift/Alt if user just held shortcut before synthesizing Ctrl+V/C
+    VK_SHIFT = 0x10
+    # Release Alt/Shift modifiers if user just released hotkey cleanly
     user32.keybd_event(VK_CONTROL, 0, 0, 0)
+    if with_shift:
+        user32.keybd_event(VK_SHIFT, 0, 0, 0)
     user32.keybd_event(vk_char, 0, 0, 0)
     user32.keybd_event(vk_char, 0, KEYEVENTF_KEYUP, 0)
+    if with_shift:
+        user32.keybd_event(VK_SHIFT, 0, KEYEVENTF_KEYUP, 0)
     user32.keybd_event(VK_CONTROL, 0, KEYEVENTF_KEYUP, 0)
     return True
 
 
-def inject_text_at_cursor(text: str) -> dict[str, Any]:
-    """Copy clean text into Windows clipboard and paste at active cursor via Ctrl+V."""
+def _send_unicode_typing(text: str, chunk_size: int = 80) -> bool:
+    """Fallback simulated Unicode typing via Win32 SendInput (chunked for long text)."""
+    if platform.system() != "Windows" or not text:
+        return False
+
+    class _KEYBDINPUT(ctypes.Structure):
+        _fields_ = [
+            ("wVk", wintypes.WORD),
+            ("wScan", wintypes.WORD),
+            ("dwFlags", wintypes.DWORD),
+            ("time", wintypes.DWORD),
+            ("dwExtraInfo", ctypes.c_size_t),
+        ]
+
+    class _IU(ctypes.Union):
+        _fields_ = [("ki", _KEYBDINPUT)]
+
+    class _INP(ctypes.Structure):
+        _fields_ = [("type", wintypes.DWORD), ("u", _IU)]
+
+    user32 = ctypes.windll.user32
+    KEYEVENTF_UNICODE = 0x0004
+    KEYEVENTF_KEYUP = 0x0002
+    for idx in range(0, len(text), chunk_size):
+        seg = text[idx : idx + chunk_size]
+        events: list[_INP] = []
+        for ch in seg:
+            code = ord(ch)
+            events.append(_INP(type=1, u=_IU(ki=_KEYBDINPUT(0, code, KEYEVENTF_UNICODE, 0, 0))))
+            events.append(_INP(type=1, u=_IU(ki=_KEYBDINPUT(0, code, KEYEVENTF_UNICODE | KEYEVENTF_KEYUP, 0, 0))))
+        arr = (_INP * len(events))(*events)
+        user32.SendInput(len(events), arr, ctypes.sizeof(_INP))
+        if idx + chunk_size < len(text):
+            time.sleep(0.012)
+    return True
+
+
+def inject_text_at_cursor(
+    text: str,
+    *,
+    target_hwnd: int = 0,
+    restore_clipboard: bool = True,
+    use_typing_fallback: bool = True,
+) -> dict[str, Any]:
+    """Focus target window if needed, paste via Ctrl+V / Ctrl+Shift+V (or SendInput typing), and restore full clipboard."""
     if not text:
         return {"ok": False, "reason": "empty_text", "injected": False}
     if os.getenv("PYTEST_CURRENT_TEST") or platform.system() != "Windows":
         return {"ok": True, "injected": True, "mode": "test_stub", "chars": len(text)}
 
+    user32 = ctypes.windll.user32
+    user32.GetClipboardSequenceNumber.restype = wintypes.DWORD
+    if target_hwnd and user32.IsWindow(target_hwnd) and int(user32.GetForegroundWindow() or 0) != target_hwnd:
+        try:
+            user32.SetForegroundWindow(target_hwnd)
+            time.sleep(0.03)
+        except Exception:
+            pass
+
+    fg = get_active_foreground_app()
+    exe_low = str(fg.get("exe") or "").lower()
+    is_term = exe_low in _TERMINAL_EXES
+
+    snapshot = _snapshot_clipboard() if restore_clipboard else []
     ok_clip = _clipboard_set_text(text)
     if not ok_clip:
-        return {"ok": False, "reason": "clipboard_locked", "injected": False}
+        if use_typing_fallback and _send_unicode_typing(text):
+            return {"ok": True, "injected": True, "mode": "typing_fallback", "chars": len(text), "target": fg}
+        return {"ok": False, "reason": "clipboard_locked", "injected": False, "kept_on_clipboard": False}
+
+    temp_seq = int(user32.GetClipboardSequenceNumber() or 0)
     time.sleep(0.03)
-    _send_ctrl_key(0x56)  # 'V'
-    return {"ok": True, "injected": True, "chars": len(text), "target": get_active_foreground_app()}
+    _send_ctrl_key(0x56, with_shift=is_term)  # Ctrl+V (or Ctrl+Shift+V in terminal)
+
+    restored = False
+    if restore_clipboard and snapshot:
+        time.sleep(0.09)
+        restored = _restore_clipboard(snapshot, temp_seq)
+
+    return {
+        "ok": True,
+        "injected": True,
+        "mode": "paste_shift" if is_term else "paste",
+        "clipboard_restored": restored,
+        "chars": len(text),
+        "target": fg,
+    }
+
+
+def undo_last_dictation(target_hwnd: int = 0) -> dict[str, Any]:
+    if os.getenv("PYTEST_CURRENT_TEST") or platform.system() != "Windows":
+        return {"ok": True, "mode": "test_stub"}
+    user32 = ctypes.windll.user32
+    if target_hwnd and user32.IsWindow(target_hwnd) and int(user32.GetForegroundWindow() or 0) != target_hwnd:
+        try:
+            user32.SetForegroundWindow(target_hwnd)
+            time.sleep(0.03)
+        except Exception:
+            pass
+    _send_ctrl_key(0x5A, with_shift=False)  # Ctrl+Z
+    return {"ok": True, "mode": "ctrl_z"}
 
 
 def capture_selected_text() -> str:

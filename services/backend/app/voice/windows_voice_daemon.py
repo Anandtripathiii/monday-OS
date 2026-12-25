@@ -140,15 +140,19 @@ def list_input_devices() -> list[dict[str, Any]]:
             import sounddevice as sd
         out: list[dict[str, Any]] = []
         default_in = sd.default.device[0]
+        from app.voice.dictation_transcribe import is_bluetooth_handsfree_device
         for idx, d in enumerate(sd.query_devices()):
             if d["max_input_channels"] > 0:
                 api = sd.query_hostapis(d["hostapi"])["name"]
                 if "MME" in api or "WASAPI" in api:
+                    rate = int(d.get("default_samplerate") or 48000)
                     out.append({
                         "index": idx,
                         "name": d["name"],
                         "api": api,
                         "is_default": idx == default_in,
+                        "default_samplerate": rate,
+                        "is_bluetooth_hfp": is_bluetooth_handsfree_device(d["name"], rate),
                     })
         return out
     except Exception:
@@ -235,6 +239,58 @@ class WindowsVoiceListenerDaemon:
         self._suppressed_echo_count: int = 0
         self._suppressed_loop_count: int = 0
         self._suppressed_dup_count: int = 0
+        self._dict_lock = threading.Lock()
+        self._dict_active = False
+        self._dict_frames: list[np.ndarray] = []
+        self._dict_preroll: collections.deque[np.ndarray] = collections.deque(maxlen=9)  # ~270ms pre-roll
+        self._dict_started_ts: float = 0.0
+
+    def begin_dictation_capture(self) -> None:
+        with self._dict_lock:
+            self._dict_frames = list(self._dict_preroll)
+            self._dict_active = True
+            self._dict_started_ts = time.monotonic()
+
+    def finish_dictation_capture(self) -> tuple[np.ndarray, int, float]:
+        with self._dict_lock:
+            self._dict_active = False
+            rec_ms = (time.monotonic() - self._dict_started_ts) * 1000.0 if self._dict_started_ts else 0.0
+            frames = self._dict_frames
+            self._dict_frames = []
+        if not frames:
+            return np.zeros(0, dtype=np.int16), self.SAMPLE_RATE, round(rec_ms, 1)
+        f32 = np.concatenate(frames).astype(np.float32)
+        i16 = np.clip(f32 * 32767.0, -32768, 32767).astype(np.int16)
+        return i16, self.SAMPLE_RATE, round(rec_ms, 1)
+
+    def transcribe_pcm_sync(
+        self,
+        pcm_i16: np.ndarray,
+        *,
+        sample_rate: int = 16000,
+        language_hint: str = "auto",
+        prompt_hint: str = "",
+    ) -> tuple[str, str, float, str]:
+        """Direct synchronous Step-1 transcription on loaded faster-whisper model."""
+        if pcm_i16.size == 0 or os.getenv("PYTEST_CURRENT_TEST"):
+            return "", language_hint, 0.0, "faster-whisper-stub"
+        model = self._ensure_model()
+        f32 = pcm_i16.astype(np.float32) / 32768.0
+        lang = language_hint if language_hint in ("en", "hi") else None
+        segs, info = model.transcribe(
+            f32,
+            language=lang,
+            initial_prompt=(prompt_hint or self._dynamic_vocab_hint)[:400],
+            beam_size=1,
+            temperature=0.0,
+            condition_on_previous_text=False,
+        )
+        parts = [str(s.text or "").strip() for s in segs]
+        raw = re.sub(r"\s+", " ", " ".join(p for p in parts if p)).strip()
+        det_lang = str(getattr(info, "language", None) or language_hint or "en")
+        prob = float(getattr(info, "language_probability", 0.85) or 0.85)
+        model_label = getattr(self, "_loaded_model_size", None) or "base"
+        return raw, det_lang, prob, f"faster-whisper-{model_label}"
 
     @property
     def is_running(self) -> bool:
@@ -437,6 +493,10 @@ class WindowsVoiceListenerDaemon:
                 self._suppressed_echo_count += 1
                 continue
 
+            if is_partial and self.voice_machine.state not in (VoiceState.LISTENING, VoiceState.WAKE_WORD_DETECTED, VoiceState.UNDERSTANDING):
+                # Never emit ambient partial transcripts during standby/idle (prevents stray red text on Dashboard)
+                continue
+
             if is_partial:
                 if last_partial_sent == (utt_id, text):
                     continue
@@ -575,6 +635,14 @@ class WindowsVoiceListenerDaemon:
                         self.last_noise_floor = noise_floor
                         now = time.monotonic()
 
+                        with self._dict_lock:
+                            self._dict_preroll.append(chunk)
+                            if self._dict_active:
+                                self._dict_frames.append(chunk)
+                                if len(self._dict_frames) > 3000:  # ~90s hard cap
+                                    self._dict_frames.pop(0)
+                                continue
+
                         # Calibrate ambient mic noise floor across first ~300ms so room noise doesn't trigger Whisper/ONNX at idle
                         if calib_frames < 10:
                             calib_frames += 1
@@ -640,18 +708,19 @@ class WindowsVoiceListenerDaemon:
                                     speech_frames.extend(preroll)
                                     preroll.clear()
                                     last_partial_ts = now
-                                    self._emit_threadsafe(
-                                        "voice_partial",
-                                        {
-                                            "text": "",
-                                            "speech_detected": True,
-                                            "is_partial": True,
-                                            "voice_state": self.voice_machine.state.value,
-                                            "session_id": self._session_id,
-                                            "utterance_id": current_utt_id,
-                                            "seq": partial_seq,
-                                        },
-                                    )
+                                    if not in_standby:
+                                        self._emit_threadsafe(
+                                            "voice_partial",
+                                            {
+                                                "text": "",
+                                                "speech_detected": True,
+                                                "is_partial": True,
+                                                "voice_state": self.voice_machine.state.value,
+                                                "session_id": self._session_id,
+                                                "utterance_id": current_utt_id,
+                                                "seq": partial_seq,
+                                            },
+                                        )
                             else:
                                 speech_frames.append(chunk)
                             silence_frames = 0
