@@ -4,7 +4,7 @@ from pathlib import Path
 
 from starlette.testclient import TestClient
 
-from app.main import create_app
+from app.main import LanDiscoveryResponder, create_app
 
 
 def test_phone_remote_pairing_and_token_enforcement(tmp_path: Path, monkeypatch):
@@ -67,3 +67,23 @@ def test_phone_remote_pairing_and_token_enforcement(tmp_path: Path, monkeypatch)
     )
     assert locked.status_code == 400
     assert "wait 60 seconds" in locked.text.lower()
+
+
+def test_lan_udp_discovery_responder():
+    import json
+    import socket
+
+    disc = LanDiscoveryResponder(http_port=8765, udp_port=0)
+    disc.start()
+    try:
+        assert disc.bound_port > 0
+        s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        s.settimeout(2.0)
+        s.sendto(b"MONDAY_DISCOVER", ("127.0.0.1", disc.bound_port))
+        data, _ = s.recvfrom(512)
+        s.close()
+        parsed = json.loads(data.decode("utf-8"))
+        assert parsed["app"] == "MONDAY"
+        assert parsed["port"] == 8765
+    finally:
+        disc.stop()

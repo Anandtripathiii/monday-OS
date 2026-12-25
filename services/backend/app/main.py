@@ -113,6 +113,59 @@ class PairCompleteRequest(BaseModel):
     capabilities: list[str] = Field(default_factory=list)
 
 
+class LanDiscoveryResponder:
+    """Zero-dependency UDP responder so the phone app finds MONDAY on Wi-Fi without typing an IP."""
+
+    def __init__(self, http_port: int, udp_port: int = 18766) -> None:
+        self.http_port = http_port
+        self.udp_port = udp_port
+        self._stop = False
+        self._sock: Any = None
+        self._thread: Any = None
+        self.bound_port = udp_port
+
+    def start(self) -> None:
+        import socket
+        import threading
+
+        if self._thread is not None:
+            return
+        try:
+            sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+            sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+            sock.settimeout(0.4)
+            sock.bind(("0.0.0.0", self.udp_port))
+            self.bound_port = sock.getsockname()[1]
+            self._sock = sock
+        except Exception:
+            return
+
+        def _loop() -> None:
+            payload = json.dumps({"app": "MONDAY", "port": self.http_port, "version": "0.1.0"}).encode("utf-8")
+            while not self._stop and self._sock is not None:
+                try:
+                    data, addr = self._sock.recvfrom(256)
+                    if data.strip() == b"MONDAY_DISCOVER":
+                        self._sock.sendto(payload, addr)
+                except socket.timeout:
+                    continue
+                except Exception:
+                    break
+
+        self._thread = threading.Thread(target=_loop, name="monday-udp-discover", daemon=True)
+        self._thread.start()
+
+    def stop(self) -> None:
+        self._stop = True
+        if self._sock is not None:
+            try:
+                self._sock.close()
+            except Exception:
+                pass
+            self._sock = None
+        self._thread = None
+
+
 class SettingsPatchRequest(BaseModel):
     display_name: str | None = None
     role_profile: str | None = None
@@ -795,8 +848,16 @@ def create_app(custom_settings: Settings | None = None) -> FastAPI:
         if voice_machine.wake_enabled and not voice_machine.mic_muted and not os.getenv("PYTEST_CURRENT_TEST"):
             await voice_daemon.start()
 
+        if os.getenv("MONDAY_REMOTE_ACCESS", "1") != "0" and not os.getenv("PYTEST_CURRENT_TEST"):
+            disc = LanDiscoveryResponder(http_port=int(os.getenv("MONDAY_PORT", "8765")), udp_port=18766)
+            disc.start()
+            app.state._lan_discovery = disc
+
     @app.on_event("shutdown")
     async def on_shutdown() -> None:
+        disc = getattr(app.state, "_lan_discovery", None)
+        if disc is not None:
+            disc.stop()
         unloader = getattr(app.state, "_idle_unloader_task", None)
         if unloader and not unloader.done():
             unloader.cancel()
