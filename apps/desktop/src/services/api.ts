@@ -1,11 +1,15 @@
 import { getRendererBridge } from "./ipc";
+import { getPairedPcUrl, handleStandaloneRequest, isStandalonePhoneOrigin } from "./localPhoneStore";
 
 const bridgePort = getRendererBridge()?.backendPort;
 const isElectron = Boolean(getRendererBridge());
 const port = Number.isInteger(bridgePort) && bridgePort! > 0 && bridgePort! <= 65535 ? bridgePort : 8765;
+const pairedPcUrl = getPairedPcUrl();
 export const API_BASE = isElectron
   ? `http://127.0.0.1:${port}/api/v1`
-  : `${typeof window !== "undefined" ? window.location.origin : `http://127.0.0.1:${port}`}/api/v1`;
+  : pairedPcUrl
+    ? `${pairedPcUrl.replace(/\/+$/, "")}/api/v1`
+    : `${typeof window !== "undefined" ? window.location.origin : `http://127.0.0.1:${port}`}/api/v1`;
 
 export function getDeviceToken(): string {
   try {
@@ -30,9 +34,13 @@ export function getWsUrl(): string {
   if (isElectron || typeof window === "undefined") {
     return `ws://127.0.0.1:${port}/ws/events`;
   }
-  const proto = window.location.protocol === "https:" ? "wss:" : "ws:";
+  if (isStandalonePhoneOrigin() && !getPairedPcUrl()) {
+    return "";
+  }
+  const baseUrl = getPairedPcUrl() ? new URL(getPairedPcUrl()) : window.location;
+  const proto = baseUrl.protocol === "https:" ? "wss:" : "ws:";
   const tok = getDeviceToken();
-  return `${proto}//${window.location.host}/ws/events${tok ? `?token=${encodeURIComponent(tok)}` : ""}`;
+  return `${proto}//${baseUrl.host}/ws/events${tok ? `?token=${encodeURIComponent(tok)}` : ""}`;
 }
 
 export const WS_URL = getWsUrl();
@@ -141,24 +149,34 @@ export interface NotificationItem {
 }
 
 async function req<T>(path: string, options?: RequestInit): Promise<T> {
+  if (isStandalonePhoneOrigin() && !getPairedPcUrl()) {
+    return handleStandaloneRequest(path, options) as Promise<T>;
+  }
   const tok = getDeviceToken();
   const headers: Record<string, string> = {
     "Content-Type": "application/json",
     ...(tok ? { "X-Monday-Device-Token": tok } : {}),
     ...((options?.headers as Record<string, string>) || {}),
   };
-  const res = await fetch(`${API_BASE}${path}`, {
-    ...options,
-    headers,
-  });
-  if (res.status === 401 && typeof window !== "undefined") {
-    window.dispatchEvent(new CustomEvent("monday:auth-required"));
+  try {
+    const res = await fetch(`${API_BASE}${path}`, {
+      ...options,
+      headers,
+    });
+    if (res.status === 401 && typeof window !== "undefined") {
+      window.dispatchEvent(new CustomEvent("monday:auth-required"));
+    }
+    if (!res.ok) {
+      const txt = await res.text();
+      throw new Error(txt || `HTTP ${res.status}`);
+    }
+    return res.json() as Promise<T>;
+  } catch (err) {
+    if (isStandalonePhoneOrigin()) {
+      return handleStandaloneRequest(path, options) as Promise<T>;
+    }
+    throw err;
   }
-  if (!res.ok) {
-    const txt = await res.text();
-    throw new Error(txt || `HTTP ${res.status}`);
-  }
-  return res.json() as Promise<T>;
 }
 
 export const mondayApi = {

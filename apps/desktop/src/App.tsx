@@ -413,8 +413,10 @@ export default function App() {
 
     const connectWs = () => {
       if (closedByEffect) return;
+      const wsUrl = getWsUrl();
+      if (!wsUrl) return;
       try {
-        ws = new WebSocket(getWsUrl());
+        ws = new WebSocket(wsUrl);
         ws.onmessage = (ev) => {
           const msg = JSON.parse(ev.data);
           if (msg.type === "voice_state_changed" || msg.type === "hello") {
