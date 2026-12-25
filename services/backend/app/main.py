@@ -565,6 +565,17 @@ def create_app(custom_settings: Settings | None = None) -> FastAPI:
             return JSONResponse({"detail": "Device pairing required"}, status_code=401)
         return await call_next(request)
 
+    @app.middleware("http")
+    async def live_sync_broadcast_middleware(request: Request, call_next: Any) -> Any:
+        response = await call_next(request)
+        if request.method in ("POST", "PATCH", "PUT", "DELETE") and response.status_code < 400:
+            p = request.url.path or ""
+            for prefix in ("/api/v1/notes", "/api/v1/reminders", "/api/v1/calendar", "/api/v1/user-tasks", "/api/v1/expenses"):
+                if p.startswith(prefix):
+                    await event_bus.emit("data_updated", {"path": p})
+                    break
+        return response
+
     def _play_sound(kind: str = "start") -> None:
         if os.getenv("PYTEST_CURRENT_TEST"):
             return

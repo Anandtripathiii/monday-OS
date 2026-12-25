@@ -514,6 +514,8 @@ export default function App() {
             void refreshAll();
           } else if (msg.type === "conversations_updated") {
             window.dispatchEvent(new CustomEvent("monday:conversations-updated", { detail: msg.payload || {} }));
+          } else if (msg.type === "data_updated") {
+            void refreshAll();
           } else if (msg.type === "workspace_select_conversation") {
             const cid = String(msg.payload?.conversation_id || "");
             if (cid && mode === "workspace") {
