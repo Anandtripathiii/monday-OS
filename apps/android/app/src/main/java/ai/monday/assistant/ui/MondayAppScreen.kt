@@ -21,7 +21,9 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import ai.monday.assistant.core.agent.AndroidAgentRouter
 import ai.monday.assistant.core.data.auth.GoogleAuthManager
+import ai.monday.assistant.core.data.crypto.DeveloperConfig
 import ai.monday.assistant.core.data.crypto.E2ECrypto
+import ai.monday.assistant.core.data.crypto.SecureConfigStore
 import ai.monday.assistant.core.data.db.*
 import ai.monday.assistant.core.data.sync.SupabaseRestSyncBackend
 import ai.monday.assistant.core.data.sync.SyncEngine
@@ -61,6 +63,8 @@ fun MondayAppScreen(
     val db = remember { MondayDatabase.get(context) }
 
     val prefs = remember { context.getSharedPreferences("monday_secure_prefs", Context.MODE_PRIVATE) }
+    val configStore = remember { SecureConfigStore(context) }
+    var devConfig by remember { mutableStateOf(configStore.load()) }
     val dataKey = remember {
         val wrapped = prefs.getString("wrapped_data_key", null)
         if (wrapped != null) {
@@ -72,12 +76,12 @@ fun MondayAppScreen(
         }
     }
 
-    val syncEngine = remember {
+    val syncEngine = remember(devConfig) {
         SyncEngine(
             db = db,
             backend = SupabaseRestSyncBackend(
-                supabaseUrl = prefs.getString("supabase_url", "") ?: "",
-                anonKey = prefs.getString("supabase_anon", "") ?: "",
+                supabaseUrl = devConfig.supabaseUrl,
+                anonKey = devConfig.supabaseAnonKey,
                 jwtProvider = { prefs.getString("supabase_jwt", "") ?: "" },
             ),
             dataKeyProvider = { dataKey },
@@ -239,16 +243,15 @@ fun MondayAppScreen(
                 })
                 MondayPage.SETTINGS -> SettingsTab(
                     context = context,
+                    devConfig = devConfig,
+                    onSaveDevConfig = { updated ->
+                        configStore.save(updated)
+                        devConfig = updated
+                    },
+                    onTestSupabase = { url, key -> configStore.testSupabase(url, key) },
                     onRequestPerms = onRequestMicAndNotif,
-                    onGoogleSignIn = {
-                        scope.launch {
-                            val webClientId = prefs.getString("google_web_client_id", "") ?: ""
-                            val res = GoogleAuthManager(context).signInWithGoogle(webClientId)
-                            lastReply = res.fold(
-                                onSuccess = { "Signed in as ${it.email}" },
-                                onFailure = { it.message ?: "Google Sign-In requires Web Client ID" },
-                            )
-                        }
+                    onGoogleSignIn = { clientId ->
+                        GoogleAuthManager(context).signInWithGoogle(clientId)
                     },
                 )
                 MondayPage.INSIGHTS -> SimpleListPage("Insights", listOf("Sessions: ${history.size}", "Open tasks: ${tasks.count { it.status != "done" }}", "Notes: ${notes.size}"))
@@ -491,28 +494,101 @@ private fun DevicesTab(outboxCount: Int, onSyncNow: () -> Unit) {
 }
 
 @Composable
-private fun SettingsTab(context: Context, onRequestPerms: () -> Unit, onGoogleSignIn: () -> Unit) {
+private fun SettingsTab(
+    context: Context,
+    devConfig: DeveloperConfig,
+    onSaveDevConfig: (DeveloperConfig) -> Unit,
+    onTestSupabase: suspend (String, String) -> Result<String>,
+    onRequestPerms: () -> Unit,
+    onGoogleSignIn: suspend (String) -> Result<ai.monday.assistant.core.data.auth.GoogleSignInResult>,
+) {
+    val scope = rememberCoroutineScope()
     val micOk = ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
     val overlayOk = Settings.canDrawOverlays(context)
     val notifOk = Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
         ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
 
-    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Text("Permissions Health", style = MaterialTheme.typography.titleMedium)
-        Text("Microphone: ${if (micOk) "Granted" else "Off"}")
-        Text("Notifications: ${if (notifOk) "Granted" else "Off"}")
-        Text("Display over other apps (Dynamic Island & Bubble): ${if (overlayOk) "Granted" else "Off"}")
-        Button(onClick = onRequestPerms) { Text("Grant Mic & Notification Permissions") }
-        OutlinedButton(onClick = {
-            context.startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:${context.packageName}")))
-        }) { Text("Open Overlay Permission") }
-        OutlinedButton(onClick = {
-            context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
-        }) { Text("Open Accessibility Settings") }
-        OutlinedButton(onClick = {
-            context.startActivity(Intent(Settings.ACTION_INPUT_METHOD_SETTINGS))
-        }) { Text("Enable MONDAY Keyboard") }
-        Button(onClick = onGoogleSignIn) { Text("Sign in with Google") }
+    var sbUrl by remember(devConfig.supabaseUrl) { mutableStateOf(devConfig.supabaseUrl) }
+    var sbAnon by remember(devConfig.supabaseAnonKey) { mutableStateOf(devConfig.supabaseAnonKey) }
+    var googleId by remember(devConfig.googleWebClientId) { mutableStateOf(devConfig.googleWebClientId) }
+    var devStatus by remember { mutableStateOf("") }
+
+    LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        item { Text("Permissions Health", style = MaterialTheme.typography.titleMedium) }
+        item { Text("Microphone: ${if (micOk) "Granted" else "Off"}") }
+        item { Text("Notifications: ${if (notifOk) "Granted" else "Off"}") }
+        item { Text("Display over other apps: ${if (overlayOk) "Granted" else "Off"}") }
+        item { Button(onClick = onRequestPerms) { Text("Grant Mic & Notification Permissions") } }
+        item {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(onClick = {
+                    context.startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:${context.packageName}")))
+                }) { Text("Overlay") }
+                OutlinedButton(onClick = {
+                    context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+                }) { Text("Accessibility") }
+                OutlinedButton(onClick = {
+                    context.startActivity(Intent(Settings.ACTION_INPUT_METHOD_SETTINGS))
+                }) { Text("Keyboard") }
+            }
+        }
+        item { HorizontalDivider(modifier = Modifier.padding(vertical = 6.dp)) }
+        item { Text("Developer (Encrypted on Device)", style = MaterialTheme.typography.titleMedium) }
+        item {
+            OutlinedTextField(
+                value = sbUrl,
+                onValueChange = { sbUrl = it },
+                label = { Text("Supabase URL") },
+                placeholder = { Text("https://xxxx.supabase.co") },
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
+        item {
+            OutlinedTextField(
+                value = sbAnon,
+                onValueChange = { sbAnon = it },
+                label = { Text("Supabase Anon Key") },
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
+        item {
+            OutlinedTextField(
+                value = googleId,
+                onValueChange = { googleId = it },
+                label = { Text("Google Web Client ID") },
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
+        item {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(onClick = {
+                    onSaveDevConfig(DeveloperConfig(sbUrl, sbAnon, googleId))
+                    devStatus = "Saved encrypted in Android Keystore."
+                }) { Text("Save") }
+                OutlinedButton(onClick = {
+                    devStatus = "Testing Supabase..."
+                    scope.launch {
+                        val res = onTestSupabase(sbUrl, sbAnon)
+                        devStatus = res.fold(onSuccess = { it }, onFailure = { it.message ?: "Supabase test failed" })
+                    }
+                }) { Text("Test Supabase") }
+            }
+        }
+        item {
+            OutlinedButton(onClick = {
+                devStatus = "Testing Google Sign-In..."
+                scope.launch {
+                    val res = onGoogleSignIn(googleId.trim())
+                    devStatus = res.fold(
+                        onSuccess = { "Google Sign-In OK: ${it.email}" },
+                        onFailure = { "Google Sign-In error: ${it.message}" },
+                    )
+                }
+            }) { Text("Test Google Sign-In") }
+        }
+        if (devStatus.isNotBlank()) {
+            item { Text(devStatus, color = CoralTokens.CoralRed, style = MaterialTheme.typography.bodySmall) }
+        }
     }
 }
 
