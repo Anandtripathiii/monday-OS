@@ -23,7 +23,9 @@ interface SidePanelShellProps {
   openHeight: number;
   reducedMotion: boolean;
   shortcutLabel: string;
-  showPeekMenu: boolean;
+  dotsActive: boolean;
+  menuMounted: boolean;
+  menuVisible: boolean;
   isDraggingHandle: boolean;
   onStartDrag: (clientY: number) => void;
   onHandleHover: (inside: boolean) => void;
@@ -41,7 +43,9 @@ export const SidePanelShell: React.FC<SidePanelShellProps> = ({
   openHeight,
   reducedMotion,
   shortcutLabel,
-  showPeekMenu,
+  dotsActive,
+  menuMounted,
+  menuVisible,
   isDraggingHandle,
   onStartDrag,
   onHandleHover,
@@ -180,7 +184,7 @@ export const SidePanelShell: React.FC<SidePanelShellProps> = ({
         y <= b.yT + b.h + 12;
 
       let inPeek = false;
-      if (showPeekMenu && peekMenuRef.current) {
+      if (menuMounted && peekMenuRef.current) {
         const mr = peekMenuRef.current.getBoundingClientRect();
         inPeek = x >= mr.left - 8 && x <= mr.right + 8 && y >= mr.top - 8 && y <= mr.bottom + 8;
       }
@@ -195,7 +199,7 @@ export const SidePanelShell: React.FC<SidePanelShellProps> = ({
       window.removeEventListener("mousemove", onMove);
       document.removeEventListener("mouseleave", onLeave);
     };
-  }, [state, targetWidth, targetHeight, showPeekMenu, isDraggingHandle, panelBounds, setInteractive]);
+  }, [state, targetWidth, targetHeight, menuMounted, isDraggingHandle, panelBounds, setInteractive]);
 
   const handleZoneTop = Math.round(safeCenterY - 41);
   const peekTop = Math.max(12, Math.min(canvasHeight - 168, safeCenterY - 64));
@@ -224,7 +228,8 @@ export const SidePanelShell: React.FC<SidePanelShellProps> = ({
           role="button"
           tabIndex={0}
           aria-label={`Open MONDAY Side Panel (${shortcutLabel})`}
-          data-peek={showPeekMenu ? "true" : "false"}
+          data-dots-active={dotsActive ? "true" : "false"}
+          data-reduced={reducedMotion ? "true" : "false"}
           style={{ top: handleZoneTop }}
           onMouseEnter={() => {
             setInteractive(true);
@@ -239,17 +244,22 @@ export const SidePanelShell: React.FC<SidePanelShellProps> = ({
           }}
         >
           {[0, 1, 2, 3, 4].map((dot) => (
-            <span key={dot} className="sp-handle-dot" />
+            <span
+              key={dot}
+              className="sp-handle-dot"
+              style={{ "--dot-delay": `${dot * 35}ms` } as React.CSSProperties}
+            />
           ))}
         </div>
       )}
 
-      {state === "peek" && showPeekMenu && (
+      {menuMounted && (
         <div
           ref={peekMenuRef}
-          className="sp-peek-menu"
+          className={`sp-peek-menu ${menuVisible ? "is-visible" : ""}`}
           role="dialog"
           aria-label="Side handle quick options"
+          data-reduced={reducedMotion ? "true" : "false"}
           style={{ top: peekTop }}
           onMouseEnter={() => {
             setInteractive(true);

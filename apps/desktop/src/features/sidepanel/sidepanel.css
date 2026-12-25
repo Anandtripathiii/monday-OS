@@ -57,15 +57,25 @@
   height: 2.5px;
   border-radius: 999px;
   background: var(--notch-text-muted);
-  opacity: 0.48;
-  transition: opacity 150ms ease, background-color 150ms ease, transform 150ms ease;
+  opacity: 0.42;
+  transform: translate3d(0, 0, 0);
+  will-change: opacity, transform;
+  transition: opacity 220ms cubic-bezier(0.65, 0, 0.35, 1), background-color 220ms cubic-bezier(0.65, 0, 0.35, 1), transform 220ms cubic-bezier(0.65, 0, 0.35, 1);
 }
 
-.sp-handle-zone:hover .sp-handle-dot,
-.sp-handle-zone[data-peek="true"] .sp-handle-dot {
-  opacity: 0.96;
+.sp-handle-zone[data-dots-active="true"] .sp-handle-dot {
+  opacity: 0.98;
   background: var(--notch-text);
-  transform: translateX(3px) scale(1.18);
+  transform: translate3d(2px, 0, 0) scale(1.16);
+  transition: opacity 160ms cubic-bezier(0.16, 1, 0.3, 1) var(--dot-delay, 0ms),
+    background-color 160ms cubic-bezier(0.16, 1, 0.3, 1) var(--dot-delay, 0ms),
+    transform 160ms cubic-bezier(0.16, 1, 0.3, 1) var(--dot-delay, 0ms);
+}
+
+.sp-handle-zone[data-reduced="true"] .sp-handle-dot {
+  transition: opacity 120ms ease !important;
+  transition-delay: 0ms !important;
+  transform: translate3d(1px, 0, 0) !important;
 }
 
 .sp-peek-menu {
@@ -83,6 +93,21 @@
   flex-direction: column;
   gap: 8px;
   z-index: 40;
+  opacity: 0;
+  transform: translate3d(-6px, 0, 0);
+  will-change: opacity, transform;
+  transition: opacity 140ms cubic-bezier(0.65, 0, 0.35, 1), transform 140ms cubic-bezier(0.65, 0, 0.35, 1);
+}
+
+.sp-peek-menu.is-visible {
+  opacity: 1;
+  transform: translate3d(0, 0, 0);
+  transition: opacity 180ms cubic-bezier(0.16, 1, 0.3, 1), transform 180ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.sp-peek-menu[data-reduced="true"] {
+  transform: none !important;
+  transition: opacity 120ms ease !important;
 }
 
 .sp-peek-row {
@@ -260,20 +285,33 @@
   align-items: center;
   justify-content: center;
   opacity: 0;
+  transform: translate3d(-2px, 0, 0);
   cursor: pointer;
   flex-shrink: 0;
-  transition: opacity 120ms ease, background-color 120ms ease;
+  transition: opacity 160ms cubic-bezier(0.16, 1, 0.3, 1), transform 160ms cubic-bezier(0.16, 1, 0.3, 1), background-color 140ms ease;
 }
 
 .sp-conv-row:hover .sp-row-dots,
 .sp-conv-row.is-selected .sp-row-dots,
 .sp-row-dots:focus-visible {
   opacity: 1;
+  transform: translate3d(0, 0, 0);
 }
 
 .sp-row-dots:hover {
   background: var(--notch-chip-bg);
   color: var(--notch-text);
+}
+
+@keyframes spRowMenuIn {
+  from {
+    opacity: 0;
+    transform: translate3d(0, -6px, 0) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
 }
 
 .sp-row-menu {
@@ -290,6 +328,7 @@
   display: flex;
   flex-direction: column;
   gap: 2px;
+  animation: spRowMenuIn 180ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 
 .sp-menu-item {

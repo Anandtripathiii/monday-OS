@@ -70,12 +70,16 @@ export const SidePanel: React.FC<Props> = ({
   const [lockEscHint, setLockEscHint] = useState(false);
 
   const [isDragging, setIsDragging] = useState(false);
-  const [showPeekMenu, setShowPeekMenu] = useState(false);
+  const [dotsActive, setDotsActive] = useState(false);
+  const [menuMounted, setMenuMounted] = useState(false);
+  const [menuVisible, setMenuVisible] = useState(false);
 
   const searchRef = useRef<HTMLInputElement | null>(null);
   const renameInputRef = useRef<HTMLInputElement | null>(null);
   const dwellTimerRef = useRef<number | null>(null);
+  const menuDelayTimerRef = useRef<number | null>(null);
   const peekLeaveTimerRef = useRef<number | null>(null);
+  const menuExitTimerRef = useRef<number | null>(null);
   const openLeaveTimerRef = useRef<number | null>(null);
   const lockEscTimerRef = useRef<number | null>(null);
   const dragStateRef = useRef<{ startY: number; origCenterY: number; moved: boolean } | null>(null);
@@ -85,7 +89,9 @@ export const SidePanel: React.FC<Props> = ({
 
   const clearTimers = useCallback(() => {
     if (dwellTimerRef.current) { window.clearTimeout(dwellTimerRef.current); dwellTimerRef.current = null; }
+    if (menuDelayTimerRef.current) { window.clearTimeout(menuDelayTimerRef.current); menuDelayTimerRef.current = null; }
     if (peekLeaveTimerRef.current) { window.clearTimeout(peekLeaveTimerRef.current); peekLeaveTimerRef.current = null; }
+    if (menuExitTimerRef.current) { window.clearTimeout(menuExitTimerRef.current); menuExitTimerRef.current = null; }
     if (openLeaveTimerRef.current) { window.clearTimeout(openLeaveTimerRef.current); openLeaveTimerRef.current = null; }
   }, []);
 
@@ -161,7 +167,9 @@ export const SidePanel: React.FC<Props> = ({
     if (panelState !== "open") {
       if (isCurrentlySnoozed && panelState !== "hidden") {
         setPanelState("hidden");
-        setShowPeekMenu(false);
+        setDotsActive(false);
+        setMenuVisible(false);
+        setMenuMounted(false);
       } else if (!isCurrentlySnoozed && panelState === "hidden") {
         setPanelState("handle");
       }
@@ -182,7 +190,9 @@ export const SidePanel: React.FC<Props> = ({
 
   const openPanel = useCallback(async (opts?: { focusSearch?: boolean; fromAltCycle?: boolean }) => {
     clearTimers();
-    setShowPeekMenu(false);
+    setDotsActive(false);
+    setMenuVisible(false);
+    setMenuMounted(false);
     setLockEscHint(false);
     setOpenedWhileHidden(isCurrentlySnoozed);
     altCyclingRef.current = Boolean(opts?.fromAltCycle);
@@ -306,7 +316,9 @@ export const SidePanel: React.FC<Props> = ({
   // Drag handle vertically with zero jitter + whole-pixel save per monitor
   const startDrag = useCallback((clientY: number) => {
     clearTimers();
-    setShowPeekMenu(false);
+    setDotsActive(false);
+    setMenuVisible(false);
+    setMenuMounted(false);
     setPanelState("handle");
     dragStateRef.current = { startY: clientY, origCenterY: handleCenterY, moved: false };
     setIsDragging(true);
@@ -344,45 +356,91 @@ export const SidePanel: React.FC<Props> = ({
     };
   }, [isDragging, canvasHeight, positionsMap, monitorKey]);
 
-  // Hover peek (250ms in / 400ms out) + Unlocked auto-hide (700ms out)
+  // Ordered hover peek (250ms dwell -> dots 160ms w/ 35ms stagger -> +120ms menu 180ms)
+  // Ordered exit (400ms wait -> menu out 140ms -> dots out 220ms & peek close)
+  const cancelPeekExit = useCallback(() => {
+    if (peekLeaveTimerRef.current) { window.clearTimeout(peekLeaveTimerRef.current); peekLeaveTimerRef.current = null; }
+    if (menuExitTimerRef.current) { window.clearTimeout(menuExitTimerRef.current); menuExitTimerRef.current = null; }
+  }, []);
+
+  const triggerPeekEnter = useCallback(() => {
+    cancelPeekExit();
+    setPanelState("peek");
+    setDotsActive(true);
+    if (!menuDelayTimerRef.current && !menuVisible) {
+      menuDelayTimerRef.current = window.setTimeout(() => {
+        menuDelayTimerRef.current = null;
+        if (hoverStateRef.current.handle || hoverStateRef.current.menu) {
+          setMenuMounted(true);
+          window.requestAnimationFrame(() => {
+            window.requestAnimationFrame(() => {
+              setMenuVisible(true);
+            });
+          });
+        }
+      }, reducedMotion ? 0 : 120);
+    }
+  }, [cancelPeekExit, menuVisible, reducedMotion]);
+
   const schedulePeekExit = useCallback(() => {
-    if (peekLeaveTimerRef.current) window.clearTimeout(peekLeaveTimerRef.current);
+    cancelPeekExit();
     peekLeaveTimerRef.current = window.setTimeout(() => {
-      if (!hoverStateRef.current.handle && !hoverStateRef.current.menu && panelState === "peek") {
-        setShowPeekMenu(false);
+      peekLeaveTimerRef.current = null;
+      if (hoverStateRef.current.handle || hoverStateRef.current.menu) return;
+      // Step 1: fade & slide menu out first in 140ms
+      setMenuVisible(false);
+      menuExitTimerRef.current = window.setTimeout(() => {
+        menuExitTimerRef.current = null;
+        if (hoverStateRef.current.handle || hoverStateRef.current.menu) return;
+        setMenuMounted(false);
+        // Step 2: dim dots in 220ms & close peek smoothly
+        setDotsActive(false);
         setPanelState(isCurrentlySnoozed ? "hidden" : "handle");
-      }
+      }, reducedMotion ? 60 : 140);
     }, SIDEPANEL_PEEK_LEAVE_MS);
-  }, [panelState, isCurrentlySnoozed]);
+  }, [cancelPeekExit, isCurrentlySnoozed, reducedMotion]);
 
   const handleHandleHover = useCallback((inside: boolean) => {
     hoverStateRef.current.handle = inside;
     if (panelState === "open" || isDragging) return;
     if (inside) {
-      if (peekLeaveTimerRef.current) { window.clearTimeout(peekLeaveTimerRef.current); peekLeaveTimerRef.current = null; }
+      cancelPeekExit();
+      if (panelState === "peek") {
+        setDotsActive(true);
+        if (menuMounted) setMenuVisible(true);
+        return;
+      }
       if (!dwellTimerRef.current && panelState === "handle") {
         dwellTimerRef.current = window.setTimeout(() => {
           dwellTimerRef.current = null;
           if (hoverStateRef.current.handle) {
-            setPanelState("peek");
-            setShowPeekMenu(true);
+            triggerPeekEnter();
           }
         }, SIDEPANEL_HOVER_DWELL_MS);
       }
     } else {
       if (dwellTimerRef.current) { window.clearTimeout(dwellTimerRef.current); dwellTimerRef.current = null; }
-      schedulePeekExit();
+      if (menuDelayTimerRef.current && !hoverStateRef.current.menu) {
+        window.clearTimeout(menuDelayTimerRef.current);
+        menuDelayTimerRef.current = null;
+      }
+      if (panelState === "peek") {
+        schedulePeekExit();
+      }
     }
-  }, [panelState, isDragging, schedulePeekExit]);
+  }, [panelState, isDragging, cancelPeekExit, menuMounted, triggerPeekEnter, schedulePeekExit]);
 
   const handleMenuHover = useCallback((inside: boolean) => {
     hoverStateRef.current.menu = inside;
     if (inside) {
-      if (peekLeaveTimerRef.current) { window.clearTimeout(peekLeaveTimerRef.current); peekLeaveTimerRef.current = null; }
+      cancelPeekExit();
+      setMenuMounted(true);
+      setMenuVisible(true);
+      setDotsActive(true);
     } else {
       schedulePeekExit();
     }
-  }, [schedulePeekExit]);
+  }, [cancelPeekExit, schedulePeekExit]);
 
   const handleOpenPanelPointer = useCallback((inside: boolean) => {
     hoverStateRef.current.panel = inside;
@@ -402,7 +460,10 @@ export const SidePanel: React.FC<Props> = ({
   }, [panelState, menuConvId, renamingId, confirmDeleteId, search, locked, closePanel]);
 
   const handleHideFor = useCallback(async (choice: "10m" | "1h" | "forever") => {
-    setShowPeekMenu(false);
+    clearTimers();
+    setDotsActive(false);
+    setMenuVisible(false);
+    setMenuMounted(false);
     setPanelState("hidden");
     const now = Date.now();
     if (choice === "forever") {
@@ -492,7 +553,9 @@ export const SidePanel: React.FC<Props> = ({
       openHeight={Math.max(300, estimatedRowsH)}
       reducedMotion={reducedMotion}
       shortcutLabel={shortcutLabel}
-      showPeekMenu={showPeekMenu}
+      dotsActive={dotsActive}
+      menuMounted={menuMounted}
+      menuVisible={menuVisible}
       isDraggingHandle={isDragging}
       onStartDrag={startDrag}
       onHandleHover={handleHandleHover}
