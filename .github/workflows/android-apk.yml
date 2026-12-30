@@ -7,6 +7,12 @@ on:
       - "apps/android/**"
       - "apps/flutter_ui/**"
       - ".github/workflows/android-apk.yml"
+  pull_request:
+    branches: [main]
+    paths:
+      - "apps/android/**"
+      - "apps/flutter_ui/**"
+      - ".github/workflows/android-apk.yml"
   workflow_dispatch:
 
 jobs:
