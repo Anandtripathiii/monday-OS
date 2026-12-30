@@ -48,9 +48,7 @@ class DashboardPage extends StatelessWidget {
             child: Row(
               children: [
                 MondayOrb(
-                  state: snapshot.sync.hasError
-                      ? OrbVisualState.error
-                      : OrbVisualState.standby,
+                  state: OrbVisualState.standby,
                   size: 62,
                   onTap: () => onNavigate(MondayPage.agent),
                 ),

@@ -72,6 +72,8 @@ class _MondayOrbState extends State<MondayOrb>
 
   @override
   Widget build(BuildContext context) {
+    final disableAnim =
+        widget.reducedMotion || MediaQuery.disableAnimationsOf(context);
     final ringColor = switch (widget.state) {
       OrbVisualState.error => CoralTokens.danger,
       OrbVisualState.standby => CoralTokens.coralRed.withValues(alpha: 0.7),
@@ -87,7 +89,7 @@ class _MondayOrbState extends State<MondayOrb>
           animation: _controller,
           builder: (context, _) {
             final active =
-                widget.state != OrbVisualState.standby && !widget.reducedMotion;
+                widget.state != OrbVisualState.standby && !disableAnim;
             final pulse = active
                 ? 0.94 + Curves.easeInOut.transform(_controller.value) * 0.12
                 : 1.0;
