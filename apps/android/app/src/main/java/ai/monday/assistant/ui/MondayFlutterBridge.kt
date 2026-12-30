@@ -272,7 +272,7 @@ class MondayFlutterBridge(
                 } else {
                     routed.steps.firstOrNull()?.let { AndroidAgentRouter.executeStep(context, it) } ?: routed.reply
                 }
-                if (cmd.isNotEmpty()) {
+                if (cmd.isNotEmpty() && !prefs.getBoolean("private_mode", false)) {
                     db.historyDao().upsert(
                         HistoryEntryEntity(
                             id = UUID.randomUUID().toString(),
@@ -466,6 +466,82 @@ class MondayFlutterBridge(
             "dismissCrash" -> {
                 DiagnosticsLogStore.clearPendingCrash(context)
                 result.success(null)
+            }
+
+            "saveReminder" -> runIo(result) {
+                val cfg = configStore.load()
+                buildSyncEngine(cfg).saveReminderLocallyAndQueue(
+                    title = call.argument<String>("title") ?: "Reminder",
+                    triggerAtMillis = call.argument<Number>("triggerAtMillis")?.toLong() ?: 0L,
+                    completed = call.argument<Boolean>("completed") ?: false,
+                    existingId = call.argument<String>("id"),
+                    deleted = call.argument<Boolean>("deleted") ?: false,
+                )
+                DiagnosticsLogStore.logEvent(context, "REMINDERS", "Saved reminder & queued for E2E sync")
+                null
+            }
+
+            "saveHistory" -> runIo(result) {
+                if (!prefs.getBoolean("private_mode", false)) {
+                    val title = call.argument<String>("title").orEmpty().trim()
+                    if (title.isNotEmpty()) {
+                        db.historyDao().upsert(
+                            HistoryEntryEntity(
+                                id = call.argument<String>("id") ?: UUID.randomUUID().toString(),
+                                mode = call.argument<String>("mode") ?: "dictation",
+                                title = title,
+                                subtitle = call.argument<String>("subtitle") ?: "",
+                                rawText = call.argument<String>("rawText") ?: title,
+                                cleanedText = call.argument<String>("cleanedText") ?: "",
+                                finalText = call.argument<String>("finalText") ?: "",
+                                appName = call.argument<String>("appName") ?: "MONDAY Phone",
+                            )
+                        )
+                    }
+                }
+                null
+            }
+
+            "updateHistory" -> runIo(result) {
+                val id = call.argument<String>("id") ?: return@runIo null
+                val existing = db.historyDao().getById(id) ?: return@runIo null
+                val deleted = call.argument<Boolean>("deleted") ?: existing.deleted
+                val flagged = call.argument<Boolean>("flaggedWrong") ?: existing.flaggedWrong
+                db.historyDao().upsert(
+                    existing.copy(
+                        deleted = deleted,
+                        flaggedWrong = flagged,
+                        version = existing.version + 1,
+                        clientUpdatedAt = System.currentTimeMillis(),
+                    )
+                )
+                null
+            }
+
+            "saveAppPrefs" -> {
+                val editor = prefs.edit()
+                call.argument<String>("userName")?.let { editor.putString("user_name", it.trim().ifEmpty { "Friend" }) }
+                call.argument<String>("themeMode")?.let { editor.putString("theme_mode", it) }
+                call.argument<Boolean>("privateMode")?.let { editor.putBoolean("private_mode", it) }
+                call.argument<String>("currencySymbol")?.let { editor.putString("currency_symbol", it) }
+                call.argument<String>("dictationLevel")?.let { editor.putString("dictation_level", it) }
+                call.argument<String>("dictationLang")?.let { editor.putString("dictation_lang", it) }
+                editor.apply()
+                result.success(null)
+            }
+
+            "exportPairingQr" -> runIo(result) {
+                val key = getOrCreateDataKey()
+                val userId = prefs.getString("google_sub", "local") ?: "local"
+                E2ECrypto.exportPairingQrJson(key, deviceId = "phone", userId = userId)
+            }
+
+            "importPairingQr" -> runIo(result) {
+                val json = call.argument<String>("qrJson").orEmpty().trim()
+                val imported = E2ECrypto.importPairingQrJson(json)
+                prefs.edit().putString("wrapped_data_key", E2ECrypto.wrapDataKeyForStorage(imported)).apply()
+                DiagnosticsLogStore.logEvent(context, "SYNC", "Imported E2E pairing data key")
+                "Imported 256-bit E2E data key securely into Android Keystore."
             }
 
             else -> result.notImplemented()
