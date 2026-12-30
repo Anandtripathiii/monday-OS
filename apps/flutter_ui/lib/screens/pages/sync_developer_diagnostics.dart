@@ -1,65 +1,127 @@
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../models/monday_models.dart';
 import '../../theme/coral_tokens.dart';
-
-class StatusPill extends StatelessWidget {
-  const StatusPill({
-    super.key,
-    required this.label,
-    required this.ok,
-    this.warn = false,
-  });
-
-  final String label;
-  final bool ok;
-  final bool warn;
-
-  @override
-  Widget build(BuildContext context) {
-    final color = ok
-        ? CoralTokens.success
-        : (warn ? CoralTokens.warning : CoralTokens.danger);
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-      decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.14),
-        borderRadius: BorderRadius.circular(999),
-        border: Border.all(color: color.withValues(alpha: 0.4)),
-      ),
-      child: Text(
-        label,
-        style: TextStyle(
-          fontSize: 11,
-          fontWeight: FontWeight.w600,
-          color: color,
-        ),
-      ),
-    );
-  }
-}
+import '../../widgets/coral_components.dart';
 
 class DevicesSyncPage extends StatelessWidget {
   const DevicesSyncPage({
     super.key,
     required this.sync,
+    required this.devices,
     required this.devConfig,
     required this.isSyncing,
     required this.onSyncNow,
     required this.onRetryFailed,
     required this.onClearOutbox,
+    required this.onExportQr,
+    required this.onImportQr,
     required this.onOpenDeveloperSettings,
     required this.onOpenDiagnostics,
   });
 
   final SyncStatusData sync;
+  final List<DeviceItem> devices;
   final DeveloperConfigData devConfig;
   final bool isSyncing;
   final VoidCallback onSyncNow;
   final VoidCallback onRetryFailed;
   final VoidCallback onClearOutbox;
+  final Future<String> Function() onExportQr;
+  final Future<String> Function(String json) onImportQr;
   final VoidCallback onOpenDeveloperSettings;
   final VoidCallback onOpenDiagnostics;
+
+  void _showExportDialog(BuildContext context) async {
+    try {
+      final payload = await onExportQr();
+      if (!context.mounted) return;
+      showDialog<void>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: const Text('Export E2E Pairing Key'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                'Share this payload only with your own paired PC or phone. It holds your 256-bit AES-GCM data key.',
+                style: TextStyle(fontSize: 12),
+              ),
+              const SizedBox(height: 12),
+              SelectableText(
+                payload,
+                style: const TextStyle(fontFamily: 'monospace', fontSize: 11),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () {
+                Clipboard.setData(ClipboardData(text: payload));
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(content: Text('Copied E2E pairing payload.')),
+                );
+              },
+              child: const Text('Copy'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.of(ctx).pop(),
+              child: const Text('Done'),
+            ),
+          ],
+        ),
+      );
+    } catch (e) {
+      if (!context.mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Export error: $e')),
+      );
+    }
+  }
+
+  void _showImportDialog(BuildContext context) {
+    final ctrl = TextEditingController();
+    showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Import E2E Pairing Key'),
+        content: TextField(
+          controller: ctrl,
+          maxLines: 4,
+          decoration: const InputDecoration(
+            hintText: '{"app":"MONDAY","v":1,...}',
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () async {
+              final raw = ctrl.text.trim();
+              if (raw.isEmpty) return;
+              Navigator.of(ctx).pop();
+              try {
+                final msg = await onImportQr(raw);
+                if (!context.mounted) return;
+                ScaffoldMessenger.of(context)
+                    .showSnackBar(SnackBar(content: Text(msg)));
+              } catch (e) {
+                if (!context.mounted) return;
+                ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(content: Text('Import failed: $e')),
+                );
+              }
+            },
+            child: const Text('Import Key'),
+          ),
+        ],
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -229,6 +291,68 @@ class DevicesSyncPage extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
+                  'Device Pairing (E2E Key Exchange)',
+                  style: Theme.of(context).textTheme.titleMedium,
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  'Transfer your 256-bit AES-GCM data key between PC and phone securely without exposing it to the server.',
+                  style: Theme.of(context)
+                      .textTheme
+                      .bodySmall
+                      ?.copyWith(color: cs.onSurfaceVariant),
+                ),
+                const SizedBox(height: 12),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    OutlinedButton.icon(
+                      onPressed: () => _showExportDialog(context),
+                      icon: const Icon(Icons.qr_code_2, size: 18),
+                      label: const Text('Export Pairing Key'),
+                    ),
+                    OutlinedButton.icon(
+                      onPressed: () => _showImportDialog(context),
+                      icon: const Icon(Icons.download, size: 18),
+                      label: const Text('Import Pairing Key'),
+                    ),
+                  ],
+                ),
+                if (devices.isNotEmpty) ...[
+                  const SizedBox(height: 12),
+                  ...devices.map(
+                    (d) => ListTile(
+                      dense: true,
+                      contentPadding: EdgeInsets.zero,
+                      leading: Icon(
+                        d.platform == 'windows'
+                            ? Icons.laptop_windows
+                            : Icons.smartphone,
+                        size: 20,
+                      ),
+                      title: Text(d.name),
+                      subtitle: Text(
+                        '${d.platform} · ${formatEpochTime(d.lastSeenAt)}',
+                      ),
+                      trailing: d.isCurrent
+                          ? const StatusPill(label: 'This Device', ok: true)
+                          : null,
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ),
+        const SizedBox(height: 12),
+        Card(
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
                   'Synced Tables (AES-256-GCM)',
                   style: Theme.of(context).textTheme.titleMedium,
                 ),
@@ -273,8 +397,10 @@ class DevicesSyncPage extends StatelessWidget {
 class SettingsDeveloperPage extends StatefulWidget {
   const SettingsDeveloperPage({
     super.key,
+    required this.appPrefs,
     required this.permissions,
     required this.devConfig,
+    required this.onSaveAppPrefs,
     required this.onRequestPerms,
     required this.onOpenSystemSettings,
     required this.onSaveDevConfig,
@@ -283,8 +409,15 @@ class SettingsDeveloperPage extends StatefulWidget {
     required this.onTestGoogleSignIn,
   });
 
+  final AppPrefs appPrefs;
   final PermissionHealth permissions;
   final DeveloperConfigData devConfig;
+  final void Function({
+    String? userName,
+    String? themeMode,
+    bool? privateMode,
+    String? currencySymbol,
+  }) onSaveAppPrefs;
   final VoidCallback onRequestPerms;
   final void Function(String target) onOpenSystemSettings;
   final Future<void> Function(String url, String anonKey, String googleId)
@@ -298,6 +431,7 @@ class SettingsDeveloperPage extends StatefulWidget {
 }
 
 class _SettingsDeveloperPageState extends State<SettingsDeveloperPage> {
+  late final TextEditingController _nameCtrl;
   late final TextEditingController _urlCtrl;
   late final TextEditingController _anonCtrl;
   late final TextEditingController _googleCtrl;
@@ -309,6 +443,7 @@ class _SettingsDeveloperPageState extends State<SettingsDeveloperPage> {
   @override
   void initState() {
     super.initState();
+    _nameCtrl = TextEditingController(text: widget.appPrefs.userName);
     _urlCtrl = TextEditingController(text: widget.devConfig.supabaseUrl);
     _anonCtrl = TextEditingController(text: widget.devConfig.supabaseAnonKey);
     _googleCtrl =
@@ -336,6 +471,7 @@ class _SettingsDeveloperPageState extends State<SettingsDeveloperPage> {
 
   @override
   void dispose() {
+    _nameCtrl.dispose();
     _urlCtrl.dispose();
     _anonCtrl.dispose();
     _googleCtrl.dispose();
@@ -371,9 +507,12 @@ class _SettingsDeveloperPageState extends State<SettingsDeveloperPage> {
   @override
   Widget build(BuildContext context) {
     final p = widget.permissions;
+    final prefs = widget.appPrefs;
+
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
+        // General & Appearance
         Card(
           child: Padding(
             padding: const EdgeInsets.all(16),
@@ -381,8 +520,98 @@ class _SettingsDeveloperPageState extends State<SettingsDeveloperPage> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  'Permissions Health',
+                  'General & Appearance',
                   style: Theme.of(context).textTheme.titleMedium,
+                ),
+                const SizedBox(height: 12),
+                Row(
+                  children: [
+                    Expanded(
+                      child: TextField(
+                        controller: _nameCtrl,
+                        decoration:
+                            const InputDecoration(labelText: 'Display name'),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    FilledButton(
+                      onPressed: () {
+                        widget.onSaveAppPrefs(userName: _nameCtrl.text.trim());
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          const SnackBar(content: Text('Updated name.')),
+                        );
+                      },
+                      child: const Text('Save'),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                Wrap(
+                  spacing: 8,
+                  children: [
+                    for (final m in [
+                      ('dark', 'Dark'),
+                      ('light', 'Light'),
+                      ('system', 'Auto'),
+                    ])
+                      ChoiceChip(
+                        label: Text(m.$2),
+                        selected: prefs.themeMode == m.$1,
+                        onSelected: (_) =>
+                            widget.onSaveAppPrefs(themeMode: m.$1),
+                      ),
+                  ],
+                ),
+                const SizedBox(height: 10),
+                Wrap(
+                  spacing: 8,
+                  children: [
+                    for (final cur in ['₹', r'$', '€'])
+                      ChoiceChip(
+                        label: Text('Currency: $cur'),
+                        selected: prefs.currencySymbol == cur,
+                        onSelected: (_) =>
+                            widget.onSaveAppPrefs(currencySymbol: cur),
+                      ),
+                  ],
+                ),
+                const SizedBox(height: 6),
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text('Private Mode (Local Only)'),
+                  subtitle: const Text(
+                    'Excludes agent commands & dictations from History.',
+                  ),
+                  value: prefs.privateMode,
+                  onChanged: (v) => widget.onSaveAppPrefs(privateMode: v),
+                ),
+              ],
+            ),
+          ),
+        ),
+        const SizedBox(height: 12),
+
+        // Permissions Health
+        Card(
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        'Permissions Health',
+                        style: Theme.of(context).textTheme.titleMedium,
+                      ),
+                    ),
+                    StatusPill(
+                      label: '${p.grantedCount} / 5 Ready',
+                      ok: p.grantedCount == 5,
+                      warn: p.grantedCount < 5,
+                    ),
+                  ],
                 ),
                 const SizedBox(height: 10),
                 Wrap(
@@ -444,6 +673,8 @@ class _SettingsDeveloperPageState extends State<SettingsDeveloperPage> {
           ),
         ),
         const SizedBox(height: 12),
+
+        // Encrypted Developer Config
         Card(
           child: Padding(
             padding: const EdgeInsets.all(16),
@@ -521,7 +752,8 @@ class _SettingsDeveloperPageState extends State<SettingsDeveloperPage> {
                                 if (url.isNotEmpty &&
                                     !url.startsWith('https://')) {
                                   throw ArgumentError(
-                                      'Supabase URL must start with https://');
+                                    'Supabase URL must start with https://',
+                                  );
                                 }
                                 await widget.onSaveDevConfig(
                                   url,
@@ -604,6 +836,14 @@ class _SettingsDeveloperPageState extends State<SettingsDeveloperPage> {
             ),
           ),
         ),
+        const SizedBox(height: 12),
+        const Card(
+          child: ListTile(
+            leading: Icon(Icons.info_outline, color: CoralTokens.coralRed),
+            title: Text('MONDAY Phone (Flutter Add-to-App)'),
+            subtitle: Text('Version 0.2.0 · Local-first E2E + Native Services'),
+          ),
+        ),
       ],
     );
   }
@@ -634,10 +874,17 @@ class DiagnosticsPage extends StatefulWidget {
 class _DiagnosticsPageState extends State<DiagnosticsPage> {
   String _healthResult = '';
   bool _checking = false;
+  String _tagFilter = 'ALL';
+
+  static const _tags = ['ALL', 'SYNC', 'CONFIG', 'AUTH', 'BRIDGE', 'CRASH'];
 
   @override
   Widget build(BuildContext context) {
     final d = widget.diagnostics;
+    final filteredLogs = _tagFilter == 'ALL'
+        ? d.recentLogs
+        : d.recentLogs.where((l) => l.contains('[$_tagFilter]')).toList();
+
     return RefreshIndicator(
       onRefresh: widget.onRefresh,
       child: ListView(
@@ -785,7 +1032,7 @@ class _DiagnosticsPageState extends State<DiagnosticsPage> {
                     children: [
                       Expanded(
                         child: Text(
-                          'Recent Redacted Events (${d.recentLogs.length})',
+                          'Recent Redacted Events (${filteredLogs.length})',
                           style: Theme.of(context).textTheme.titleMedium,
                         ),
                       ),
@@ -796,16 +1043,34 @@ class _DiagnosticsPageState extends State<DiagnosticsPage> {
                     ],
                   ),
                   const SizedBox(height: 10),
-                  if (d.recentLogs.isEmpty)
+                  Wrap(
+                    spacing: 6,
+                    runSpacing: 6,
+                    children: _tags
+                        .map(
+                          (tag) => ChoiceChip(
+                            label: Text(
+                              tag,
+                              style: const TextStyle(fontSize: 11),
+                            ),
+                            selected: _tagFilter == tag,
+                            onSelected: (_) =>
+                                setState(() => _tagFilter = tag),
+                          ),
+                        )
+                        .toList(),
+                  ),
+                  const SizedBox(height: 10),
+                  if (filteredLogs.isEmpty)
                     Text(
-                      'No events recorded yet.',
+                      'No events matching $_tagFilter.',
                       style: Theme.of(context).textTheme.bodySmall?.copyWith(
                             color:
                                 Theme.of(context).colorScheme.onSurfaceVariant,
                           ),
                     )
                   else
-                    ...d.recentLogs.take(40).map(
+                    ...filteredLogs.take(50).map(
                           (line) => Padding(
                             padding: const EdgeInsets.only(bottom: 6),
                             child: Text(
