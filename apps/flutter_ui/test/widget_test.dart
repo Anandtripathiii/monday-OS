@@ -210,6 +210,11 @@ void main() {
     // Open More -> Devices & Sync
     await tester.tap(find.text('More'));
     await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(
+      find.text('Devices & Sync'),
+      200,
+      scrollable: find.byType(Scrollable).last,
+    );
     await tester.tap(find.text('Devices & Sync'));
     await tester.pumpAndSettle();
 
@@ -217,6 +222,7 @@ void main() {
     expect(find.text('HTTP 401: sign in required'), findsOneWidget);
 
     // Jump to Settings > Developer
+    await tester.ensureVisible(find.text('Configure Supabase'));
     await tester.tap(find.text('Configure Supabase'));
     await tester.pumpAndSettle();
     expect(find.text('Developer Config (Keystore Encrypted)'), findsOneWidget);
@@ -237,6 +243,11 @@ void main() {
     // Navigate to Diagnostics
     await tester.tap(find.text('More'));
     await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(
+      find.text('Diagnostics'),
+      200,
+      scrollable: find.byType(Scrollable).last,
+    );
     await tester.tap(find.text('Diagnostics'));
     await tester.pumpAndSettle();
     expect(find.text('System & Sync Summary'), findsOneWidget);
