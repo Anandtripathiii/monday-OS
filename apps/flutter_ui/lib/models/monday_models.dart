@@ -1,4 +1,4 @@
-/// Strongly typed models shared between Flutter UI and Kotlin native bridge.
+// Strongly typed models shared between Flutter UI and Kotlin native bridge.
 
 enum MondayPage {
   dashboard('Dashboard'),
