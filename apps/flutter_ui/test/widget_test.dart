@@ -222,11 +222,22 @@ void main() {
     expect(find.text('HTTP 401: sign in required'), findsOneWidget);
 
     // Jump to Settings > Developer
-    await tester.ensureVisible(find.text('Configure Supabase'));
+    await tester.scrollUntilVisible(
+      find.text('Configure Supabase'),
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Configure Supabase'));
     await tester.pumpAndSettle();
     expect(find.text('Developer Config (Keystore Encrypted)'), findsOneWidget);
 
+    await tester.scrollUntilVisible(
+      find.widgetWithText(TextField, 'Supabase URL'),
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.pumpAndSettle();
     await tester.enterText(
       find.widgetWithText(TextField, 'Supabase URL'),
       'https://demo.supabase.co',
@@ -235,7 +246,12 @@ void main() {
       find.widgetWithText(TextField, 'Supabase Anon Key'),
       'anon-key-1234',
     );
-    await tester.ensureVisible(find.text('Test Supabase'));
+    await tester.scrollUntilVisible(
+      find.text('Test Supabase'),
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Test Supabase'));
     await tester.pumpAndSettle();
     expect(find.textContaining('Supabase connected (HTTP 200)'), findsOneWidget);
