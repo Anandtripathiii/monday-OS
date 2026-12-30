@@ -1,6 +1,5 @@
 import 'package:material_ui/material_ui.dart';
 
-import '../../models/monday_models.dart';
 import '../../theme/coral_tokens.dart';
 import '../../widgets/coral_components.dart';
 import '../../widgets/monday_orb.dart';
