@@ -60,6 +60,7 @@ dependencies {
     implementation(libs.androidx.navigation.compose)
     implementation(libs.coroutines.android)
 
+    implementation(project(":flutter"))
     implementation(project(":core-ui"))
     implementation(project(":core-data"))
     implementation(project(":core-voice"))
