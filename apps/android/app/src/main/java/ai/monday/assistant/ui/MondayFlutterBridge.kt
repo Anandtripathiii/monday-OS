@@ -163,15 +163,44 @@ class MondayFlutterBridge(
                         "title" to it.title,
                         "subtitle" to it.subtitle,
                         "appName" to it.appName,
+                        "flaggedWrong" to it.flaggedWrong,
                         "clientUpdatedAt" to it.clientUpdatedAt,
                     )
                 }
+                val reminders = db.reminderDao().observeAll().first().map {
+                    mapOf(
+                        "id" to it.id,
+                        "title" to it.title,
+                        "triggerAtMillis" to it.triggerAtMillis,
+                        "completed" to it.completed,
+                    )
+                }
+                val devices = db.deviceDao().observeAll().first().map {
+                    mapOf(
+                        "id" to it.id,
+                        "name" to it.name,
+                        "platform" to it.platform,
+                        "lastSeenAt" to it.lastSeenAt,
+                        "isCurrent" to it.isCurrent,
+                    )
+                }
+                val appPrefs = mapOf(
+                    "userName" to (prefs.getString("user_name", "Friend") ?: "Friend"),
+                    "themeMode" to (prefs.getString("theme_mode", "dark") ?: "dark"),
+                    "privateMode" to prefs.getBoolean("private_mode", false),
+                    "currencySymbol" to (prefs.getString("currency_symbol", "₹") ?: "₹"),
+                    "dictationLevel" to (prefs.getString("dictation_level", "light") ?: "light"),
+                    "dictationLang" to (prefs.getString("dictation_lang", "hinglish") ?: "hinglish"),
+                )
                 mapOf(
                     "notes" to notes,
                     "tasks" to tasks,
                     "events" to events,
                     "expenses" to expenses,
                     "history" to history,
+                    "reminders" to reminders,
+                    "devices" to devices,
+                    "appPrefs" to appPrefs,
                     "permissions" to permissionsMap(),
                     "sync" to syncStatusMap(),
                     "devConfig" to devConfigMap(cfg),
