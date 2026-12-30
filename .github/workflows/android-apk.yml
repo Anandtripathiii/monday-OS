@@ -5,6 +5,7 @@ on:
     branches: [main]
     paths:
       - "apps/android/**"
+      - "apps/flutter_ui/**"
       - ".github/workflows/android-apk.yml"
   workflow_dispatch:
 
@@ -24,6 +25,19 @@ jobs:
         with:
           distribution: temurin
           java-version: "17"
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Fetch, analyze, and test Flutter UI module
+        working-directory: apps/flutter_ui
+        run: |
+          flutter pub get
+          flutter analyze
+          flutter test
 
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
