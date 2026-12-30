@@ -12,13 +12,17 @@ class _FakeBridge implements MondayBridge {
   bool logsCleared = false;
   bool outboxCleared = false;
   DeveloperConfigData config = const DeveloperConfigData();
+  AppPrefs prefs = const AppPrefs(userName: 'Anand');
   SyncStatusData sync = const SyncStatusData(
     outboxCount: 2,
     failedCount: 1,
     lastError: 'HTTP 401: sign in required',
     userId: 'local',
   );
-  List<String> logs = ['2026-12-30 12:00:00 [SYNC] Outbox retry scheduled'];
+  List<String> logs = [
+    '2026-12-30 12:00:00 [SYNC] Outbox retry scheduled',
+    '2026-12-30 12:01:00 [CONFIG] Loaded encrypted config',
+  ];
 
   @override
   Future<AppSnapshot> getSnapshot() async => AppSnapshot(
@@ -33,6 +37,26 @@ class _FakeBridge implements MondayBridge {
         tasks: const [
           TaskItem(id: 't1', title: 'Ship Flutter UI', status: 'todo'),
         ],
+        history: const [
+          HistoryItem(
+            id: 'h1',
+            mode: 'agent',
+            title: 'Check battery',
+            subtitle: 'Battery is at 82%.',
+          ),
+        ],
+        reminders: const [
+          ReminderItem(id: 'r1', title: 'Push Flutter commits'),
+        ],
+        devices: const [
+          DeviceItem(
+            id: 'phone',
+            name: 'Pixel Test',
+            platform: 'android',
+            isCurrent: true,
+          ),
+        ],
+        appPrefs: prefs,
         sync: sync,
         devConfig: config,
         hasPendingCrash: hasPendingCrash,
@@ -106,6 +130,60 @@ class _FakeBridge implements MondayBridge {
         outboxCount: 2,
         error: 'HTTP 401: sign in required',
       );
+
+  @override
+  Future<String> exportPairingQr() async =>
+      '{"app":"MONDAY","v":1,"user_id":"local","device_id":"phone","key":"abc"}';
+
+  @override
+  Future<String> importPairingQr(String qrJson) async =>
+      'Imported 256-bit E2E data key securely into Android Keystore.';
+
+  @override
+  Future<void> saveAppPrefs({
+    String? userName,
+    String? themeMode,
+    bool? privateMode,
+    String? currencySymbol,
+    String? dictationLevel,
+    String? dictationLang,
+  }) async {
+    prefs = prefs.copyWith(
+      userName: userName,
+      themeMode: themeMode,
+      privateMode: privateMode,
+      currencySymbol: currencySymbol,
+      dictationLevel: dictationLevel,
+      dictationLang: dictationLang,
+    );
+  }
+
+  @override
+  Future<void> saveHistory({
+    required String mode,
+    required String title,
+    String subtitle = '',
+    String rawText = '',
+    String cleanedText = '',
+    String finalText = '',
+    String appName = 'MONDAY Phone',
+  }) async {}
+
+  @override
+  Future<void> updateHistory({
+    required String id,
+    bool? deleted,
+    bool? flaggedWrong,
+  }) async {}
+
+  @override
+  Future<void> saveReminder({
+    required String title,
+    int triggerAtMillis = 0,
+    bool completed = false,
+    String? id,
+    bool deleted = false,
+  }) async {}
 
   @override
   Future<String> confirmAgentCommand(String command) async => 'Confirmed.';
@@ -198,14 +276,20 @@ void main() {
     expect(c4.formatted, 'user_auth_token');
   });
 
-  testWidgets('Sync, Developer config, and Diagnostics screens work end-to-end',
+  testWidgets('Full app navigation: Dashboard, Apps, Sync, Settings, Diagnostics',
       (tester) async {
     final bridge = _FakeBridge();
     await tester.pumpWidget(MondayFlutterApp(bridge: bridge));
     await tester.pumpAndSettle();
 
-    expect(find.text('Agent'), findsWidgets);
-    expect(find.text('Sync (2)'), findsOneWidget);
+    // Starts on Dashboard with greeting & live sync pill
+    expect(find.textContaining('Anand'), findsOneWidget);
+    expect(find.text('Sync (2)'), findsWidgets);
+
+    // Open Apps catalog (21 connectors)
+    await tester.tap(find.text('Apps'));
+    await tester.pumpAndSettle();
+    expect(find.text('Google Calendar'), findsOneWidget);
 
     // Open More -> Devices & Sync
     await tester.tap(find.text('More'));
@@ -217,7 +301,6 @@ void main() {
     );
     await tester.tap(find.text('Devices & Sync'));
     await tester.pumpAndSettle();
-
     expect(find.text('E2E Sync Queue'), findsOneWidget);
     expect(find.text('HTTP 401: sign in required'), findsOneWidget);
 
@@ -230,11 +313,11 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Configure Supabase'));
     await tester.pumpAndSettle();
-    expect(find.text('Developer Config (Keystore Encrypted)'), findsOneWidget);
+    expect(find.text('General & Appearance'), findsOneWidget);
 
     await tester.scrollUntilVisible(
       find.widgetWithText(TextField, 'Supabase URL'),
-      200,
+      250,
       scrollable: find.byType(Scrollable).first,
     );
     await tester.pumpAndSettle();
@@ -256,7 +339,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.textContaining('Supabase connected (HTTP 200)'), findsOneWidget);
 
-    // Navigate to Diagnostics
+    // Navigate to Diagnostics and test tag filter
     await tester.tap(find.text('More'));
     await tester.pumpAndSettle();
     await tester.scrollUntilVisible(
