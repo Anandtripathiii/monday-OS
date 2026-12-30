@@ -73,6 +73,27 @@ class TaskItem {
       );
 }
 
+class ReminderItem {
+  const ReminderItem({
+    required this.id,
+    required this.title,
+    this.triggerAtMillis = 0,
+    this.completed = false,
+  });
+
+  final String id;
+  final String title;
+  final int triggerAtMillis;
+  final bool completed;
+
+  factory ReminderItem.fromMap(Map<Object?, Object?> m) => ReminderItem(
+        id: '${m['id'] ?? ''}',
+        title: '${m['title'] ?? 'Reminder'}',
+        triggerAtMillis: _toInt(m['triggerAtMillis']),
+        completed: m['completed'] == true,
+      );
+}
+
 class CalendarEventItem {
   const CalendarEventItem({
     required this.id,
@@ -88,7 +109,8 @@ class CalendarEventItem {
   final String endAtIso;
   final String source;
 
-  factory CalendarEventItem.fromMap(Map<Object?, Object?> m) => CalendarEventItem(
+  factory CalendarEventItem.fromMap(Map<Object?, Object?> m) =>
+      CalendarEventItem(
         id: '${m['id'] ?? ''}',
         title: '${m['title'] ?? 'Event'}',
         startAtIso: '${m['startAtIso'] ?? 'Today'}',
@@ -128,6 +150,7 @@ class HistoryItem {
     required this.title,
     this.subtitle = '',
     this.appName = 'MONDAY Phone',
+    this.flaggedWrong = false,
     this.updatedAt = 0,
   });
 
@@ -136,6 +159,7 @@ class HistoryItem {
   final String title;
   final String subtitle;
   final String appName;
+  final bool flaggedWrong;
   final int updatedAt;
 
   factory HistoryItem.fromMap(Map<Object?, Object?> m) => HistoryItem(
@@ -144,8 +168,99 @@ class HistoryItem {
         title: '${m['title'] ?? ''}',
         subtitle: '${m['subtitle'] ?? ''}',
         appName: '${m['appName'] ?? 'MONDAY Phone'}',
+        flaggedWrong: m['flaggedWrong'] == true,
         updatedAt: _toInt(m['clientUpdatedAt'] ?? m['updatedAt']),
       );
+}
+
+class DeviceItem {
+  const DeviceItem({
+    required this.id,
+    required this.name,
+    required this.platform,
+    this.lastSeenAt = 0,
+    this.isCurrent = false,
+  });
+
+  final String id;
+  final String name;
+  final String platform;
+  final int lastSeenAt;
+  final bool isCurrent;
+
+  factory DeviceItem.fromMap(Map<Object?, Object?> m) => DeviceItem(
+        id: '${m['id'] ?? ''}',
+        name: '${m['name'] ?? 'Device'}',
+        platform: '${m['platform'] ?? 'android'}',
+        lastSeenAt: _toInt(m['lastSeenAt']),
+        isCurrent: m['isCurrent'] == true,
+      );
+}
+
+class AppPrefs {
+  const AppPrefs({
+    this.userName = 'Friend',
+    this.themeMode = 'dark',
+    this.privateMode = false,
+    this.currencySymbol = '₹',
+    this.dictationLevel = 'light',
+    this.dictationLang = 'hinglish',
+  });
+
+  final String userName;
+  final String themeMode; // 'dark' | 'light' | 'system'
+  final bool privateMode;
+  final String currencySymbol;
+  final String dictationLevel;
+  final String dictationLang;
+
+  AppPrefs copyWith({
+    String? userName,
+    String? themeMode,
+    bool? privateMode,
+    String? currencySymbol,
+    String? dictationLevel,
+    String? dictationLang,
+  }) =>
+      AppPrefs(
+        userName: userName ?? this.userName,
+        themeMode: themeMode ?? this.themeMode,
+        privateMode: privateMode ?? this.privateMode,
+        currencySymbol: currencySymbol ?? this.currencySymbol,
+        dictationLevel: dictationLevel ?? this.dictationLevel,
+        dictationLang: dictationLang ?? this.dictationLang,
+      );
+
+  factory AppPrefs.fromMap(Map<Object?, Object?> m) => AppPrefs(
+        userName: '${m['userName'] ?? 'Friend'}',
+        themeMode: '${m['themeMode'] ?? 'dark'}',
+        privateMode: m['privateMode'] == true,
+        currencySymbol: '${m['currencySymbol'] ?? '₹'}',
+        dictationLevel: '${m['dictationLevel'] ?? 'light'}',
+        dictationLang: '${m['dictationLang'] ?? 'hinglish'}',
+      );
+}
+
+class ConnectorInfo {
+  const ConnectorInfo({
+    required this.id,
+    required this.name,
+    required this.category,
+    required this.description,
+    required this.statusLabel,
+    required this.setupSteps,
+    this.isPcOnly = false,
+    this.hasPublicApi = true,
+  });
+
+  final String id;
+  final String name;
+  final String category; // Google | Productivity | Comms | AI & CLI
+  final String description;
+  final String statusLabel;
+  final String setupSteps;
+  final bool isPcOnly;
+  final bool hasPublicApi;
 }
 
 class DeveloperConfigData {
@@ -162,9 +277,11 @@ class DeveloperConfigData {
   final String maskedAnonKey;
 
   bool get isSupabaseConfigured =>
-      supabaseUrl.trim().startsWith('https://') && supabaseAnonKey.trim().isNotEmpty;
+      supabaseUrl.trim().startsWith('https://') &&
+      supabaseAnonKey.trim().isNotEmpty;
 
-  factory DeveloperConfigData.fromMap(Map<Object?, Object?> m) => DeveloperConfigData(
+  factory DeveloperConfigData.fromMap(Map<Object?, Object?> m) =>
+      DeveloperConfigData(
         supabaseUrl: '${m['supabaseUrl'] ?? ''}',
         supabaseAnonKey: '${m['supabaseAnonKey'] ?? ''}',
         googleWebClientId: '${m['googleWebClientId'] ?? ''}',
@@ -186,6 +303,13 @@ class PermissionHealth {
   final bool overlay;
   final bool accessibility;
   final bool keyboard;
+
+  int get grantedCount =>
+      (mic ? 1 : 0) +
+      (notifications ? 1 : 0) +
+      (overlay ? 1 : 0) +
+      (accessibility ? 1 : 0) +
+      (keyboard ? 1 : 0);
 
   factory PermissionHealth.fromMap(Map<Object?, Object?> m) => PermissionHealth(
         mic: m['mic'] == true,
@@ -265,13 +389,20 @@ class DiagnosticsSnapshot {
       ..writeln('App Version: $appVersion (SDK $sdkInt)')
       ..writeln('Device: $deviceModel')
       ..writeln('Cutout: $cutoutType bounds=$cutoutBounds')
-      ..writeln('Permissions: mic=${permissions.mic} notif=${permissions.notifications} overlay=${permissions.overlay} access=${permissions.accessibility} ime=${permissions.keyboard}')
-      ..writeln('Config: supabase=${devConfig.isSupabaseConfigured} googleClient=${devConfig.googleWebClientId.isNotEmpty}')
-      ..writeln('Sync: outbox=${sync.outboxCount} failed=${sync.failedCount} user=${sync.userId} lastError=${sync.lastError}');
+      ..writeln(
+        'Permissions: mic=${permissions.mic} notif=${permissions.notifications} overlay=${permissions.overlay} access=${permissions.accessibility} ime=${permissions.keyboard}',
+      )
+      ..writeln(
+        'Config: supabase=${devConfig.isSupabaseConfigured} googleClient=${devConfig.googleWebClientId.isNotEmpty}',
+      )
+      ..writeln(
+        'Sync: outbox=${sync.outboxCount} failed=${sync.failedCount} user=${sync.userId} lastError=${sync.lastError}',
+      );
     return buf.toString().trim();
   }
 
-  factory DiagnosticsSnapshot.fromMap(Map<Object?, Object?> m) => DiagnosticsSnapshot(
+  factory DiagnosticsSnapshot.fromMap(Map<Object?, Object?> m) =>
+      DiagnosticsSnapshot(
         appVersion: '${m['appVersion'] ?? '0.2.0'}',
         sdkInt: _toInt(m['sdkInt']),
         deviceModel: '${m['deviceModel'] ?? 'Android'}',
@@ -290,7 +421,9 @@ class DiagnosticsSnapshot {
             ? SyncStatusData.fromMap(m['sync'] as Map<Object?, Object?>)
             : const SyncStatusData(),
         devConfig: m['devConfig'] is Map<Object?, Object?>
-            ? DeveloperConfigData.fromMap(m['devConfig'] as Map<Object?, Object?>)
+            ? DeveloperConfigData.fromMap(
+                m['devConfig'] as Map<Object?, Object?>,
+              )
             : const DeveloperConfigData(),
       );
 }
@@ -302,6 +435,9 @@ class AppSnapshot {
     this.events = const [],
     this.expenses = const [],
     this.history = const [],
+    this.reminders = const [],
+    this.devices = const [],
+    this.appPrefs = const AppPrefs(),
     this.permissions = const PermissionHealth(),
     this.sync = const SyncStatusData(),
     this.devConfig = const DeveloperConfigData(),
@@ -314,6 +450,9 @@ class AppSnapshot {
   final List<CalendarEventItem> events;
   final List<ExpenseItem> expenses;
   final List<HistoryItem> history;
+  final List<ReminderItem> reminders;
+  final List<DeviceItem> devices;
+  final AppPrefs appPrefs;
   final PermissionHealth permissions;
   final SyncStatusData sync;
   final DeveloperConfigData devConfig;
@@ -324,10 +463,7 @@ class AppSnapshot {
     List<T> parseList<T>(String key, T Function(Map<Object?, Object?>) ctor) {
       final raw = m[key];
       if (raw is! List) return <T>[];
-      return raw
-          .whereType<Map<Object?, Object?>>()
-          .map(ctor)
-          .toList();
+      return raw.whereType<Map<Object?, Object?>>().map(ctor).toList();
     }
 
     return AppSnapshot(
@@ -336,6 +472,11 @@ class AppSnapshot {
       events: parseList('events', CalendarEventItem.fromMap),
       expenses: parseList('expenses', ExpenseItem.fromMap),
       history: parseList('history', HistoryItem.fromMap),
+      reminders: parseList('reminders', ReminderItem.fromMap),
+      devices: parseList('devices', DeviceItem.fromMap),
+      appPrefs: m['appPrefs'] is Map<Object?, Object?>
+          ? AppPrefs.fromMap(m['appPrefs'] as Map<Object?, Object?>)
+          : const AppPrefs(),
       permissions: m['permissions'] is Map<Object?, Object?>
           ? PermissionHealth.fromMap(m['permissions'] as Map<Object?, Object?>)
           : const PermissionHealth(),
@@ -352,11 +493,7 @@ class AppSnapshot {
 }
 
 class AgentCommandResult {
-  const AgentCommandResult({
-    required this.reply,
-    this.pendingConfirm,
-  });
-
+  const AgentCommandResult({required this.reply, this.pendingConfirm});
   final String reply;
   final String? pendingConfirm;
 }
