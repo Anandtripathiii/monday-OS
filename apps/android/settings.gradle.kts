@@ -6,12 +6,14 @@ pluginManagement {
     }
 }
 dependencyResolutionManagement {
-    repositoriesMode.set(RepositoriesMode.PREFER_PROJECT)
+    repositoriesMode.set(RepositoriesMode.PREFER_SETTINGS)
     val storageUrl = System.getenv("FLUTTER_STORAGE_BASE_URL") ?: "https://storage.googleapis.com"
+    val flutterAarRepo = file("../flutter_ui/build/host/outputs/repo")
     repositories {
         google()
         mavenCentral()
-        maven("$storageUrl/download.flutter.io")
+        maven(url = flutterAarRepo.toURI())
+        maven(url = "$storageUrl/download.flutter.io")
     }
 }
 rootProject.name = "MONDAY-Android"
@@ -26,8 +28,3 @@ include(
     ":service-access",
     ":service-notify"
 )
-
-val flutterInclude = file("../flutter_ui/.android/include_flutter.groovy")
-if (flutterInclude.exists()) {
-    apply(from = flutterInclude)
-}

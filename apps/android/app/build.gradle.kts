@@ -60,7 +60,8 @@ dependencies {
     implementation(libs.androidx.navigation.compose)
     implementation(libs.coroutines.android)
 
-    implementation(project(":flutter"))
+    debugImplementation("ai.monday.assistant.monday_flutter_ui:flutter_debug:1.0")
+    releaseImplementation("ai.monday.assistant.monday_flutter_ui:flutter_release:1.0")
     implementation(project(":core-ui"))
     implementation(project(":core-data"))
     implementation(project(":core-voice"))
