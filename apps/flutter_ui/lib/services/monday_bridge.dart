@@ -20,6 +20,13 @@ abstract class MondayBridge {
     String? id,
     bool deleted = false,
   });
+  Future<void> saveReminder({
+    required String title,
+    int triggerAtMillis = 0,
+    bool completed = false,
+    String? id,
+    bool deleted = false,
+  });
   Future<void> saveEvent({
     required String title,
     required String startAtIso,
@@ -36,6 +43,30 @@ abstract class MondayBridge {
     String? id,
     bool deleted = false,
   });
+  Future<void> saveHistory({
+    required String mode,
+    required String title,
+    String subtitle = '',
+    String rawText = '',
+    String cleanedText = '',
+    String finalText = '',
+    String appName = 'MONDAY Phone',
+  });
+  Future<void> updateHistory({
+    required String id,
+    bool? deleted,
+    bool? flaggedWrong,
+  });
+  Future<void> saveAppPrefs({
+    String? userName,
+    String? themeMode,
+    bool? privateMode,
+    String? currencySymbol,
+    String? dictationLevel,
+    String? dictationLang,
+  });
+  Future<String> exportPairingQr();
+  Future<String> importPairingQr(String qrJson);
   Future<AgentCommandResult> sendAgentCommand(String command);
   Future<String> confirmAgentCommand(String command);
   Future<SyncRunResult> syncNow({bool forceRetry = false});
@@ -75,10 +106,8 @@ class MethodChannelMondayBridge implements MondayBridge {
   }
 
   @override
-  Future<AppSnapshot> getSnapshot() async {
-    final map = await _invokeMap('getSnapshot');
-    return AppSnapshot.fromMap(map);
-  }
+  Future<AppSnapshot> getSnapshot() async =>
+      AppSnapshot.fromMap(await _invokeMap('getSnapshot'));
 
   @override
   Future<void> saveNote({
@@ -109,6 +138,22 @@ class MethodChannelMondayBridge implements MondayBridge {
         'status': status,
         'priority': priority,
         'dueAt': dueAt,
+        'deleted': deleted,
+      });
+
+  @override
+  Future<void> saveReminder({
+    required String title,
+    int triggerAtMillis = 0,
+    bool completed = false,
+    String? id,
+    bool deleted = false,
+  }) =>
+      _channel.invokeMethod('saveReminder', {
+        'id': id,
+        'title': title,
+        'triggerAtMillis': triggerAtMillis,
+        'completed': completed,
         'deleted': deleted,
       });
 
@@ -149,6 +194,68 @@ class MethodChannelMondayBridge implements MondayBridge {
       });
 
   @override
+  Future<void> saveHistory({
+    required String mode,
+    required String title,
+    String subtitle = '',
+    String rawText = '',
+    String cleanedText = '',
+    String finalText = '',
+    String appName = 'MONDAY Phone',
+  }) =>
+      _channel.invokeMethod('saveHistory', {
+        'mode': mode,
+        'title': title,
+        'subtitle': subtitle,
+        'rawText': rawText,
+        'cleanedText': cleanedText,
+        'finalText': finalText,
+        'appName': appName,
+      });
+
+  @override
+  Future<void> updateHistory({
+    required String id,
+    bool? deleted,
+    bool? flaggedWrong,
+  }) =>
+      _channel.invokeMethod('updateHistory', {
+        'id': id,
+        'deleted': deleted,
+        'flaggedWrong': flaggedWrong,
+      });
+
+  @override
+  Future<void> saveAppPrefs({
+    String? userName,
+    String? themeMode,
+    bool? privateMode,
+    String? currencySymbol,
+    String? dictationLevel,
+    String? dictationLang,
+  }) =>
+      _channel.invokeMethod('saveAppPrefs', {
+        'userName': userName,
+        'themeMode': themeMode,
+        'privateMode': privateMode,
+        'currencySymbol': currencySymbol,
+        'dictationLevel': dictationLevel,
+        'dictationLang': dictationLang,
+      });
+
+  @override
+  Future<String> exportPairingQr() async =>
+      await _channel.invokeMethod<String>('exportPairingQr') ?? '';
+
+  @override
+  Future<String> importPairingQr(String qrJson) async =>
+      await _channel.invokeMethod<String>(
+        'importPairingQr',
+        {'qrJson': qrJson},
+      ) ??
+      'Imported E2E data key.';
+
+  @override
   Future<AgentCommandResult> sendAgentCommand(String command) async {
     final map = await _invokeMap('sendAgentCommand', {'command': command});
     final confirm = map['pendingConfirm']?.toString();
@@ -159,13 +266,12 @@ class MethodChannelMondayBridge implements MondayBridge {
   }
 
   @override
-  Future<String> confirmAgentCommand(String command) async {
-    final res = await _channel.invokeMethod<String>(
-      'confirmAgentCommand',
-      {'command': command},
-    );
-    return res ?? 'Confirmed.';
-  }
+  Future<String> confirmAgentCommand(String command) async =>
+      await _channel.invokeMethod<String>(
+        'confirmAgentCommand',
+        {'command': command},
+      ) ??
+      'Confirmed.';
 
   @override
   Future<SyncRunResult> syncNow({bool forceRetry = false}) async {
@@ -204,22 +310,20 @@ class MethodChannelMondayBridge implements MondayBridge {
   Future<String> testSupabase({
     required String supabaseUrl,
     required String supabaseAnonKey,
-  }) async {
-    final res = await _channel.invokeMethod<String>('testSupabase', {
-      'supabaseUrl': supabaseUrl,
-      'supabaseAnonKey': supabaseAnonKey,
-    });
-    return res ?? 'Supabase test finished.';
-  }
+  }) async =>
+      await _channel.invokeMethod<String>('testSupabase', {
+        'supabaseUrl': supabaseUrl,
+        'supabaseAnonKey': supabaseAnonKey,
+      }) ??
+      'Supabase test finished.';
 
   @override
-  Future<String> testGoogleSignIn(String googleWebClientId) async {
-    final res = await _channel.invokeMethod<String>(
-      'testGoogleSignIn',
-      {'googleWebClientId': googleWebClientId},
-    );
-    return res ?? 'Google Sign-In test finished.';
-  }
+  Future<String> testGoogleSignIn(String googleWebClientId) async =>
+      await _channel.invokeMethod<String>(
+        'testGoogleSignIn',
+        {'googleWebClientId': googleWebClientId},
+      ) ??
+      'Google Sign-In test finished.';
 
   @override
   Future<void> requestMicAndNotif() =>
@@ -230,16 +334,13 @@ class MethodChannelMondayBridge implements MondayBridge {
       _channel.invokeMethod('openSystemSettings', {'target': target});
 
   @override
-  Future<String> startOverlay() async {
-    final res = await _channel.invokeMethod<String>('startOverlay');
-    return res ?? 'Overlay requested.';
-  }
+  Future<String> startOverlay() async =>
+      await _channel.invokeMethod<String>('startOverlay') ??
+      'Overlay requested.';
 
   @override
-  Future<DiagnosticsSnapshot> getDiagnostics() async {
-    final map = await _invokeMap('getDiagnostics');
-    return DiagnosticsSnapshot.fromMap(map);
-  }
+  Future<DiagnosticsSnapshot> getDiagnostics() async =>
+      DiagnosticsSnapshot.fromMap(await _invokeMap('getDiagnostics'));
 
   @override
   Future<void> shareLogs(String summary) =>
