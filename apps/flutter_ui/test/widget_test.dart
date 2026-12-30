@@ -1,30 +1,259 @@
-// This is a basic Flutter widget test.
-//
-// To perform an interaction with a widget in your test, use the WidgetTester
-// utility in the flutter_test package. For example, you can send tap and scroll
-// gestures. You can also use WidgetTester to find child widgets in the widget
-// tree, read text, and verify that the values of widget properties are correct.
-
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-
 import 'package:monday_flutter_ui/main.dart';
+import 'package:monday_flutter_ui/models/monday_models.dart';
+import 'package:monday_flutter_ui/services/monday_bridge.dart';
+import 'package:monday_flutter_ui/utils/dictation_pipeline.dart';
+
+class _FakeBridge implements MondayBridge {
+  _FakeBridge({this.hasPendingCrash = false});
+
+  bool hasPendingCrash;
+  bool logsCleared = false;
+  bool outboxCleared = false;
+  DeveloperConfigData config = const DeveloperConfigData();
+  SyncStatusData sync = const SyncStatusData(
+    outboxCount: 2,
+    failedCount: 1,
+    lastError: 'HTTP 401: sign in required',
+    userId: 'local',
+  );
+  List<String> logs = ['2026-12-30 12:00:00 [SYNC] Outbox retry scheduled'];
+
+  @override
+  Future<AppSnapshot> getSnapshot() async => AppSnapshot(
+        notes: const [
+          NoteItem(
+            id: 'n1',
+            title: 'Encrypted Note',
+            content: 'Secret body',
+            updatedAt: 1000,
+          ),
+        ],
+        tasks: const [
+          TaskItem(id: 't1', title: 'Ship Flutter UI', status: 'todo'),
+        ],
+        sync: sync,
+        devConfig: config,
+        hasPendingCrash: hasPendingCrash,
+      );
+
+  @override
+  Future<DiagnosticsSnapshot> getDiagnostics() async => DiagnosticsSnapshot(
+        appVersion: '0.2.0',
+        sdkInt: 35,
+        deviceModel: 'Pixel Test',
+        cutoutType: 'Hardware',
+        cutoutBounds: '400,0-520,80',
+        logSizeBytes: 1280,
+        hasPendingCrash: hasPendingCrash,
+        crashReport: hasPendingCrash ? 'NullPointerException in test' : '',
+        recentLogs: logs,
+        sync: sync,
+        devConfig: config,
+      );
+
+  @override
+  Future<void> clearLogs() async {
+    logsCleared = true;
+    logs = [];
+  }
+
+  @override
+  Future<void> clearOutbox() async {
+    outboxCleared = true;
+    sync = const SyncStatusData();
+  }
+
+  @override
+  Future<void> dismissCrash() async => hasPendingCrash = false;
+
+  @override
+  Future<void> saveDeveloperConfig({
+    required String supabaseUrl,
+    required String supabaseAnonKey,
+    required String googleWebClientId,
+  }) async {
+    config = DeveloperConfigData(
+      supabaseUrl: supabaseUrl,
+      supabaseAnonKey: supabaseAnonKey,
+      googleWebClientId: googleWebClientId,
+      maskedAnonKey: supabaseAnonKey.isEmpty ? '' : 'anon••••1234',
+    );
+  }
+
+  @override
+  Future<void> clearDeveloperConfig() async =>
+      config = const DeveloperConfigData();
+
+  @override
+  Future<String> testSupabase({
+    required String supabaseUrl,
+    required String supabaseAnonKey,
+  }) async =>
+      'Supabase connected (HTTP 200) · RLS active on notes (HTTP 401, sign in required).';
+
+  @override
+  Future<String> testGoogleSignIn(String googleWebClientId) async =>
+      'Google Sign-In OK: test@example.com';
+
+  @override
+  Future<SyncRunResult> syncNow({bool forceRetry = false}) async =>
+      const SyncRunResult(
+        pushed: 0,
+        pulled: 0,
+        failed: 1,
+        outboxCount: 2,
+        error: 'HTTP 401: sign in required',
+      );
+
+  @override
+  Future<String> confirmAgentCommand(String command) async => 'Confirmed.';
+
+  @override
+  Future<void> openSystemSettings(String target) async {}
+
+  @override
+  Future<void> requestMicAndNotif() async {}
+
+  @override
+  Future<void> saveEvent({
+    required String title,
+    required String startAtIso,
+    String? endAtIso,
+    String source = 'local',
+    String? id,
+    bool deleted = false,
+  }) async {}
+
+  @override
+  Future<void> saveExpense({
+    required String title,
+    required double amount,
+    String category = 'General',
+    String spentAtIso = 'Today',
+    String? id,
+    bool deleted = false,
+  }) async {}
+
+  @override
+  Future<void> saveNote({
+    required String title,
+    required String content,
+    String? id,
+    bool deleted = false,
+  }) async {}
+
+  @override
+  Future<void> saveTask({
+    required String title,
+    String status = 'todo',
+    String priority = 'medium',
+    String dueAt = '',
+    String? id,
+    bool deleted = false,
+  }) async {}
+
+  @override
+  Future<AgentCommandResult> sendAgentCommand(String command) async =>
+      AgentCommandResult(reply: 'Got it: "$command".');
+
+  @override
+  Future<void> shareLogs(String summary) async {}
+
+  @override
+  Future<String> startOverlay() async => 'Overlay active.';
+}
 
 void main() {
-  testWidgets('Counter increments smoke test', (WidgetTester tester) async {
-    // Build our app and trigger a frame.
-    await tester.pumpWidget(const MyApp());
+  test('DictationPipeline matches shared core_cases.json', () {
+    final c1 = DictationPipeline.process(
+      'umm Tuesday, sorry, Friday send my link pls',
+      level: 'light',
+      appCategory: 'chat',
+    );
+    expect(c1.cleaned, 'Friday send my link pls');
+    expect(c1.formatted, 'Friday send my link pls.');
 
-    // Verify that our counter starts at 0.
-    expect(find.text('0'), findsOneWidget);
-    expect(find.text('1'), findsNothing);
+    final c2 = DictationPipeline.process(
+      'yaar kal nahi, parso 3 baje meeting rakhna',
+      level: 'light',
+      appCategory: 'chat',
+    );
+    expect(c2.cleaned, 'parso 3 baje meeting rakhna');
+    expect(c2.formatted, 'Parso 3 baje meeting rakhna.');
 
-    // Tap the '+' icon and trigger a frame.
-    await tester.tap(find.byIcon(Icons.add));
-    await tester.pump();
+    final c3 = DictationPipeline.process(
+      'buy milk new line call mom new line pay rent',
+      level: 'light',
+      appCategory: 'notes',
+    );
+    expect(c3.formatted, 'Buy milk\nCall mom\nPay rent.');
 
-    // Verify that our counter has incremented.
-    expect(find.text('0'), findsNothing);
-    expect(find.text('1'), findsOneWidget);
+    final c4 = DictationPipeline.process(
+      'snake case user auth token',
+      level: 'light',
+      appCategory: 'code',
+    );
+    expect(c4.formatted, 'user_auth_token');
+  });
+
+  testWidgets('Sync, Developer config, and Diagnostics screens work end-to-end',
+      (tester) async {
+    final bridge = _FakeBridge();
+    await tester.pumpWidget(MondayFlutterApp(bridge: bridge));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Agent'), findsWidgets);
+    expect(find.text('Sync (2)'), findsOneWidget);
+
+    // Open More -> Devices & Sync
+    await tester.tap(find.text('More'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Devices & Sync'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('E2E Sync Queue'), findsOneWidget);
+    expect(find.text('HTTP 401: sign in required'), findsOneWidget);
+
+    // Jump to Settings > Developer
+    await tester.tap(find.text('Configure Supabase'));
+    await tester.pumpAndSettle();
+    expect(find.text('Developer Config (Keystore Encrypted)'), findsOneWidget);
+
+    await tester.enterText(
+      find.widgetWithText(TextField, 'Supabase URL'),
+      'https://demo.supabase.co',
+    );
+    await tester.enterText(
+      find.widgetWithText(TextField, 'Supabase Anon Key'),
+      'anon-key-1234',
+    );
+    await tester.ensureVisible(find.text('Test Supabase'));
+    await tester.tap(find.text('Test Supabase'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Supabase connected (HTTP 200)'), findsOneWidget);
+
+    // Navigate to Diagnostics
+    await tester.tap(find.text('More'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Diagnostics'));
+    await tester.pumpAndSettle();
+    expect(find.text('System & Sync Summary'), findsOneWidget);
+    expect(find.textContaining('Pixel Test'), findsOneWidget);
+  });
+
+  testWidgets('Crash recovery gate renders and dismisses cleanly',
+      (tester) async {
+    final bridge = _FakeBridge(hasPendingCrash: true);
+    await tester.pumpWidget(MondayFlutterApp(bridge: bridge));
+    await tester.pumpAndSettle();
+
+    expect(find.text('MONDAY recovered from an unexpected error'), findsOneWidget);
+    await tester.tap(find.text('Continue'));
+    await tester.pumpAndSettle();
+
+    expect(bridge.hasPendingCrash, isFalse);
+    expect(find.text('MONDAY recovered from an unexpected error'), findsNothing);
   });
 }
