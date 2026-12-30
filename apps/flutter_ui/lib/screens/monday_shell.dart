@@ -3,23 +3,43 @@ import 'package:material_ui/material_ui.dart';
 import '../models/monday_models.dart';
 import '../services/monday_bridge.dart';
 import '../theme/coral_tokens.dart';
-import 'pages/core_pages.dart';
+import '../widgets/monday_orb.dart';
+import 'pages/agent_page.dart';
+import 'pages/apps_notifications_pages.dart';
+import 'pages/calendar_expenses_pages.dart';
+import 'pages/dashboard_page.dart';
+import 'pages/dictation_page.dart';
+import 'pages/history_insights_pages.dart';
 import 'pages/sync_developer_diagnostics.dart';
+import 'pages/tasks_notes_pages.dart';
 
 class MondayShell extends StatefulWidget {
-  const MondayShell({super.key, required this.bridge});
+  const MondayShell({
+    super.key,
+    required this.bridge,
+    required this.onThemeModeChanged,
+  });
+
   final MondayBridge bridge;
+  final void Function(ThemeMode mode) onThemeModeChanged;
 
   @override
   State<MondayShell> createState() => _MondayShellState();
 }
 
 class _MondayShellState extends State<MondayShell> with WidgetsBindingObserver {
-  MondayPage _currentPage = MondayPage.agent;
+  MondayPage _currentPage = MondayPage.dashboard;
   AppSnapshot _snapshot = const AppSnapshot();
   DiagnosticsSnapshot _diagnostics = const DiagnosticsSnapshot();
-  String _lastReply =
-      'Ready. Ask MONDAY or add tasks, notes, calendar events, and expenses.';
+  final List<AgentChatMessage> _messages = [
+    AgentChatMessage(
+      isUser: false,
+      text:
+          'Ready. Ask MONDAY to check battery, toggle flashlight, open apps, or control your paired PC.',
+      timestampMs: 0,
+    ),
+  ];
+  OrbVisualState _orbState = OrbVisualState.standby;
   String? _pendingConfirm;
   bool _isSyncing = false;
   bool _loaded = false;
@@ -45,11 +65,18 @@ class _MondayShellState extends State<MondayShell> with WidgetsBindingObserver {
     }
   }
 
+  ThemeMode _parseThemeMode(String raw) => switch (raw) {
+        'light' => ThemeMode.light,
+        'system' => ThemeMode.system,
+        _ => ThemeMode.dark,
+      };
+
   Future<void> _refreshAll() async {
     try {
       final snap = await widget.bridge.getSnapshot();
       final diag = await widget.bridge.getDiagnostics();
       if (!mounted) return;
+      widget.onThemeModeChanged(_parseThemeMode(snap.appPrefs.themeMode));
       setState(() {
         _snapshot = snap;
         _diagnostics = diag;
@@ -62,7 +89,14 @@ class _MondayShellState extends State<MondayShell> with WidgetsBindingObserver {
       if (!mounted) return;
       setState(() {
         _loaded = true;
-        _lastReply = 'Bridge unavailable: $e';
+        _orbState = OrbVisualState.error;
+        _messages.add(
+          AgentChatMessage(
+            isUser: false,
+            text: 'Bridge unavailable: $e',
+            timestampMs: DateTime.now().millisecondsSinceEpoch,
+          ),
+        );
       });
     }
   }
@@ -91,6 +125,52 @@ class _MondayShellState extends State<MondayShell> with WidgetsBindingObserver {
       );
     } finally {
       if (mounted) setState(() => _isSyncing = false);
+    }
+  }
+
+  Future<void> _sendCommand(String cmd) async {
+    final clean = cmd.trim();
+    if (clean.isEmpty) return;
+    setState(() {
+      _currentPage = MondayPage.agent;
+      _orbState = OrbVisualState.thinking;
+      _messages.add(
+        AgentChatMessage(
+          isUser: true,
+          text: clean,
+          timestampMs: DateTime.now().millisecondsSinceEpoch,
+        ),
+      );
+    });
+    try {
+      final res = await widget.bridge.sendAgentCommand(clean);
+      if (!mounted) return;
+      setState(() {
+        _pendingConfirm = res.pendingConfirm != null ? clean : null;
+        _orbState = res.pendingConfirm != null
+            ? OrbVisualState.listening
+            : OrbVisualState.standby;
+        _messages.add(
+          AgentChatMessage(
+            isUser: false,
+            text: res.reply,
+            timestampMs: DateTime.now().millisecondsSinceEpoch,
+          ),
+        );
+      });
+      _refreshAll();
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _orbState = OrbVisualState.error;
+        _messages.add(
+          AgentChatMessage(
+            isUser: false,
+            text: 'Error: $e',
+            timestampMs: DateTime.now().millisecondsSinceEpoch,
+          ),
+        );
+      });
     }
   }
 
@@ -289,21 +369,18 @@ class _MondayShellState extends State<MondayShell> with WidgetsBindingObserver {
         return DashboardPage(
           snapshot: _snapshot,
           onNavigate: (page) => setState(() => _currentPage = page),
+          onSyncNow: () => _syncNow(),
+          onQuickCommand: _sendCommand,
         );
       case MondayPage.agent:
         return AgentPage(
           initialCommand: _snapshot.initialCommand,
-          lastReply: _lastReply,
+          messages: _messages,
+          orbState: _orbState,
           pendingConfirm: _pendingConfirm,
-          onSend: (cmd) async {
-            final res = await widget.bridge.sendAgentCommand(cmd);
-            if (!mounted) return;
-            setState(() {
-              _lastReply = res.reply;
-              _pendingConfirm = res.pendingConfirm != null ? cmd : null;
-            });
-            _refreshAll();
-          },
+          overlayGranted: _snapshot.permissions.overlay,
+          privateMode: _snapshot.appPrefs.privateMode,
+          onSend: _sendCommand,
           onConfirm: () async {
             final cmd = _pendingConfirm;
             if (cmd == null) return;
@@ -311,35 +388,91 @@ class _MondayShellState extends State<MondayShell> with WidgetsBindingObserver {
             if (!mounted) return;
             setState(() {
               _pendingConfirm = null;
-              _lastReply = res;
+              _orbState = OrbVisualState.standby;
+              _messages.add(
+                AgentChatMessage(
+                  isUser: false,
+                  text: res,
+                  timestampMs: DateTime.now().millisecondsSinceEpoch,
+                ),
+              );
             });
             _refreshAll();
           },
           onCancel: () => setState(() {
             _pendingConfirm = null;
-            _lastReply = 'Cancelled.';
+            _orbState = OrbVisualState.standby;
+            _messages.add(
+              AgentChatMessage(
+                isUser: false,
+                text: 'Cancelled.',
+                timestampMs: DateTime.now().millisecondsSinceEpoch,
+              ),
+            );
           }),
           onStartOverlay: () async {
             final msg = await widget.bridge.startOverlay();
             if (!mounted) return;
-            setState(() => _lastReply = msg);
+            ScaffoldMessenger.of(context)
+                .showSnackBar(SnackBar(content: Text(msg)));
           },
+          onOpenOverlaySettings: () =>
+              widget.bridge.openSystemSettings('overlay'),
         );
       case MondayPage.history:
-        return HistoryPage(items: _snapshot.history);
+        return HistoryPage(
+          items: _snapshot.history,
+          onRetryInAgent: _sendCommand,
+          onToggleFlag: (item) async {
+            await widget.bridge.updateHistory(
+              id: item.id,
+              flaggedWrong: !item.flaggedWrong,
+            );
+            _refreshAll();
+          },
+          onDelete: (item) async {
+            await widget.bridge.updateHistory(id: item.id, deleted: true);
+            _refreshAll();
+          },
+        );
       case MondayPage.notes:
         return NotesPage(
           notes: _snapshot.notes,
-          onAdd: (title, content) async {
-            await widget.bridge.saveNote(title: title, content: content);
+          onSave: ({id, required title, required content}) async {
+            await widget.bridge.saveNote(
+              id: id,
+              title: title,
+              content: content,
+            );
+            _refreshAll();
+          },
+          onDelete: (note) async {
+            await widget.bridge.saveNote(
+              id: note.id,
+              title: note.title,
+              content: note.content,
+              deleted: true,
+            );
             _refreshAll();
           },
         );
       case MondayPage.tasks:
         return TasksPage(
           tasks: _snapshot.tasks,
-          onAdd: (title) async {
-            await widget.bridge.saveTask(title: title);
+          onSave: ({
+            id,
+            required title,
+            required status,
+            required priority,
+            required dueAt,
+          }) async {
+            await widget.bridge.saveTask(
+              id: id,
+              title: title,
+              status: status,
+              priority: priority,
+              dueAt: dueAt,
+            );
             _refreshAll();
           },
           onToggle: (task) async {
@@ -365,24 +498,105 @@ class _MondayShellState extends State<MondayShell> with WidgetsBindingObserver {
       case MondayPage.calendar:
         return CalendarPage(
           events: _snapshot.events,
-          onAdd: (title, startAt) async {
-            await widget.bridge.saveEvent(title: title, startAtIso: startAt);
+          reminders: _snapshot.reminders,
+          onSaveEvent: ({id, required title, required startAtIso}) async {
+            await widget.bridge.saveEvent(
+              id: id,
+              title: title,
+              startAtIso: startAtIso,
+            );
+            _refreshAll();
+          },
+          onDeleteEvent: (event) async {
+            await widget.bridge.saveEvent(
+              id: event.id,
+              title: event.title,
+              startAtIso: event.startAtIso,
+              deleted: true,
+            );
+            _refreshAll();
+          },
+          onSaveReminder: ({id, required title}) async {
+            await widget.bridge.saveReminder(id: id, title: title);
+            _refreshAll();
+          },
+          onToggleReminder: (reminder) async {
+            await widget.bridge.saveReminder(
+              id: reminder.id,
+              title: reminder.title,
+              triggerAtMillis: reminder.triggerAtMillis,
+              completed: !reminder.completed,
+            );
+            _refreshAll();
+          },
+          onDeleteReminder: (reminder) async {
+            await widget.bridge.saveReminder(
+              id: reminder.id,
+              title: reminder.title,
+              deleted: true,
+            );
             _refreshAll();
           },
         );
       case MondayPage.expenses:
         return ExpensesPage(
           expenses: _snapshot.expenses,
-          onAdd: (title, amount) async {
-            await widget.bridge.saveExpense(title: title, amount: amount);
+          currencySymbol: _snapshot.appPrefs.currencySymbol,
+          onSave: ({
+            id,
+            required title,
+            required amount,
+            required category,
+            required spentAtIso,
+          }) async {
+            await widget.bridge.saveExpense(
+              id: id,
+              title: title,
+              amount: amount,
+              category: category,
+              spentAtIso: spentAtIso,
+            );
+            _refreshAll();
+          },
+          onDelete: (ex) async {
+            await widget.bridge.saveExpense(
+              id: ex.id,
+              title: ex.title,
+              amount: ex.amount,
+              category: ex.category,
+              spentAtIso: ex.spentAtIso,
+              deleted: true,
+            );
             _refreshAll();
           },
         );
       case MondayPage.dictation:
-        return const DictationPage();
+        return DictationPage(
+          defaultLevel: _snapshot.appPrefs.dictationLevel,
+          defaultLang: _snapshot.appPrefs.dictationLang,
+          onSaveDefaults: (level, lang) async {
+            await widget.bridge.saveAppPrefs(
+              dictationLevel: level,
+              dictationLang: lang,
+            );
+            _refreshAll();
+          },
+          onSaveToHistory: (raw, cleaned, finalText) async {
+            await widget.bridge.saveHistory(
+              mode: 'dictation',
+              title: finalText,
+              subtitle: raw,
+              rawText: raw,
+              cleanedText: cleaned,
+              finalText: finalText,
+            );
+            _refreshAll();
+          },
+        );
       case MondayPage.devices:
         return DevicesSyncPage(
           sync: _snapshot.sync,
+          devices: _snapshot.devices,
           devConfig: _snapshot.devConfig,
           isSyncing: _isSyncing,
           onSyncNow: () => _syncNow(),
@@ -391,6 +605,8 @@ class _MondayShellState extends State<MondayShell> with WidgetsBindingObserver {
             await widget.bridge.clearOutbox();
             _refreshAll();
           },
+          onExportQr: () => widget.bridge.exportPairingQr(),
+          onImportQr: (json) => widget.bridge.importPairingQr(json),
           onOpenDeveloperSettings: () =>
               setState(() => _currentPage = MondayPage.settings),
           onOpenDiagnostics: () {
@@ -400,8 +616,26 @@ class _MondayShellState extends State<MondayShell> with WidgetsBindingObserver {
         );
       case MondayPage.settings:
         return SettingsDeveloperPage(
+          appPrefs: _snapshot.appPrefs,
           permissions: _snapshot.permissions,
           devConfig: _snapshot.devConfig,
+          onSaveAppPrefs: ({
+            userName,
+            themeMode,
+            privateMode,
+            currencySymbol,
+          }) async {
+            await widget.bridge.saveAppPrefs(
+              userName: userName,
+              themeMode: themeMode,
+              privateMode: privateMode,
+              currencySymbol: currencySymbol,
+            );
+            if (themeMode != null) {
+              widget.onThemeModeChanged(_parseThemeMode(themeMode));
+            }
+            _refreshAll();
+          },
           onRequestPerms: () async {
             await widget.bridge.requestMicAndNotif();
             await _refreshAll();
@@ -458,28 +692,23 @@ class _MondayShellState extends State<MondayShell> with WidgetsBindingObserver {
           },
         );
       case MondayPage.insights:
-        final openTasks = _snapshot.tasks.where((t) => !t.isDone).length;
-        return SimpleRowsPage(rows: [
-          'Sessions: ${_snapshot.history.length}',
-          'Open tasks: $openTasks',
-          'Encrypted notes: ${_snapshot.notes.length}',
-          'Expenses tracked: ${_snapshot.expenses.length}',
-        ]);
+        return InsightsPage(snapshot: _snapshot);
       case MondayPage.apps:
-        return const SimpleRowsPage(rows: [
-          'Google Calendar',
-          'Gmail',
-          'Google Drive',
-          'Slack',
-          'Notion',
-          'Linear',
-          'Spotify',
-          'Claude Code / Codex (via PC)',
-        ]);
+        return AppsPage(
+          onOpenDeveloperSettings: () =>
+              setState(() => _currentPage = MondayPage.settings),
+        );
       case MondayPage.notifications:
-        return const SimpleRowsPage(rows: [
-          'Notification Listener ready (local privacy-first grouping)',
-        ]);
+        return NotificationsPage(
+          snapshot: _snapshot,
+          onRequestNotifPermission: () async {
+            await widget.bridge.requestMicAndNotif();
+            await _refreshAll();
+          },
+          onOpenDevices: () => setState(() => _currentPage = MondayPage.devices),
+          onOpenCalendar: () =>
+              setState(() => _currentPage = MondayPage.calendar),
+        );
     }
   }
 }
