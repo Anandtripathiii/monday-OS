@@ -5,8 +5,19 @@ on:
     branches: [main]
     paths:
       - "apps/android/**"
+      - "apps/flutter_ui/**"
+      - ".github/workflows/android-apk.yml"
+  pull_request:
+    branches: [main]
+    paths:
+      - "apps/android/**"
+      - "apps/flutter_ui/**"
       - ".github/workflows/android-apk.yml"
   workflow_dispatch:
+
+concurrency:
+  group: android-apk-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   build-apk:
@@ -24,6 +35,20 @@ jobs:
         with:
           distribution: temurin
           java-version: "17"
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Fetch, analyze, test, and build Flutter UI AARs
+        working-directory: apps/flutter_ui
+        run: |
+          flutter pub get
+          flutter analyze
+          flutter test
+          flutter build aar --no-profile --build-number 1.0
 
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4

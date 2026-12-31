@@ -27,6 +27,9 @@ interface TaskDao {
     @Query("SELECT * FROM tasks WHERE deleted = 0 ORDER BY clientUpdatedAt DESC")
     fun observeAll(): Flow<List<TaskEntity>>
 
+    @Query("SELECT * FROM tasks WHERE id = :id LIMIT 1")
+    suspend fun getById(id: String): TaskEntity?
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsert(task: TaskEntity)
 }
@@ -35,6 +38,9 @@ interface TaskDao {
 interface ReminderDao {
     @Query("SELECT * FROM reminders WHERE deleted = 0 ORDER BY triggerAtMillis ASC")
     fun observeAll(): Flow<List<ReminderEntity>>
+
+    @Query("SELECT * FROM reminders WHERE id = :id LIMIT 1")
+    suspend fun getById(id: String): ReminderEntity?
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsert(reminder: ReminderEntity)
@@ -45,6 +51,9 @@ interface CalendarDao {
     @Query("SELECT * FROM calendar_events WHERE deleted = 0 ORDER BY startAtIso ASC")
     fun observeAll(): Flow<List<CalendarEventEntity>>
 
+    @Query("SELECT * FROM calendar_events WHERE id = :id LIMIT 1")
+    suspend fun getById(id: String): CalendarEventEntity?
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsert(event: CalendarEventEntity)
 }
@@ -54,6 +63,9 @@ interface ExpenseDao {
     @Query("SELECT * FROM expenses WHERE deleted = 0 ORDER BY clientUpdatedAt DESC")
     fun observeAll(): Flow<List<ExpenseEntity>>
 
+    @Query("SELECT * FROM expenses WHERE id = :id LIMIT 1")
+    suspend fun getById(id: String): ExpenseEntity?
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsert(expense: ExpenseEntity)
 }
@@ -62,6 +74,9 @@ interface ExpenseDao {
 interface HistoryDao {
     @Query("SELECT * FROM history_entries WHERE deleted = 0 ORDER BY clientUpdatedAt DESC")
     fun observeAll(): Flow<List<HistoryEntryEntity>>
+
+    @Query("SELECT * FROM history_entries WHERE id = :id LIMIT 1")
+    suspend fun getById(id: String): HistoryEntryEntity?
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsert(entry: HistoryEntryEntity)
@@ -90,14 +105,29 @@ interface OutboxDao {
     @Query("SELECT * FROM sync_outbox WHERE nextRetryAt <= :now ORDER BY clientUpdatedAt ASC LIMIT 50")
     suspend fun dueItems(now: Long = System.currentTimeMillis()): List<SyncOutboxEntity>
 
+    @Query("SELECT * FROM sync_outbox ORDER BY clientUpdatedAt ASC")
+    suspend fun getAll(): List<SyncOutboxEntity>
+
     @Query("SELECT COUNT(*) FROM sync_outbox")
     fun observePendingCount(): Flow<Int>
+
+    @Query("SELECT COUNT(*) FROM sync_outbox")
+    suspend fun pendingCount(): Int
+
+    @Query("SELECT COUNT(*) FROM sync_outbox WHERE retryCount > 0")
+    suspend fun failedCount(): Int
+
+    @Query("UPDATE sync_outbox SET nextRetryAt = 0, retryCount = 0")
+    suspend fun resetRetries()
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun enqueue(item: SyncOutboxEntity)
 
     @Query("DELETE FROM sync_outbox WHERE opId = :opId")
     suspend fun remove(opId: String)
+
+    @Query("DELETE FROM sync_outbox")
+    suspend fun clearAll()
 }
 
 @Database(

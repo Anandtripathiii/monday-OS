@@ -18,12 +18,14 @@ object DiagnosticsLogStore {
 
     private val BEARER_RE = Regex("Bearer\\s+[A-Za-z0-9._\\-]+", RegexOption.IGNORE_CASE)
     private val GROQ_RE = Regex("gsk_[A-Za-z0-9_\\-]+")
+    private val SB_KEY_RE = Regex("sb_(?:publishable|secret)_[A-Za-z0-9_\\-]+")
     private val JWT_RE = Regex("eyJ[A-Za-z0-9_\\-]+\\.[A-Za-z0-9_\\-]+\\.[A-Za-z0-9_\\-]+")
     private val EMAIL_RE = Regex("[A-Za-z0-9._%+\\-]+@[A-Za-z0-9.\\-]+\\.[A-Za-z]{2,}")
 
     fun redact(raw: String): String {
         var s = BEARER_RE.replace(raw, "Bearer [REDACTED]")
         s = GROQ_RE.replace(s, "gsk_[REDACTED]")
+        s = SB_KEY_RE.replace(s, "sb_[REDACTED]")
         s = JWT_RE.replace(s, "[JWT_REDACTED]")
         s = EMAIL_RE.replace(s, "[EMAIL_REDACTED]")
         return s
@@ -39,6 +41,27 @@ object DiagnosticsLogStore {
             }
             f.appendText(line)
         }
+    }
+
+    fun readRecentLogs(context: Context, maxLines: Int = 80): List<String> {
+        val f = File(context.filesDir, LOG_FILE)
+        if (!f.exists()) return emptyList()
+        return runCatching {
+            f.readLines()
+                .filter { it.isNotBlank() }
+                .takeLast(maxLines)
+                .map { redact(it) }
+                .reversed()
+        }.getOrDefault(emptyList())
+    }
+
+    fun clearLogs(context: Context) {
+        runCatching { File(context.filesDir, LOG_FILE).delete() }
+    }
+
+    fun logSizeBytes(context: Context): Long {
+        val f = File(context.filesDir, LOG_FILE)
+        return if (f.exists()) f.length() else 0L
     }
 
     fun installCrashHandler(context: Context) {
@@ -66,7 +89,7 @@ object DiagnosticsLogStore {
 
     fun readPendingCrash(context: Context): String {
         val f = File(context.filesDir, CRASH_FILE)
-        return if (f.exists()) f.readText() else ""
+        return if (f.exists()) redact(f.readText()) else ""
     }
 
     fun clearPendingCrash(context: Context) {

@@ -33,9 +33,23 @@ class SecureConfigStore(context: Context) {
     }
 
     fun save(config: DeveloperConfig) {
-        writeEncrypted("enc_supabase_url", config.supabaseUrl.trim())
+        writeEncrypted("enc_supabase_url", config.supabaseUrl.trim().trimEnd('/'))
         writeEncrypted("enc_supabase_anon", config.supabaseAnonKey.trim())
         writeEncrypted("enc_google_web_client", config.googleWebClientId.trim())
+    }
+
+    fun clear() {
+        prefs.edit()
+            .remove("enc_supabase_url")
+            .remove("enc_supabase_anon")
+            .remove("enc_google_web_client")
+            .apply()
+    }
+
+    fun maskedAnonKey(raw: String = load().supabaseAnonKey): String {
+        val k = raw.trim()
+        if (k.isEmpty()) return ""
+        return if (k.length <= 10) "••••" else "${k.take(6)}••••${k.takeLast(4)}"
     }
 
     private fun writeEncrypted(key: String, plain: String) {
@@ -68,13 +82,29 @@ class SecureConfigStore(context: Context) {
                 .addHeader("Authorization", "Bearer $cleanKey")
                 .get()
                 .build()
-            http.newCall(req).execute().use { resp ->
-                if (resp.isSuccessful) {
-                    "Supabase connected (HTTP ${resp.code})."
-                } else {
-                    throw IllegalStateException("Supabase returned HTTP ${resp.code}: ${resp.message}")
+            val baseStatus = http.newCall(req).execute().use { resp ->
+                if (!resp.isSuccessful) {
+                    val body = resp.body?.string()?.take(180).orEmpty()
+                    throw IllegalStateException("Supabase returned HTTP ${resp.code}: ${body.ifBlank { resp.message }}")
+                }
+                resp.code
+            }
+            // Verify the notes table from 20261225000001_monday_sync_schema.sql exists and RLS responds cleanly
+            val tableReq = Request.Builder()
+                .url("$cleanUrl/rest/v1/notes?select=id&limit=1")
+                .addHeader("apikey", cleanKey)
+                .addHeader("Authorization", "Bearer $cleanKey")
+                .get()
+                .build()
+            val tableMsg = http.newCall(tableReq).execute().use { resp ->
+                when (resp.code) {
+                    in 200..299 -> "notes table reachable (HTTP ${resp.code})"
+                    401, 403 -> "RLS active on notes (HTTP ${resp.code}, sign in required)"
+                    404 -> "notes table missing — run supabase/migrations/20261225000001_monday_sync_schema.sql"
+                    else -> "notes probe HTTP ${resp.code}"
                 }
             }
+            "Supabase connected (HTTP $baseStatus) · $tableMsg."
         }
     }
 }
