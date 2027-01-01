@@ -3,7 +3,9 @@ import 'package:material_ui/material_ui.dart';
 import '../models/monday_models.dart';
 import '../services/monday_bridge.dart';
 import '../theme/coral_tokens.dart';
+import '../widgets/coral_components.dart';
 import '../widgets/monday_orb.dart';
+import '../widgets/monday_sidebar.dart';
 import 'pages/agent_page.dart';
 import 'pages/apps_notifications_pages.dart';
 import 'pages/calendar_expenses_pages.dart';
@@ -28,11 +30,12 @@ class MondayShell extends StatefulWidget {
 }
 
 class _MondayShellState extends State<MondayShell> with WidgetsBindingObserver {
+  final _scaffoldKey = GlobalKey<ScaffoldState>();
   MondayPage _currentPage = MondayPage.dashboard;
   AppSnapshot _snapshot = const AppSnapshot();
   DiagnosticsSnapshot _diagnostics = const DiagnosticsSnapshot();
   final List<AgentChatMessage> _messages = [
-    AgentChatMessage(
+    const AgentChatMessage(
       isUser: false,
       text:
           'Ready. Ask MONDAY to check battery, toggle flashlight, open apps, or control your paired PC.',
@@ -115,7 +118,7 @@ class _MondayShellState extends State<MondayShell> with WidgetsBindingObserver {
         SnackBar(
           content: Text(msg),
           backgroundColor:
-              res.error != null ? CoralTokens.danger : CoralTokens.surfaceDark,
+              res.error != null ? context.dangerColor : null,
         ),
       );
     } catch (e) {
@@ -174,73 +177,34 @@ class _MondayShellState extends State<MondayShell> with WidgetsBindingObserver {
     }
   }
 
-  void _openMoreSheet() {
-    showModalBottomSheet<void>(
-      context: context,
-      showDragHandle: true,
-      backgroundColor: Theme.of(context).colorScheme.surface,
-      builder: (ctx) => SafeArea(
-        child: ListView(
-          shrinkWrap: true,
-          padding: const EdgeInsets.fromLTRB(12, 0, 12, 16),
-          children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(12, 4, 12, 8),
-              child: Text(
-                'All Pages',
-                style: Theme.of(ctx).textTheme.titleMedium,
-              ),
-            ),
-            ...MondayPage.values.map(
-              (page) => ListTile(
-                dense: true,
-                selected: _currentPage == page,
-                selectedTileColor: CoralTokens.coralSoft,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(10),
-                ),
-                leading: Icon(_iconForPage(page), size: 20),
-                title: Text(page.title),
-                onTap: () {
-                  Navigator.of(ctx).pop();
-                  setState(() => _currentPage = page);
-                  if (page == MondayPage.diagnostics ||
-                      page == MondayPage.settings ||
-                      page == MondayPage.devices) {
-                    _refreshAll();
-                  }
-                },
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
+  Future<void> _startOverlay() async {
+    final msg = await widget.bridge.startOverlay();
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
   }
 
-  IconData _iconForPage(MondayPage page) => switch (page) {
-        MondayPage.dashboard => Icons.dashboard_outlined,
-        MondayPage.insights => Icons.insights_outlined,
-        MondayPage.history => Icons.history,
-        MondayPage.dictation => Icons.mic_none_outlined,
-        MondayPage.agent => Icons.auto_awesome,
-        MondayPage.apps => Icons.apps,
-        MondayPage.calendar => Icons.calendar_today_outlined,
-        MondayPage.tasks => Icons.check_circle_outline,
-        MondayPage.expenses => Icons.payments_outlined,
-        MondayPage.notifications => Icons.notifications_outlined,
-        MondayPage.notes => Icons.note_outlined,
-        MondayPage.devices => Icons.sync,
-        MondayPage.settings => Icons.settings_outlined,
-        MondayPage.diagnostics => Icons.health_and_safety_outlined,
-      };
+  void _selectPage(MondayPage page) {
+    setState(() => _currentPage = page);
+    if (page == MondayPage.diagnostics ||
+        page == MondayPage.settings ||
+        page == MondayPage.devices) {
+      _refreshAll();
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
     if (!_loaded) {
-      return const Scaffold(
+      return Scaffold(
         body: Center(
-          child: CircularProgressIndicator(color: CoralTokens.coralRed),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const MondayOrb(state: OrbVisualState.thinking, size: 72),
+              const SizedBox(height: 16),
+              const CoralDotLine(width: 42),
+            ],
+          ),
         ),
       );
     }
@@ -253,10 +217,10 @@ class _MondayShellState extends State<MondayShell> with WidgetsBindingObserver {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Icon(
+                Icon(
                   Icons.warning_amber_rounded,
-                  size: 40,
-                  color: CoralTokens.coralRed,
+                  size: 38,
+                  color: context.accentColor,
                 ),
                 const SizedBox(height: 14),
                 Text(
@@ -266,7 +230,7 @@ class _MondayShellState extends State<MondayShell> with WidgetsBindingObserver {
                 const SizedBox(height: 10),
                 Text(
                   'A redacted crash report was saved without your personal text or keys.',
-                  style: Theme.of(context).textTheme.bodyMedium,
+                  style: TextStyle(color: context.textMutedColor),
                 ),
                 const SizedBox(height: 20),
                 Wrap(
@@ -295,7 +259,10 @@ class _MondayShellState extends State<MondayShell> with WidgetsBindingObserver {
       );
     }
 
-    final mainTabs = <MondayPage>[
+    final unreadCount = _snapshot.reminders.where((r) => !r.completed).length +
+        (_snapshot.sync.hasError ? 1 : 0);
+    final isWide = MediaQuery.sizeOf(context).width >= 760;
+    const mainTabs = <MondayPage>[
       MondayPage.dashboard,
       MondayPage.agent,
       MondayPage.history,
@@ -303,63 +270,133 @@ class _MondayShellState extends State<MondayShell> with WidgetsBindingObserver {
     ];
     final selectedIdx = mainTabs.indexOf(_currentPage);
 
-    return Scaffold(
-      appBar: AppBar(
-        title: Text(_currentPage.title),
-        actions: [
-          if (_snapshot.sync.outboxCount > 0)
-            TextButton(
-              onPressed: _isSyncing ? null : () => _syncNow(),
-              child: Text(
-                'Sync (${_snapshot.sync.outboxCount})',
-                style: const TextStyle(
-                  color: CoralTokens.coralRed,
-                  fontWeight: FontWeight.w600,
-                ),
+    final topBar = AppBar(
+      automaticallyImplyLeading: false,
+      leading: isWide
+          ? null
+          : IconButton(
+              tooltip: 'Open menu',
+              icon: const Icon(Icons.menu, size: 20),
+              onPressed: () => _scaffoldKey.currentState?.openDrawer(),
+            ),
+      title: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Container(
+            width: 8,
+            height: 8,
+            decoration: BoxDecoration(
+              color: _snapshot.sync.hasError
+                  ? context.dangerColor
+                  : context.accentColor,
+              borderRadius: BorderRadius.circular(2.5),
+            ),
+          ),
+          const SizedBox(width: 9),
+          Flexible(
+            child: Text(
+              _currentPage.title,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+          ),
+        ],
+      ),
+      actions: [
+        if (_snapshot.sync.outboxCount > 0)
+          TextButton(
+            onPressed: _isSyncing ? null : () => _syncNow(),
+            child: Text(
+              'Sync (${_snapshot.sync.outboxCount})',
+              style: TextStyle(
+                color: context.accentColor,
+                fontWeight: FontWeight.w600,
+                fontSize: 12.5,
               ),
             ),
-          IconButton(
-            tooltip: 'Refresh',
-            onPressed: _refreshAll,
-            icon: const Icon(Icons.refresh, size: 20),
           ),
-        ],
-      ),
+        IconButton(
+          tooltip: 'Refresh',
+          onPressed: _refreshAll,
+          icon: const Icon(Icons.refresh, size: 19),
+        ),
+      ],
+    );
+
+    final workspace = Scaffold(
+      key: isWide ? null : _scaffoldKey,
+      drawer: isWide
+          ? null
+          : MondaySidebar(
+              currentPage: _currentPage,
+              userName: _snapshot.appPrefs.userName,
+              unreadCount: unreadCount,
+              outboxCount: _snapshot.sync.outboxCount,
+              onSelectPage: _selectPage,
+              onOpenOverlay: _startOverlay,
+              isDrawer: true,
+            ),
+      appBar: topBar,
       body: _buildBody(),
-      bottomNavigationBar: NavigationBar(
-        selectedIndex: selectedIdx >= 0 ? selectedIdx : 4,
-        onDestinationSelected: (idx) {
-          if (idx == 4) {
-            _openMoreSheet();
-          } else {
-            setState(() => _currentPage = mainTabs[idx]);
-          }
-        },
-        destinations: const [
-          NavigationDestination(
-            icon: Icon(Icons.dashboard_outlined),
-            selectedIcon: Icon(Icons.dashboard),
-            label: 'Dashboard',
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.auto_awesome_outlined),
-            selectedIcon: Icon(Icons.auto_awesome),
-            label: 'Agent',
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.history),
-            label: 'History',
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.apps),
-            label: 'Apps',
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.more_horiz),
-            label: 'More',
-          ),
-        ],
-      ),
+      bottomNavigationBar: isWide
+          ? null
+          : DecoratedBox(
+              decoration: BoxDecoration(
+                border: Border(top: BorderSide(color: context.borderColor)),
+              ),
+              child: NavigationBar(
+                selectedIndex: selectedIdx >= 0 ? selectedIdx : 4,
+                onDestinationSelected: (idx) {
+                  if (idx == 4) {
+                    _scaffoldKey.currentState?.openDrawer();
+                  } else {
+                    _selectPage(mainTabs[idx]);
+                  }
+                },
+                destinations: const [
+                  NavigationDestination(
+                    icon: Icon(Icons.home_outlined),
+                    selectedIcon: Icon(Icons.home_rounded),
+                    label: 'Dashboard',
+                  ),
+                  NavigationDestination(
+                    icon: Icon(Icons.smart_toy_outlined),
+                    selectedIcon: Icon(Icons.smart_toy),
+                    label: 'Agent',
+                  ),
+                  NavigationDestination(
+                    icon: Icon(Icons.history),
+                    label: 'History',
+                  ),
+                  NavigationDestination(
+                    icon: Icon(Icons.grid_view_outlined),
+                    selectedIcon: Icon(Icons.grid_view_rounded),
+                    label: 'Apps',
+                  ),
+                  NavigationDestination(
+                    icon: Icon(Icons.menu),
+                    label: 'More',
+                  ),
+                ],
+              ),
+            ),
+    );
+
+    if (!isWide) return workspace;
+
+    return Row(
+      children: [
+        MondaySidebar(
+          currentPage: _currentPage,
+          userName: _snapshot.appPrefs.userName,
+          unreadCount: unreadCount,
+          outboxCount: _snapshot.sync.outboxCount,
+          onSelectPage: _selectPage,
+          onOpenOverlay: _startOverlay,
+          isDrawer: false,
+        ),
+        Expanded(child: workspace),
+      ],
     );
   }
 
@@ -368,9 +405,20 @@ class _MondayShellState extends State<MondayShell> with WidgetsBindingObserver {
       case MondayPage.dashboard:
         return DashboardPage(
           snapshot: _snapshot,
-          onNavigate: (page) => setState(() => _currentPage = page),
+          onNavigate: _selectPage,
+          onRefresh: _refreshAll,
           onSyncNow: () => _syncNow(),
           onQuickCommand: _sendCommand,
+          onToggleTask: (task) async {
+            await widget.bridge.saveTask(
+              id: task.id,
+              title: task.title,
+              status: task.isDone ? 'todo' : 'done',
+              priority: task.priority,
+              dueAt: task.dueAt,
+            );
+            _refreshAll();
+          },
         );
       case MondayPage.agent:
         return AgentPage(
@@ -410,12 +458,7 @@ class _MondayShellState extends State<MondayShell> with WidgetsBindingObserver {
               ),
             );
           }),
-          onStartOverlay: () async {
-            final msg = await widget.bridge.startOverlay();
-            if (!mounted) return;
-            ScaffoldMessenger.of(context)
-                .showSnackBar(SnackBar(content: Text(msg)));
-          },
+          onStartOverlay: _startOverlay,
           onOpenOverlaySettings: () =>
               widget.bridge.openSystemSettings('overlay'),
         );
@@ -607,12 +650,8 @@ class _MondayShellState extends State<MondayShell> with WidgetsBindingObserver {
           },
           onExportQr: () => widget.bridge.exportPairingQr(),
           onImportQr: (json) => widget.bridge.importPairingQr(json),
-          onOpenDeveloperSettings: () =>
-              setState(() => _currentPage = MondayPage.settings),
-          onOpenDiagnostics: () {
-            setState(() => _currentPage = MondayPage.diagnostics);
-            _refreshAll();
-          },
+          onOpenDeveloperSettings: () => _selectPage(MondayPage.settings),
+          onOpenDiagnostics: () => _selectPage(MondayPage.diagnostics),
         );
       case MondayPage.settings:
         return SettingsDeveloperPage(
@@ -692,11 +731,10 @@ class _MondayShellState extends State<MondayShell> with WidgetsBindingObserver {
           },
         );
       case MondayPage.insights:
-        return InsightsPage(snapshot: _snapshot);
+        return InsightsPage(snapshot: _snapshot, onRefresh: _refreshAll);
       case MondayPage.apps:
         return AppsPage(
-          onOpenDeveloperSettings: () =>
-              setState(() => _currentPage = MondayPage.settings),
+          onOpenDeveloperSettings: () => _selectPage(MondayPage.settings),
         );
       case MondayPage.notifications:
         return NotificationsPage(
@@ -705,9 +743,8 @@ class _MondayShellState extends State<MondayShell> with WidgetsBindingObserver {
             await widget.bridge.requestMicAndNotif();
             await _refreshAll();
           },
-          onOpenDevices: () => setState(() => _currentPage = MondayPage.devices),
-          onOpenCalendar: () =>
-              setState(() => _currentPage = MondayPage.calendar),
+          onOpenDevices: () => _selectPage(MondayPage.devices),
+          onOpenCalendar: () => _selectPage(MondayPage.calendar),
         );
     }
   }
