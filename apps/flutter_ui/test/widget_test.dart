@@ -276,8 +276,13 @@ void main() {
     expect(c4.formatted, 'user_auth_token');
   });
 
-  testWidgets('Full app navigation: Dashboard, Apps, Sync, Settings, Diagnostics',
+  testWidgets('Full app navigation at phone size (390x844): Dashboard, Apps, Sync, Settings, Diagnostics',
       (tester) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
     final bridge = _FakeBridge();
     await tester.pumpWidget(MondayFlutterApp(bridge: bridge));
     await tester.pumpAndSettle();
@@ -286,12 +291,12 @@ void main() {
     expect(find.textContaining('Anand'), findsOneWidget);
     expect(find.text('Sync (2)'), findsWidgets);
 
-    // Open Apps catalog (21 connectors)
+    // Open Apps catalog (21 connectors with real desktop PNG marks)
     await tester.tap(find.text('Apps'));
     await tester.pumpAndSettle();
     expect(find.text('Google Calendar'), findsOneWidget);
 
-    // Open More -> Devices & Sync
+    // Open desktop Sidebar Drawer via More -> Devices & Sync
     await tester.tap(find.text('More'));
     await tester.pumpAndSettle();
     await tester.scrollUntilVisible(
@@ -304,7 +309,7 @@ void main() {
     expect(find.text('E2E Sync Queue'), findsOneWidget);
     expect(find.text('HTTP 401: sign in required'), findsOneWidget);
 
-    // Jump to Settings > Developer
+    // Jump to Settings > Developer (verify theme mini-previews)
     await tester.scrollUntilVisible(
       find.text('Configure Supabase'),
       200,
@@ -314,6 +319,9 @@ void main() {
     await tester.tap(find.text('Configure Supabase'));
     await tester.pumpAndSettle();
     expect(find.text('General & Appearance'), findsOneWidget);
+    expect(find.text('Dark'), findsOneWidget);
+    expect(find.text('Light'), findsOneWidget);
+    expect(find.text('Auto'), findsOneWidget);
 
     await tester.scrollUntilVisible(
       find.widgetWithText(TextField, 'Supabase URL'),
@@ -339,7 +347,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.textContaining('Supabase connected (HTTP 200)'), findsOneWidget);
 
-    // Navigate to Diagnostics and test tag filter
+    // Navigate to Diagnostics via Drawer
     await tester.tap(find.text('More'));
     await tester.pumpAndSettle();
     await tester.scrollUntilVisible(
@@ -351,6 +359,21 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('System & Sync Summary'), findsOneWidget);
     expect(find.textContaining('Pixel Test'), findsOneWidget);
+  });
+
+  testWidgets('Wide layout displays persistent desktop MondaySidebar rail',
+      (tester) async {
+    tester.view.physicalSize = const Size(960, 720);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    await tester.pumpWidget(MondayFlutterApp(bridge: _FakeBridge()));
+    await tester.pumpAndSettle();
+
+    expect(find.text('MONDAY'), findsOneWidget);
+    expect(find.text('Anand'), findsOneWidget);
+    expect(find.textContaining('Good '), findsOneWidget);
   });
 
   testWidgets('Crash recovery gate renders and dismisses cleanly',
