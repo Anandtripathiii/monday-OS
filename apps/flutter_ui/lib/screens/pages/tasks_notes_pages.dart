@@ -2,7 +2,6 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../models/monday_models.dart';
-import '../../theme/coral_tokens.dart';
 import '../../widgets/coral_components.dart';
 
 class TasksPage extends StatefulWidget {
@@ -124,17 +123,23 @@ class _TasksPageState extends State<TasksPage> {
 
     final openCount = widget.tasks.where((t) => !t.isDone).length;
 
+    final cs = Theme.of(context).colorScheme;
     return Scaffold(
       floatingActionButton: FloatingActionButton.extended(
-        backgroundColor: CoralTokens.coralRed,
-        foregroundColor: Colors.white,
+        backgroundColor: cs.primary,
+        foregroundColor: cs.onPrimary,
+        elevation: 0,
         onPressed: () => _openEditor(),
         icon: const Icon(Icons.add),
         label: const Text('New Task'),
       ),
       body: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 12, 16, 88),
+        padding: const EdgeInsets.fromLTRB(16, 16, 16, 88),
         children: [
+          const DesktopPageHeading(
+            title: 'Tasks',
+            subtitle: 'Manage priorities and due dates with E2E sync.',
+          ),
           TextField(
             onChanged: (v) => setState(() => _query = v),
             decoration: const InputDecoration(
@@ -340,17 +345,23 @@ class _NotesPageState extends State<NotesPage> {
             )
             .toList();
 
+    final cs = Theme.of(context).colorScheme;
     return Scaffold(
       floatingActionButton: FloatingActionButton.extended(
-        backgroundColor: CoralTokens.coralRed,
-        foregroundColor: Colors.white,
+        backgroundColor: cs.primary,
+        foregroundColor: cs.onPrimary,
+        elevation: 0,
         onPressed: () => _openEditor(),
         icon: const Icon(Icons.add),
         label: const Text('New Note'),
       ),
       body: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 12, 16, 88),
+        padding: const EdgeInsets.fromLTRB(16, 16, 16, 88),
         children: [
+          const DesktopPageHeading(
+            title: 'Notes & Files',
+            subtitle: 'Encrypted on-device with AES-256-GCM before syncing.',
+          ),
           TextField(
             onChanged: (v) => setState(() => _query = v),
             decoration: const InputDecoration(
