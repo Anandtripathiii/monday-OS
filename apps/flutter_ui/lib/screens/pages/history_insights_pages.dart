@@ -43,32 +43,47 @@ class _HistoryPageState extends State<HistoryPage> {
     }).toList();
 
     return ListView(
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
       children: [
-        TextField(
-          onChanged: (v) => setState(() => _query = v),
-          decoration: const InputDecoration(
-            prefixIcon: Icon(Icons.search),
-            hintText: 'Search history...',
-          ),
+        DesktopPageHeading(
+          title: 'History',
+          subtitle:
+              'Showing ${filtered.length} of ${widget.items.length} item(s) across Dictation and Agent.',
         ),
-        const SizedBox(height: 10),
-        Wrap(
-          spacing: 8,
-          runSpacing: 6,
-          children: [
-            for (final f in [
-              ('all', 'All (${widget.items.length})'),
-              ('agent', 'Agent'),
-              ('dictation', 'Dictation'),
-              ('flagged', 'Flagged'),
-            ])
-              ChoiceChip(
-                label: Text(f.$2),
-                selected: _modeFilter == f.$1,
-                onSelected: (_) => setState(() => _modeFilter = f.$1),
-              ),
-          ],
+        Card(
+          child: Padding(
+            padding: const EdgeInsets.all(12),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                TextField(
+                  onChanged: (v) => setState(() => _query = v),
+                  decoration: const InputDecoration(
+                    prefixIcon: Icon(Icons.search, size: 18),
+                    hintText: 'Search history...',
+                  ),
+                ),
+                const SizedBox(height: 10),
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 6,
+                  children: [
+                    for (final f in [
+                      ('all', 'All (${widget.items.length})'),
+                      ('agent', 'Agent'),
+                      ('dictation', 'Dictation'),
+                      ('flagged', 'Flagged'),
+                    ])
+                      ChoiceChip(
+                        label: Text(f.$2, style: const TextStyle(fontSize: 12)),
+                        selected: _modeFilter == f.$1,
+                        onSelected: (_) => setState(() => _modeFilter = f.$1),
+                      ),
+                  ],
+                ),
+              ],
+            ),
+          ),
         ),
         const SizedBox(height: 12),
         if (filtered.isEmpty)
@@ -80,63 +95,68 @@ class _HistoryPageState extends State<HistoryPage> {
         else
           ...filtered.map(
             (h) => Padding(
-              padding: const EdgeInsets.only(bottom: 10),
+              padding: const EdgeInsets.only(bottom: 8),
               child: Card(
                 child: Padding(
-                  padding: const EdgeInsets.all(14),
+                  padding: const EdgeInsets.all(13),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Row(
+                      Wrap(
+                        spacing: 6,
+                        runSpacing: 4,
+                        crossAxisAlignment: WrapCrossAlignment.center,
                         children: [
-                          Icon(
-                            h.mode == 'dictation'
-                                ? Icons.mic
-                                : Icons.auto_awesome,
-                            size: 18,
-                            color: CoralTokens.coralRed,
+                          StatusPill(
+                            label: h.mode == 'dictation' ? 'Dictation' : 'Agent',
+                            ok: true,
+                            neutral: true,
                           ),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: Text(
-                              h.title,
-                              style: Theme.of(context)
-                                  .textTheme
-                                  .titleSmall
-                                  ?.copyWith(fontWeight: FontWeight.w600),
+                          Text(
+                            h.appName,
+                            style: TextStyle(
+                              fontSize: 11.5,
+                              color: context.accentColor,
+                              fontWeight: FontWeight.w500,
+                            ),
+                          ),
+                          Text(
+                            formatEpochTime(h.updatedAt),
+                            style: TextStyle(
+                              fontSize: 11,
+                              color: context.textMutedColor,
                             ),
                           ),
                           if (h.flaggedWrong)
-                            const StatusPill(
-                              label: 'Flagged',
-                              ok: false,
-                            )
-                          else
-                            StatusPill(
-                              label: h.mode,
-                              ok: true,
-                              neutral: true,
-                            ),
+                            const StatusPill(label: 'Flagged', ok: false),
                         ],
                       ),
+                      const SizedBox(height: 8),
+                      Text(
+                        h.title,
+                        style: const TextStyle(
+                          fontSize: 14,
+                          fontWeight: FontWeight.w500,
+                        ),
+                      ),
                       if (h.subtitle.isNotEmpty) ...[
-                        const SizedBox(height: 6),
+                        const SizedBox(height: 4),
                         Text(
                           h.subtitle,
-                          style: Theme.of(context).textTheme.bodySmall,
+                          style: TextStyle(
+                            fontSize: 12.5,
+                            color: context.textMutedColor,
+                          ),
                         ),
                       ],
-                      const SizedBox(height: 8),
+                      const SizedBox(height: 6),
                       Row(
+                        mainAxisAlignment: MainAxisAlignment.end,
                         children: [
-                          Text(
-                            formatEpochTime(h.updatedAt),
-                            style: Theme.of(context).textTheme.bodySmall,
-                          ),
-                          const Spacer(),
                           IconButton(
+                            visualDensity: VisualDensity.compact,
                             tooltip: 'Copy',
-                            icon: const Icon(Icons.copy, size: 18),
+                            icon: const Icon(Icons.copy, size: 17),
                             onPressed: () {
                               Clipboard.setData(
                                 ClipboardData(
@@ -152,26 +172,27 @@ class _HistoryPageState extends State<HistoryPage> {
                           ),
                           if (h.mode == 'agent')
                             IconButton(
+                              visualDensity: VisualDensity.compact,
                               tooltip: 'Retry in Agent',
-                              icon: const Icon(Icons.replay, size: 18),
+                              icon: const Icon(Icons.replay, size: 17),
                               onPressed: () => widget.onRetryInAgent(h.title),
                             ),
                           IconButton(
+                            visualDensity: VisualDensity.compact,
                             tooltip: h.flaggedWrong
                                 ? 'Unflag entry'
                                 : 'Flag as wrong',
                             icon: Icon(
-                              h.flaggedWrong
-                                  ? Icons.flag
-                                  : Icons.outlined_flag,
-                              size: 18,
-                              color: h.flaggedWrong ? CoralTokens.danger : null,
+                              h.flaggedWrong ? Icons.flag : Icons.outlined_flag,
+                              size: 17,
+                              color: h.flaggedWrong ? context.dangerColor : null,
                             ),
                             onPressed: () => widget.onToggleFlag(h),
                           ),
                           IconButton(
+                            visualDensity: VisualDensity.compact,
                             tooltip: 'Delete entry',
-                            icon: const Icon(Icons.delete_outline, size: 18),
+                            icon: const Icon(Icons.delete_outline, size: 17),
                             onPressed: () => widget.onDelete(h),
                           ),
                         ],
@@ -187,9 +208,16 @@ class _HistoryPageState extends State<HistoryPage> {
   }
 }
 
+/// Matches desktop `InsightsView` (`MainSuiteTabs.tsx`) with tabular metrics & 100-session lock card.
 class InsightsPage extends StatelessWidget {
-  const InsightsPage({super.key, required this.snapshot});
+  const InsightsPage({
+    super.key,
+    required this.snapshot,
+    required this.onRefresh,
+  });
+
   final AppSnapshot snapshot;
+  final Future<void> Function() onRefresh;
 
   @override
   Widget build(BuildContext context) {
@@ -198,171 +226,172 @@ class InsightsPage extends StatelessWidget {
         snapshot.history.where((h) => h.mode == 'agent').length;
     final dictCount =
         snapshot.history.where((h) => h.mode == 'dictation').length;
-    final flaggedCount =
-        snapshot.history.where((h) => h.flaggedWrong).length;
+    final threshold = 100;
+    final unlocked = sessions >= threshold;
+    final pct = ((sessions / threshold) * 100).round().clamp(0, 100);
     final totalTasks = snapshot.tasks.length;
     final doneTasks = snapshot.tasks.where((t) => t.isDone).length;
-    final taskRatio = totalTasks == 0 ? 0.0 : doneTasks / totalTasks;
-    final agentRatio = sessions == 0 ? 0.0 : agentCount / sessions;
-    final totalExpense =
-        snapshot.expenses.fold<double>(0, (sum, e) => sum + e.amount);
-    final milestoneRatio = (sessions / 100.0).clamp(0.0, 1.0);
-
-    return ListView(
-      padding: const EdgeInsets.all(16),
-      children: [
-        Card(
-          child: Padding(
-            padding: const EdgeInsets.all(16),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    Text(
-                      'Usage Milestone',
-                      style: Theme.of(context).textTheme.titleMedium,
-                    ),
-                    const Spacer(),
-                    StatusPill(
-                      label: '$sessions / 100 sessions',
-                      ok: sessions >= 100,
-                      warn: sessions < 100,
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 10),
-                ClipRRect(
-                  borderRadius: BorderRadius.circular(99),
-                  child: LinearProgressIndicator(
-                    value: milestoneRatio,
-                    minHeight: 8,
-                    color: CoralTokens.coralRed,
-                    backgroundColor: CoralTokens.coralSoft,
-                  ),
-                ),
-                const SizedBox(height: 8),
-                Text(
-                  sessions >= 100
-                      ? 'Full insights unlocked!'
-                      : '${100 - sessions} more sessions to unlock deep trend insights.',
-                  style: Theme.of(context).textTheme.bodySmall,
-                ),
-              ],
-            ),
-          ),
-        ),
-        const SizedBox(height: 12),
-        Row(
-          children: [
-            Expanded(
-              child: MetricTile(
-                icon: Icons.auto_awesome,
-                label: 'Agent Sessions',
-                value: '$agentCount',
-              ),
-            ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: MetricTile(
-                icon: Icons.mic_none,
-                label: 'Dictation Runs',
-                value: '$dictCount',
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: 10),
-        Row(
-          children: [
-            Expanded(
-              child: MetricTile(
-                icon: Icons.note_outlined,
-                label: 'Encrypted Notes',
-                value: '${snapshot.notes.length}',
-              ),
-            ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: MetricTile(
-                icon: Icons.payments_outlined,
-                label: 'Tracked Spend',
-                value:
-                    '${snapshot.appPrefs.currencySymbol}${totalExpense.toStringAsFixed(0)}',
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: 14),
-        Card(
-          child: Padding(
-            padding: const EdgeInsets.all(16),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'Breakdown',
-                  style: Theme.of(context).textTheme.titleMedium,
-                ),
-                const SizedBox(height: 12),
-                _BarRow(
-                  label: 'Task Completion ($doneTasks / $totalTasks)',
-                  value: taskRatio,
-                ),
-                const SizedBox(height: 12),
-                _BarRow(
-                  label: 'Agent vs Dictation Share ($agentCount / $sessions)',
-                  value: agentRatio,
-                ),
-                const SizedBox(height: 12),
-                Text(
-                  'Flagged for review: $flaggedCount · Pending outbox: ${snapshot.sync.outboxCount}',
-                  style: Theme.of(context).textTheme.bodySmall,
-                ),
-              ],
-            ),
-          ),
-        ),
-      ],
+    final estWords = snapshot.history.fold<int>(
+      0,
+      (sum, h) =>
+          sum +
+          (h.title.trim().isEmpty
+              ? 0
+              : h.title.trim().split(RegExp(r'\s+')).length),
     );
-  }
-}
+    final estMinSaved = ((estWords / 42.0) - (estWords / 138.0)).clamp(0, 9999);
 
-class _BarRow extends StatelessWidget {
-  const _BarRow({required this.label, required this.value});
-  final String label;
-  final double value;
-
-  @override
-  Widget build(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: [
-            Expanded(
-              child: Text(label, style: Theme.of(context).textTheme.bodySmall),
+    return RefreshIndicator(
+      onRefresh: onRefresh,
+      child: ListView(
+        padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
+        children: [
+          DesktopPageHeading(
+            title: 'Insights',
+            subtitle:
+                'Your voice throughput, time saved, and app usage breakdown.',
+            trailing: OutlinedButton.icon(
+              style: OutlinedButton.styleFrom(
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+              ),
+              onPressed: onRefresh,
+              icon: const Icon(Icons.refresh, size: 15),
+              label: const Text('Refresh', style: TextStyle(fontSize: 12)),
             ),
-            Text(
-              '${(value * 100).round()}%',
-              style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                    fontWeight: FontWeight.w600,
-                  ),
-            ),
-          ],
-        ),
-        const SizedBox(height: 6),
-        ClipRRect(
-          borderRadius: BorderRadius.circular(99),
-          child: LinearProgressIndicator(
-            value: value.clamp(0.0, 1.0),
-            minHeight: 7,
-            color: CoralTokens.coralRed,
-            backgroundColor: CoralTokens.coralSoft,
           ),
-        ),
-      ],
+
+          Row(
+            children: [
+              Expanded(
+                child: MetricTile(
+                  icon: Icons.text_fields,
+                  label: 'Words Processed',
+                  value: '$estWords',
+                  caption: '$sessions total session(s)',
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: MetricTile(
+                  icon: Icons.timer_outlined,
+                  label: 'Time Saved',
+                  value: '${estMinSaved.toStringAsFixed(0)} min',
+                  caption: '138 vs 42 WPM',
+                  accentIcon: true,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          Card(
+            child: Padding(
+              padding: const EdgeInsets.all(14),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'WEEKLY ALLOWANCE',
+                    style: TextStyle(
+                      fontSize: 10.5,
+                      fontWeight: FontWeight.w600,
+                      letterSpacing: 0.6,
+                      color: context.textMutedColor,
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    'Dictation Unlimited',
+                    style: context.monoStyle(
+                      fontSize: 18,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    'Agent runs: $agentCount • Dictation runs: $dictCount • Done tasks: $doneTasks/$totalTasks',
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: context.textMutedColor,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(height: 14),
+
+          // Desktop lock-overlay milestone card
+          Card(
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                children: [
+                  Icon(
+                    unlocked ? Icons.lock_open : Icons.lock_outline,
+                    size: 22,
+                    color: context.accentColor,
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    unlocked
+                        ? 'Detailed App Analytics Unlocked'
+                        : 'Unlock Detailed App Analytics at $threshold Sessions',
+                    style: const TextStyle(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w600,
+                    ),
+                    textAlign: TextAlign.center,
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    '$sessions of $threshold sessions completed ($pct%)',
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: context.textMutedColor,
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(99),
+                    child: LinearProgressIndicator(
+                      value: (sessions / threshold).clamp(0.0, 1.0),
+                      minHeight: 6,
+                      color: context.accentColor,
+                      backgroundColor: context.trackMutedColor,
+                    ),
+                  ),
+                  const SizedBox(height: 14),
+                  SubTile(
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        const Text('Encrypted Notes', style: TextStyle(fontSize: 13)),
+                        Text(
+                          '${snapshot.notes.length}',
+                          style: context.monoStyle(fontWeight: FontWeight.w600),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                  SubTile(
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        const Text('Pending Sync Items', style: TextStyle(fontSize: 13)),
+                        Text(
+                          '${snapshot.sync.outboxCount}',
+                          style: context.monoStyle(fontWeight: FontWeight.w600),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
     );
   }
 }
