@@ -195,22 +195,19 @@ class _AgentPageState extends State<AgentPage> {
                   ),
                   decoration: BoxDecoration(
                     color: msg.isUser
-                        ? CoralTokens.coralRed
-                        : Theme.of(context).colorScheme.surface,
-                    borderRadius: BorderRadius.circular(14),
+                        ? cs.primary
+                        : cs.surface,
+                    borderRadius: BorderRadius.circular(12),
                     border: msg.isUser
                         ? null
-                        : Border.all(
-                            color: Theme.of(context).colorScheme.outline,
-                          ),
+                        : Border.all(color: context.borderColor),
                   ),
                   child: Text(
                     msg.text,
                     style: TextStyle(
-                      color: msg.isUser
-                          ? Colors.white
-                          : Theme.of(context).colorScheme.onSurface,
-                      fontSize: 14,
+                      color: msg.isUser ? cs.onPrimary : cs.onSurface,
+                      fontSize: 13.5,
+                      fontWeight: msg.isUser ? FontWeight.w500 : FontWeight.w400,
                     ),
                   ),
                 ),
@@ -224,7 +221,7 @@ class _AgentPageState extends State<AgentPage> {
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
             child: Card(
-              color: CoralTokens.coralSoft,
+              color: context.accentSoftColor,
               child: Padding(
                 padding: const EdgeInsets.all(14),
                 child: Column(
@@ -274,12 +271,15 @@ class _AgentPageState extends State<AgentPage> {
                 const SizedBox(width: 8),
                 IconButton.filled(
                   style: IconButton.styleFrom(
-                    backgroundColor: CoralTokens.coralRed,
-                    foregroundColor: Colors.white,
+                    backgroundColor: cs.primary,
+                    foregroundColor: cs.onPrimary,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
                     padding: const EdgeInsets.all(12),
                   ),
                   onPressed: () => _submit(),
-                  icon: const Icon(Icons.send_rounded, size: 20),
+                  icon: const Icon(Icons.send_rounded, size: 19),
                 ),
               ],
             ),
