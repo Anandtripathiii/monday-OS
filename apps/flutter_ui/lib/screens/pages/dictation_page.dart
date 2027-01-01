@@ -107,8 +107,13 @@ class _DictationPageState extends State<DictationPage> {
         finalText.trim().isEmpty ? 0 : finalText.trim().split(RegExp(r'\s+')).length;
 
     return ListView(
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
       children: [
+        const DesktopPageHeading(
+          title: 'Dictation',
+          subtitle:
+              '3-step cleanup pipeline, language bias, and custom replacements.',
+        ),
         const SectionHeader(title: 'Cleanup Level & Language'),
         Wrap(
           spacing: 8,
