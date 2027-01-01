@@ -154,17 +154,23 @@ class _CalendarPageState extends State<CalendarPage> {
 
   @override
   Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
     return Scaffold(
       floatingActionButton: FloatingActionButton.extended(
-        backgroundColor: CoralTokens.coralRed,
-        foregroundColor: Colors.white,
+        backgroundColor: cs.primary,
+        foregroundColor: cs.onPrimary,
+        elevation: 0,
         onPressed: () => _openEventEditor(),
         icon: const Icon(Icons.add),
         label: const Text('Event'),
       ),
       body: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 12, 16, 88),
+        padding: const EdgeInsets.fromLTRB(16, 16, 16, 88),
         children: [
+          const DesktopPageHeading(
+            title: 'Calendar',
+            subtitle: 'Local agenda, reminders, and synced schedule.',
+          ),
           // 7-day strip
           SizedBox(
             height: 46,
@@ -414,43 +420,60 @@ class _ExpensesPageState extends State<ExpensesPage> {
             .where((e) => e.category == _selectedCategory)
             .toList();
 
+    final cs = Theme.of(context).colorScheme;
+    final sortedEntries = byCategory.entries.toList()
+      ..sort((a, b) => b.value.compareTo(a.value));
+
     return Scaffold(
       floatingActionButton: FloatingActionButton.extended(
-        backgroundColor: CoralTokens.coralRed,
-        foregroundColor: Colors.white,
+        backgroundColor: cs.primary,
+        foregroundColor: cs.onPrimary,
+        elevation: 0,
         onPressed: () => _openEditor(),
         icon: const Icon(Icons.add),
         label: const Text('Expense'),
       ),
       body: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 12, 16, 88),
+        padding: const EdgeInsets.fromLTRB(16, 16, 16, 88),
         children: [
+          const DesktopPageHeading(
+            title: 'Expenses',
+            subtitle: 'Track spending by category with tabular totals & E2E sync.',
+          ),
           Card(
             child: Padding(
-              padding: const EdgeInsets.all(16),
+              padding: const EdgeInsets.all(14),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      const Text('Total Tracked'),
+                      Text(
+                        'TOTAL TRACKED',
+                        style: TextStyle(
+                          fontSize: 10.5,
+                          fontWeight: FontWeight.w600,
+                          letterSpacing: 0.6,
+                          color: context.textMutedColor,
+                        ),
+                      ),
                       Text(
                         '${widget.currencySymbol}${total.toStringAsFixed(2)}',
-                        style: Theme.of(context)
-                            .textTheme
-                            .headlineSmall
-                            ?.copyWith(
-                              color: CoralTokens.coralRed,
-                              fontWeight: FontWeight.w700,
-                            ),
+                        style: context.monoStyle(
+                          fontSize: 22,
+                          fontWeight: FontWeight.w700,
+                          color: context.accentColor,
+                        ),
                       ),
                     ],
                   ),
-                  if (byCategory.isNotEmpty && total > 0) ...[
+                  if (sortedEntries.isNotEmpty && total > 0) ...[
                     const SizedBox(height: 12),
-                    ...byCategory.entries.map((entry) {
-                      final ratio = (entry.value / total).clamp(0.0, 1.0);
+                    ...sortedEntries.asMap().entries.map((mapped) {
+                      final idx = mapped.key;
+                      final entry = mapped.value;
+                      final ratio = (entry.value / total).clamp(0.06, 1.0);
                       return Padding(
                         padding: const EdgeInsets.only(bottom: 8),
                         child: Column(
@@ -460,11 +483,14 @@ class _ExpensesPageState extends State<ExpensesPage> {
                               children: [
                                 Text(
                                   entry.key,
-                                  style: Theme.of(context).textTheme.bodySmall,
+                                  style: const TextStyle(fontSize: 12.5),
                                 ),
                                 Text(
                                   '${widget.currencySymbol}${entry.value.toStringAsFixed(0)}',
-                                  style: Theme.of(context).textTheme.bodySmall,
+                                  style: context.monoStyle(
+                                    fontSize: 12.5,
+                                    fontWeight: FontWeight.w600,
+                                  ),
                                 ),
                               ],
                             ),
@@ -473,9 +499,9 @@ class _ExpensesPageState extends State<ExpensesPage> {
                               borderRadius: BorderRadius.circular(99),
                               child: LinearProgressIndicator(
                                 value: ratio,
-                                minHeight: 6,
-                                color: CoralTokens.coralRed,
-                                backgroundColor: CoralTokens.coralSoft,
+                                minHeight: 5,
+                                color: idx == 0 ? context.accentColor : cs.onSurface,
+                                backgroundColor: context.trackMutedColor,
                               ),
                             ),
                           ],
