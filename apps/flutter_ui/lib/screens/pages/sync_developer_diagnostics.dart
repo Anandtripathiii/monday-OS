@@ -135,8 +135,13 @@ class DevicesSyncPage extends StatelessWidget {
         : 'Never synced in this session';
 
     return ListView(
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
       children: [
+        const DesktopPageHeading(
+          title: 'Devices & Sync',
+          subtitle:
+              'Local-first E2E sync queue, Supabase health, and QR device pairing.',
+        ),
         Card(
           child: Padding(
             padding: const EdgeInsets.all(16),
@@ -510,8 +515,13 @@ class _SettingsDeveloperPageState extends State<SettingsDeveloperPage> {
     final prefs = widget.appPrefs;
 
     return ListView(
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
       children: [
+        const DesktopPageHeading(
+          title: 'Settings',
+          subtitle:
+              'Appearance, privacy, Android permissions, and encrypted Developer keys.',
+        ),
         // General & Appearance
         Card(
           child: Padding(
@@ -545,21 +555,25 @@ class _SettingsDeveloperPageState extends State<SettingsDeveloperPage> {
                     ),
                   ],
                 ),
-                const SizedBox(height: 12),
-                Wrap(
-                  spacing: 8,
+                const SizedBox(height: 14),
+                Row(
                   children: [
                     for (final m in [
                       ('dark', 'Dark'),
                       ('light', 'Light'),
                       ('system', 'Auto'),
-                    ])
-                      ChoiceChip(
-                        label: Text(m.$2),
-                        selected: prefs.themeMode == m.$1,
-                        onSelected: (_) =>
-                            widget.onSaveAppPrefs(themeMode: m.$1),
+                    ]) ...[
+                      Expanded(
+                        child: _ThemePreviewTile(
+                          mode: m.$1,
+                          label: m.$2,
+                          selected: prefs.themeMode == m.$1,
+                          onTap: () =>
+                              widget.onSaveAppPrefs(themeMode: m.$1),
+                        ),
                       ),
+                      if (m.$1 != 'system') const SizedBox(width: 8),
+                    ],
                   ],
                 ),
                 const SizedBox(height: 10),
@@ -888,8 +902,13 @@ class _DiagnosticsPageState extends State<DiagnosticsPage> {
     return RefreshIndicator(
       onRefresh: widget.onRefresh,
       child: ListView(
-        padding: const EdgeInsets.all(16),
+        padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
         children: [
+          const DesktopPageHeading(
+            title: 'Diagnostics',
+            subtitle:
+                'System summary, redacted crash reports, and filtered event logs.',
+          ),
           if (d.hasPendingCrash) ...[
             Card(
               color: CoralTokens.danger.withValues(alpha: 0.1),
@@ -1087,6 +1106,109 @@ class _DiagnosticsPageState extends State<DiagnosticsPage> {
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+class _ThemePreviewTile extends StatelessWidget {
+  const _ThemePreviewTile({
+    required this.mode,
+    required this.label,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final String mode;
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final radius = BorderRadius.circular(10);
+    Widget swatch() {
+      if (mode == 'dark') {
+        return Container(
+          height: 36,
+          decoration: BoxDecoration(
+            color: CoralTokens.bgDark,
+            borderRadius: BorderRadius.circular(6),
+            border: Border.all(color: CoralTokens.borderStrongDark),
+          ),
+          padding: const EdgeInsets.all(5),
+          child: Row(
+            children: [
+              Container(width: 10, color: CoralTokens.sidebarDark),
+              const SizedBox(width: 4),
+              Expanded(child: Container(color: CoralTokens.surfaceDark)),
+            ],
+          ),
+        );
+      }
+      if (mode == 'light') {
+        return Container(
+          height: 36,
+          decoration: BoxDecoration(
+            color: CoralTokens.bgLight,
+            borderRadius: BorderRadius.circular(6),
+            border: Border.all(color: CoralTokens.borderStrongLight),
+          ),
+          padding: const EdgeInsets.all(5),
+          child: Row(
+            children: [
+              Container(width: 10, color: CoralTokens.sidebarLight),
+              const SizedBox(width: 4),
+              Expanded(child: Container(color: CoralTokens.surfaceLight)),
+            ],
+          ),
+        );
+      }
+      return ClipRRect(
+        borderRadius: BorderRadius.circular(6),
+        child: SizedBox(
+          height: 36,
+          child: Row(
+            children: [
+              Expanded(child: Container(color: CoralTokens.bgDark)),
+              Expanded(child: Container(color: CoralTokens.bgLight)),
+            ],
+          ),
+        ),
+      );
+    }
+
+    return Material(
+      color: selected ? context.accentSoftColor : context.subtleBg,
+      shape: RoundedRectangleBorder(
+        borderRadius: radius,
+        side: BorderSide(
+          color: selected ? context.accentColor : context.borderColor,
+          width: selected ? 1.4 : 1.0,
+        ),
+      ),
+      child: InkWell(
+        borderRadius: radius,
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.all(8),
+          child: Column(
+            children: [
+              swatch(),
+              const SizedBox(height: 6),
+              Text(
+                label,
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+                  color: selected
+                      ? context.accentColor
+                      : Theme.of(context).colorScheme.onSurface,
+                ),
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }
